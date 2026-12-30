@@ -28,7 +28,7 @@ real, interactive UI to a shared shell, without sharing a Rust ABI or an egui ve
 - A module marketplace, auto-update or installer.
 - Native-looking widgets.
 - Modules written in other languages. The wire format shouldn't rule this out, but nothing tests it.
-- GPU rendering inside module panels (see section 9).
+- GPU rendering inside module panels. This was a non-goal up to phase 5; phase 8 proposes it.
 
 ## 2. What is already verified
 
@@ -339,6 +339,79 @@ proves unused modules were never loaded.
 - [ ] Optional: tray icon with `tray-icon` (`ksni` feature on Linux).
 - [x] Write `FINDINGS.md`: results against each success criterion, and a go or no-go.
 
+Phases 6 to 8 are **proposed**. They come from looking at what applications on the NetBeans Platform needed
+most. The designs below are starting points, to be settled at the start of each phase.
+
+### Phase 6: selection and change messages
+Side panels and menus can follow what is selected elsewhere, and modules hear about changes instead of
+asking in every frame.
+
+- [ ] The host keeps the current selection: a list of items, each with a type name and bytes. A module sets it
+      through a function appended to `HostApi`.
+- [ ] A module can report that one of its services changed. The host tells the loaded modules that list the
+      service in `requires`. It loads no module just for this.
+- [ ] Both arrive as a new message, sent after the frame and never from inside another call, so that they
+      can't cause re-entrant calls. Several changes in one frame arrive as one. A module that changes
+      something in response is answered in the next frame, so two modules can't loop without end in one.
+- [ ] Commands can name the type of item they need in the manifest. The shell disables them otherwise.
+- [ ] `search` keeps its list and fetches the notes only after a change.
+
+**Gate:** a panel in one module follows the selection in another without linking to it. A menu item is
+enabled only while a note is selected. The time for `search` with 1000 notes, measured with
+`cargo xtask measure`, no longer grows with the length of the notes when nothing changes.
+
+### Phase 7: drag and drop between modules
+- [ ] A module starts a drag with items like those of the selection, and a label. The host draws the label at
+      the pointer, across panels.
+- [ ] The panel under the pointer hears the position and the types on offer, and answers whether it accepts
+      them. It gets the bytes only when they are dropped. Today, only the panel where a drag began sees the
+      pointer.
+- [ ] Escape, leaving the window, and a panel that closes or fails all end the drag. The source learns
+      whether the items were accepted.
+- [ ] Files dropped from the desktop arrive the same way, as paths.
+- [ ] New input events change the wire format, so `abi` goes up.
+
+**Gate:** a note can be dragged from `search` into a panel of another module, on another egui version. A
+target that panics during a drop does not stop the shell. A person tries it, including dropping a file.
+
+### Phase 8: GPU canvas
+A module draws into a texture, and shows it in its panel like any other image. egui content above and below it,
+clipping and scrolling then work as usual. The shell owns the GPU device and the texture. It passes native
+handles, which are C pointers or numbers, so no Rust type crosses the boundary and versions may differ.
+
+| The shell runs on | It hands over | A `wgpu` module | A module using OpenGL directly |
+|---|---|---|---|
+| wgpu on Metal | device, queue, texture | **Works in a test**, wgpu 31 in a shell on 30 | No |
+| wgpu on Vulkan | instance, device, queue, image, enabled extensions | wgpu has the functions; not tried | No |
+| wgpu on DX12 | device, queue, texture | Needs wgpu 31 or later in the module; not tried | No |
+| OpenGL | function loader, texture | wgpu has the functions, except perhaps on macOS; not tried | **Works in a test**, but drawing directly to the window |
+
+- [ ] The shell can run on wgpu or OpenGL, chosen when it starts. wgpu is the default, as in eframe.
+- [ ] The manifest says which of these a module can use. A panel that can't draw says why, and other panels
+      are not affected.
+- [ ] A message to draw the canvas, with the handles, size and format. It is sent only when the module asks.
+- [ ] An SDK feature, off by default, that turns the handles into a `wgpu::Device`, `Queue` and `Texture`. Only
+      this part differs by platform. Module authors write ordinary wgpu code.
+- [ ] A canvas drawn by the CPU, which works everywhere and in tests.
+- [ ] Keep OpenGL state apart: save and restore what egui relies on.
+- [ ] A lost device, resizing, a change of scaling, and a module that panics while drawing.
+- [ ] A test module `scene`, and frame times with it in `cargo xtask measure`.
+
+Do Metal first, then stop and report before starting on Vulkan and DX12, which need Linux and Windows
+machines.
+
+**Gate:** `scene` draws with a different wgpu version than the shell, next to `notes`, while tabs are dragged
+and resized. Metal's validation reports nothing. The OpenGL shell still works.
+
+**Limits.** The GPU has no walls between modules: one that hangs it, or breaks the rules for the shared queue,
+affects the whole shell. `wgpu`'s functions for native handles are `unsafe` and change between versions. On
+Vulkan, only one thread at a time may use the queue, so canvases are drawn on the UI thread.
+
+**Not chosen:** describing GPU commands as bytes for the shell to run would work on every renderer, and let
+the shell check them. It means defining and maintaining a graphics interface of our own, and modules
+couldn't use existing `wgpu` libraries. wgpu's `custom` feature could hide this behind its normal interface, but
+its traits change with each version.
+
 ## 8. Tests
 
 - **ABI:** encode/decode round trips; reject a wrong `size`, wrong `abi` or truncated message.
@@ -353,8 +426,8 @@ proves unused modules were never loaded.
 ## 9. After the prototype
 
 - **Declarative UI** for settings and simple forms: the module sends a description and the host draws it.
-- **GPU content** in panels: not possible through this mesh protocol. The likely route is a CPU-rendered
-  texture first, then shared GPU textures per platform.
+- **GPU content** in panels: possible beside the mesh protocol, by sharing the shell's GPU device. See
+  phase 8.
 - **WASM modules** using the same messages, if untrusted third-party modules are needed.
 - **Possible rustbridge contributions:** a general host function table, a namespaced extension section in
   the bundle manifest, and a checksum-verifying `read_file`.
@@ -385,7 +458,10 @@ Defaults apply unless changed.
 3. **Are the OFL and Ubuntu font licences acceptable?** Default: no; supply a different font. The
    shell uses Roboto 2.138 (Apache-2.0) for now, with no monospace font.
    allocmap's `deny.toml` already accepts both for egui's bundled fonts, so "yes" would match it.
-4. **Do modules need GPU or OpenGL content?** Decided: not in the prototype.
+4. **Do modules need GPU or OpenGL content?** Decided: not up to phase 5. Phase 8 proposes it, with `wgpu`
+   preferred and OpenGL kept as an option.
 5. **Is accessibility required?** Default: investigate only. If it is a hard requirement, move that work
    up to phase 2.
 6. **May small additions go into rustbridge?** Default: not needed; keep it unmodified.
+7. **Should accessibility use the change of `abi` in phase 7?** It changes the contract too (see
+   `FINDINGS.md`), so doing both at once would break modules only once. Default: decide when phase 7 starts.
