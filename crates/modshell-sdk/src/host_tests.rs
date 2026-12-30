@@ -67,6 +67,7 @@ fn calls____refused____return_the_reason() {
         (status::WRONG_THREAD, CallError::WrongThread),
         (status::PROVIDER_FAILED, CallError::ProviderFailed),
         (status::INTERNAL, CallError::Internal),
+        (status::NOT_SELECTED, CallError::NotSelected),
         (99, CallError::Internal),
     ];
     for (mut code, reason) in reasons {

@@ -11,6 +11,8 @@
 //! - `announce` reports that the service `peer.relay` changed.
 //! - `select` selects a text, and `select-fatal` one that makes other instances panic. `deselect` selects
 //!   nothing.
+//! - `delete-note` selects note 1 of the module `notes`, and has it deleted at once.
+//! - `run-needy` runs the command `peer.needy`. `needy` does nothing.
 //! - `peer-refuse` and `peer-panic` ask the service to refuse the request, or to panic.
 //!
 //! When a service changes, it counts that. If the name of the service ends with `.fatal`, it panics.
@@ -80,9 +82,12 @@ impl UiModule for Crashy {
                 return;
             }
             Some("announce") => host.service_changed(PEER).map(|()| Vec::new()),
-            Some("select") => select(host, "crashy.text"),
-            Some("select-fatal") => select(host, "crashy.fatal"),
+            Some("select") => select(host, "crashy.text", "a text"),
+            Some("select-fatal") => select(host, "crashy.fatal", "a text"),
             Some("deselect") => host.set_selection(&[]).map(|()| Vec::new()),
+            Some("delete-note") => select(host, "notes.note", "1")
+                .and_then(|_| host.run_command("notes.delete").map(|()| Vec::new())),
+            Some("run-needy") => host.run_command("peer.needy").map(|()| Vec::new()),
             Some("peer-refuse") => host.call_service(PEER, "refuse", b""),
             Some("peer-panic") => host.call_service(PEER, "panic", b""),
             _ => return,
@@ -137,10 +142,10 @@ impl UiModule for Crashy {
     }
 }
 
-fn select(host: &Host, kind: &str) -> Result<Vec<u8>, CallError> {
+fn select(host: &Host, kind: &str, data: &str) -> Result<Vec<u8>, CallError> {
     let item = SelectionItem {
         kind: kind.to_owned(),
-        data: b"a text".to_vec(),
+        data: data.as_bytes().to_vec(),
     };
     host.set_selection(&[item]).map(|()| Vec::new())
 }

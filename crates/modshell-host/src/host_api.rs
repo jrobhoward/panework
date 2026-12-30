@@ -166,6 +166,7 @@ unsafe extern "C" fn run_command(ctx: *mut c_void, id: *const u8, len: usize) ->
             match error {
                 HostError::UnknownCommand(_) => status::NOT_FOUND,
                 HostError::Busy(_) => status::BUSY,
+                HostError::NotSelected { .. } => status::NOT_SELECTED,
                 _ => status::PROVIDER_FAILED,
             }
         })

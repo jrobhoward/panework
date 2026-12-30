@@ -70,6 +70,9 @@ pub trait UiModule: Default + 'static {
     ///
     /// If the manifest names a panel for the command, the shell shows it. The panel can be drawn for
     /// the first time after this call.
+    ///
+    /// If the manifest says that the command `needs` a kind of item, one is selected when this is called.
+    /// If another module selected it, [`UiModule::selection_changed`] was called before.
     fn command(&mut self, _command_id: &str, _host: &Host) {}
 
     /// Answers a call from another module to a service that this one provides. The service defines the
@@ -100,6 +103,7 @@ pub trait UiModule: Default + 'static {
     ///
     /// The selection can hold items of any kind, so look for those that this module knows. Their data comes
     /// from another module: check it. A module that is loaded later is told what is selected at that time.
+    /// The same selection can arrive twice.
     fn selection_changed(&mut self, _items: &[SelectionItem], _host: &Host) {}
 
     /// The state to keep until the shell runs again. It is asked for now and then, and when the shell

@@ -176,7 +176,9 @@ impl Shell {
         }
         let problems = self.panels.catalogue.problems();
         let bar = egui::Panel::top("menu bar");
-        let chosen = bar.show(ui, |ui| self.menus.show(ui, &problems)).inner;
+        let can_run = |command_id: &str| self.panels.catalogue.can_run_command(command_id);
+        let chosen = bar.show(ui, |ui| self.menus.show(ui, &problems, &can_run));
+        let chosen = chosen.inner;
         self.draw_panels(ui);
         // All of this comes last because egui takes the focus from a panel that is drawn in the same
         // frame as a click elsewhere, such as one on the menu.

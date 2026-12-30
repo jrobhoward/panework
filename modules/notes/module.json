@@ -7,9 +7,13 @@
   "contributes": {
     "commands": [
       { "id": "notes.new", "title": "New note", "panel": "notes.main" },
-      { "id": "notes.show", "title": "Show notes", "panel": "notes.main" }
+      { "id": "notes.show", "title": "Show notes", "panel": "notes.main" },
+      { "id": "notes.delete", "title": "Delete note", "panel": "notes.main", "needs": "notes.note" }
     ],
-    "menus": [{ "path": "File/New note", "command": "notes.new" }],
+    "menus": [
+      { "path": "File/New note", "command": "notes.new" },
+      { "path": "File/Delete note", "command": "notes.delete" }
+    ],
     "panels": [{ "id": "notes.main", "title": "Notes", "dock": "center", "open": true }]
   }
 }

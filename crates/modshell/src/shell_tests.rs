@@ -604,6 +604,95 @@ fn start____notes_missing____search_is_a_problem() {
     assert!(!window.shows("Edit"));
 }
 
+/// The first note in the list.
+const FIRST_NOTE: Pos2 = pos2(40.0, 95.0);
+
+impl Window {
+    /// With the notes, and a module that selects things.
+    fn with_selecting_module() -> Self {
+        let manifest = r#"{ "manifest_version": 1, "id": "other", "version": "1.0.0", "abi": 1,
+            "contributes": {
+                "commands": [
+                    { "id": "other.select", "title": "S" },
+                    { "id": "other.delete-note", "title": "D" }
+                ],
+                "menus": [
+                    { "path": "Tools/Select a text", "command": "other.select" },
+                    { "path": "Tools/Delete the first note", "command": "other.delete-note" }
+                ]
+            } }"#;
+        let modules = ModulesDir::new().with_module("notes");
+        Self::new(modules.with_module_as("other", "crashy", manifest))
+    }
+
+    fn choose(&mut self, menu: &str, item: &str) {
+        self.click_text(menu);
+        self.click_text(item);
+    }
+
+    fn can_delete(&self) -> bool {
+        let catalogue = &self.shell.panels.catalogue;
+        catalogue.can_run_command("notes.delete")
+    }
+}
+
+#[test]
+fn delete_note____last_one_deleted____is_disabled() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    window.type_text("apples");
+    window.choose("File", "New note");
+    window.type_text("pears");
+
+    window.choose("File", "Delete note");
+    window.click(EDITOR);
+    assert_eq!(window.text().as_deref(), Some("apples"));
+    window.choose("File", "Delete note");
+    assert!(!window.can_delete());
+    window.choose("File", "Delete note");
+    window.choose("File", "New note");
+    window.type_text("plums");
+
+    assert!(window.can_delete());
+    assert_eq!(window.text().as_deref(), Some("plums"));
+}
+
+#[test]
+fn delete_note____something_else_selected____is_disabled() {
+    let mut window = Window::with_selecting_module();
+    window.click(EDITOR);
+    window.type_text("apples");
+    assert!(window.can_delete());
+
+    window.choose("Tools", "Select a text");
+    assert!(!window.can_delete());
+    window.choose("File", "Delete note");
+    window.click(EDITOR);
+    assert_eq!(window.text().as_deref(), Some("apples"));
+    window.click(FIRST_NOTE);
+
+    assert!(window.can_delete());
+}
+
+#[test]
+fn delete_note____other_module_selects_and_runs_it____deletes_that_note() {
+    let mut window = Window::with_selecting_module();
+    window.click(EDITOR);
+    window.type_text("apples");
+    window.choose("File", "New note");
+    window.type_text("pears");
+
+    window.choose("Tools", "Delete the first note");
+
+    window.click(EDITOR);
+    assert_eq!(window.text().as_deref(), Some("pears"));
+    // That note is gone now. The other one has to stay.
+    window.choose("Tools", "Delete the first note");
+    window.click(FIRST_NOTE);
+    window.click(EDITOR);
+    assert_eq!(window.text().as_deref(), Some("pears"));
+}
+
 #[test]
 fn command____module_panics____others_go_on() {
     let modules = ModulesDir::new().with_module("notes").with_module("crashy");

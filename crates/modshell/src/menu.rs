@@ -59,10 +59,17 @@ impl Menus {
     }
 
     /// Shows the menu bar and returns what was chosen in it. Problems have a menu of their own.
-    pub(crate) fn show(&self, ui: &mut Ui, problems: &[Problem]) -> Option<Action> {
+    ///
+    /// Commands for which `can_run` is false are disabled.
+    pub(crate) fn show(
+        &self,
+        ui: &mut Ui,
+        problems: &[Problem],
+        can_run: &dyn Fn(&str) -> bool,
+    ) -> Option<Action> {
         let mut chosen = None;
         MenuBar::new().ui(ui, |ui| {
-            show(ui, &self.items, true, &mut chosen);
+            show(ui, &self.items, true, can_run, &mut chosen);
             if !problems.is_empty() {
                 let title = format!("Problems ({})", problems.len());
                 let title = RichText::new(title).color(ui.visuals().warn_fg_color);
@@ -103,22 +110,34 @@ fn insert(items: &mut Vec<Item>, path: &[&str], action: Action) {
     }
 }
 
-fn show(ui: &mut Ui, items: &[Item], bar: bool, chosen: &mut Option<Action>) {
+fn show(
+    ui: &mut Ui,
+    items: &[Item],
+    bar: bool,
+    can_run: &dyn Fn(&str) -> bool,
+    chosen: &mut Option<Action>,
+) {
     for (index, item) in items.iter().enumerate() {
         // Two items can have the same title.
         ui.push_id(index, |ui| match &item.content {
             Content::Action(action) => {
-                if ui.button(&item.title).clicked() {
+                let enabled = match action {
+                    Action::RunCommand(command_id) => can_run(command_id),
+                    Action::ShowPanel(_) => true,
+                };
+                let button = Button::new(&item.title);
+                if ui.add_enabled(enabled, button).clicked() {
                     *chosen = Some(action.clone());
                 }
             }
             Content::Menu(items) if bar => {
-                ui.menu_button(&item.title, |ui| show(ui, items, false, chosen));
+                ui.menu_button(&item.title, |ui| show(ui, items, false, can_run, chosen));
             }
             Content::Menu(items) => {
                 // egui's own arrow is not in the font.
                 let button = Button::new(&item.title).right_text("›");
-                SubMenuButton::from_button(button).ui(ui, |ui| show(ui, items, false, chosen));
+                SubMenuButton::from_button(button)
+                    .ui(ui, |ui| show(ui, items, false, can_run, chosen));
             }
         });
     }

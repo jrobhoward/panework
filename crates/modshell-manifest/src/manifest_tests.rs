@@ -16,7 +16,8 @@ fn valid() -> Value {
         "provides": [{ "service": "search.query", "version": "1.0.0" }],
         "contributes": {
             "commands": [
-                { "id": "search.open", "title": "Search notes", "panel": "search.results" }
+                { "id": "search.open", "title": "Search notes", "panel": "search.results",
+                  "needs": "notes.note" }
             ],
             "menus": [{ "path": "Edit/Find", "command": "search.open" }],
             "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }]
@@ -37,6 +38,7 @@ fn parse____valid____returns_contents() {
     assert!(manifest.requires[0].version.matches(&Version::new(1, 4, 0)));
     assert_eq!(contributes.panels[0].dock, Dock::Bottom);
     assert!(!contributes.panels[0].open);
+    assert_eq!(contributes.commands[0].needs.as_deref(), Some("notes.note"));
     assert!(contributes.menus[0].parts().eq(["Edit", "Find"]));
 }
 
@@ -73,6 +75,7 @@ fn parse____later_format____names_the_version() {
 #[case::line_break("/contributes/commands/0/title", json!("a\nb"), "title")]
 #[case::unknown_command("/contributes/menus/0/command", json!("x"), "does not have")]
 #[case::unknown_panel("/contributes/commands/0/panel", json!("x"), "does not have")]
+#[case::needs_nothing("/contributes/commands/0/needs", json!(""), "needed item")]
 #[case::menu_without_item("/contributes/menus/0/path", json!("Edit"), "2 to 5 parts")]
 #[case::empty_menu_part("/contributes/menus/0/path", json!("Edit//Find"), "menu")]
 #[case::deep_menu("/contributes/menus/0/path", json!("a/b/c/d/e/f"), "2 to 5 parts")]

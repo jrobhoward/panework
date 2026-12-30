@@ -6,7 +6,7 @@ use std::rc::{Rc, Weak};
 use egui::Context;
 use modshell_abi::message::{Selection, ServiceRequest};
 use modshell_abi::{decode, encode, status};
-use modshell_manifest::ModuleManifest;
+use modshell_manifest::{Command, ModuleManifest};
 use tracing::{debug, warn};
 
 use crate::host_api::Caller;
@@ -230,18 +230,37 @@ impl Registry {
         }
     }
 
-    /// Runs a command, and asks the shell to show the panel that belongs to it.
-    pub(crate) fn run_command(&self, command_id: &str) -> Result<(), HostError> {
+    /// A command, with the index of its module. An error if there is none, or if what it needs is not
+    /// selected.
+    pub(crate) fn runnable(&self, command_id: &str) -> Result<(usize, &Command), HostError> {
         let found = self.entries.iter().enumerate().find_map(|(index, entry)| {
             let mut commands = entry.manifest.contributes.commands.iter();
             Some((index, commands.find(|command| command.id == command_id)?))
         });
-        let Some((index, command)) = found else {
-            return Err(HostError::UnknownCommand(command_id.to_owned()));
-        };
-        let result = self
-            .activate(index)
-            .and_then(|module| module.command(command_id));
+        let (index, command) =
+            found.ok_or_else(|| HostError::UnknownCommand(command_id.to_owned()))?;
+        if let Some(kind) = &command.needs {
+            let selection = self.selection.borrow();
+            if !selection.0.items.iter().any(|item| item.kind == *kind) {
+                return Err(HostError::NotSelected {
+                    command: command_id.to_owned(),
+                    kind: kind.clone(),
+                });
+            }
+        }
+        Ok((index, command))
+    }
+
+    /// Runs a command, and asks the shell to show the panel that belongs to it.
+    pub(crate) fn run_command(&self, command_id: &str) -> Result<(), HostError> {
+        let (index, command) = self.runnable(command_id)?;
+        let result = self.activate(index).and_then(|module| {
+            // Otherwise the command could act on what was selected before.
+            if command.needs.is_some() && self.selection_changed.get() {
+                self.send_selection(index, &module);
+            }
+            module.command(command_id)
+        });
         match &result {
             // The caller made a mistake. The module goes on.
             Err(HostError::Busy(_)) => return result,

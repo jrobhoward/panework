@@ -44,12 +44,28 @@ fn delete_selected____in_the_middle____selects_the_next() {
 }
 
 #[test]
-fn delete_selected____only_note____keeps_it() {
+fn delete_selected____only_note____leaves_none() {
     let mut store = store(&["a"]);
 
     store.delete_selected();
 
-    assert_eq!(texts(&store), ["a"]);
+    assert_eq!(store.selected(), None);
+    assert!(texts(&store).is_empty());
+    // Also after a restart.
+    let mut store = Store::restore(&store.save()).unwrap();
+    assert_eq!(store.selected(), None);
+    store.add();
+    assert_eq!(store.selected(), Some(1));
+}
+
+#[test]
+fn delete_selected____none_selected____keeps_all() {
+    let mut store = store(&["a", "b"]);
+    store.select_none();
+
+    store.delete_selected();
+
+    assert_eq!(texts(&store), ["a", "b"]);
 }
 
 #[test]
@@ -60,7 +76,7 @@ fn restore____saved____gives_the_same_notes() {
     let after = Store::restore(&before.save()).unwrap();
 
     assert_eq!(texts(&after), ["a", "bé\n2", ""]);
-    assert_eq!(after.selected(), 2);
+    assert_eq!(after.selected(), Some(2));
 }
 
 #[test]
@@ -78,7 +94,6 @@ fn restore____unusable____is_an_error() {
         "",
         "junk",
         r#"{ "version": 2, "selected": 1, "notes": [{ "id": 1, "text": "" }] }"#,
-        r#"{ "version": 1, "selected": 1, "notes": [] }"#,
         r#"{ "version": 1, "selected": 1, "notes": [{ "id": 1, "text": "" }, { "id": 1, "text": "" }] }"#,
     ];
     for state in states {

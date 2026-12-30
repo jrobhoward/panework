@@ -1,6 +1,10 @@
 #![allow(non_snake_case)]
 
+use egui::{Context, RawInput, pos2};
+use modshell_testing::click;
+
 use super::*;
+use crate::fonts;
 
 fn run(command: &str) -> Action {
     Action::RunCommand(command.to_owned())
@@ -35,4 +39,39 @@ fn insert____item_named_like_a_menu____keeps_both() {
     insert(&mut items, &["Edit", "Find", "Next"], run("b"));
 
     assert_eq!(outline(&items), "Edit[Find Find[Next]]");
+}
+
+/// Opens the only menu, clicks its only item, and returns what was chosen.
+fn choose(can_run: bool) -> Option<Action> {
+    let mut items = Vec::new();
+    insert(&mut items, &["File", "Delete note"], run("a"));
+    let menus = Menus { items };
+    let ctx = Context::default();
+    ctx.set_fonts(fonts::definitions());
+    let mut chosen = None;
+    let mut frame = |events| {
+        let input = RawInput {
+            events,
+            ..RawInput::default()
+        };
+        let output = ctx.run_ui(input, |ui| {
+            let action = menus.show(ui, &[], &|_| can_run);
+            chosen = chosen.take().or(action);
+        });
+        output.drop_without_applying_deltas();
+    };
+    frame(vec![]);
+    for pos in [pos2(15.0, 10.0), pos2(30.0, 38.0)] {
+        for event in click(pos) {
+            frame(vec![event]);
+        }
+        frame(vec![]);
+    }
+    chosen
+}
+
+#[test]
+fn show____command_can_not_run____item_is_disabled() {
+    assert_eq!(choose(true), Some(run("a")));
+    assert_eq!(choose(false), None);
 }

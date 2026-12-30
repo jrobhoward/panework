@@ -3,11 +3,11 @@ use serde::{Deserialize, Serialize};
 /// Version of the saved state. A later one may look different.
 const STATE_VERSION: u32 = 1;
 
-/// The notes. There is always at least one, and one of them is selected.
+/// The notes. There can be none.
 pub(crate) struct Store {
     notes: Vec<Note>,
     /// ID of a note in `notes`.
-    selected: u64,
+    selected: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -28,7 +28,7 @@ pub(crate) struct Entry<'a> {
 #[derive(Serialize, Deserialize)]
 struct State<T> {
     version: u32,
-    selected: u64,
+    selected: Option<u64>,
     notes: T,
 }
 
@@ -37,7 +37,7 @@ impl Default for Store {
         let text = String::new();
         Self {
             notes: vec![Note { id: 1, text }],
-            selected: 1,
+            selected: Some(1),
         }
     }
 }
@@ -54,13 +54,13 @@ impl Store {
             .collect()
     }
 
-    pub(crate) fn selected(&self) -> u64 {
+    pub(crate) fn selected(&self) -> Option<u64> {
         self.selected
     }
 
     pub(crate) fn selected_text(&mut self) -> Option<&mut String> {
         let mut notes = self.notes.iter_mut();
-        let note = notes.find(|note| note.id == self.selected)?;
+        let note = notes.find(|note| Some(note.id) == self.selected)?;
         Some(&mut note.text)
     }
 
@@ -68,9 +68,13 @@ impl Store {
     pub(crate) fn select(&mut self, id: u64) -> bool {
         let exists = self.notes.iter().any(|note| note.id == id);
         if exists {
-            self.selected = id;
+            self.selected = Some(id);
         }
         exists
+    }
+
+    pub(crate) fn select_none(&mut self) {
+        self.selected = None;
     }
 
     /// Adds an empty note and selects it.
@@ -82,24 +86,18 @@ impl Store {
         };
         let text = String::new();
         self.notes.push(Note { id, text });
-        self.selected = id;
+        self.selected = Some(id);
     }
 
-    pub(crate) fn can_delete(&self) -> bool {
-        self.notes.len() > 1
-    }
-
-    /// Deletes the selected note, unless it is the only one, and selects the one that follows.
+    /// Deletes the selected note, if there is one, and selects the one that follows.
     pub(crate) fn delete_selected(&mut self) {
-        let index = self.notes.iter().position(|note| note.id == self.selected);
-        let Some(index) = index.filter(|_| self.can_delete()) else {
+        let mut notes = self.notes.iter();
+        let Some(index) = notes.position(|note| Some(note.id) == self.selected) else {
             return;
         };
         self.notes.remove(index);
         let next = self.notes.get(index).or(self.notes.last());
-        if let Some(note) = next {
-            self.selected = note.id;
-        }
+        self.selected = next.map(|note| note.id);
     }
 
     pub(crate) fn save(&self) -> Vec<u8> {
@@ -121,16 +119,13 @@ impl Store {
         let mut ids: Vec<u64> = state.notes.iter().map(|note| note.id).collect();
         ids.sort_unstable();
         ids.dedup();
-        let Some(&first) = ids.first() else {
-            return Err("it has no notes".to_owned());
-        };
         if ids.len() != state.notes.len() {
             return Err("two notes have the same ID".to_owned());
         }
-        let is_there = ids.contains(&state.selected);
+        let selected = state.selected.filter(|id| ids.contains(id));
         Ok(Self {
             notes: state.notes,
-            selected: if is_there { state.selected } else { first },
+            selected: selected.or(ids.first().copied()),
         })
     }
 }

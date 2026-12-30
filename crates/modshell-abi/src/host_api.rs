@@ -17,6 +17,8 @@ pub mod status {
     pub const PROVIDER_FAILED: i32 = 4;
     /// Something went wrong in the host.
     pub const INTERNAL: i32 = 5;
+    /// The command needs a kind of item that is not selected.
+    pub const NOT_SELECTED: i32 = 6;
 }
 
 /// Receives data from a host function.

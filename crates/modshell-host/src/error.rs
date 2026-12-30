@@ -20,6 +20,14 @@ pub enum HostError {
     /// No usable module has a command with this ID.
     #[error("there is no command {0}")]
     UnknownCommand(String),
+    /// The command needs a kind of item that is not selected.
+    #[error("the command {command} needs a selected {kind}")]
+    NotSelected {
+        /// ID of the command.
+        command: String,
+        /// The kind of item, as in the manifest.
+        kind: String,
+    },
     /// The module is already running further up the call stack, so it can't be called again.
     #[error("the module {0} is busy")]
     Busy(String),

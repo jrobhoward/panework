@@ -5,6 +5,7 @@
 - There is one selection for the whole shell, of at most 1 MiB. Every loaded module can read it.
 - Two modules that both set the selection in response to a change take turns without end. The shell stays
   usable, but never goes idle.
+- Deleting a note can't be undone, and the shell does not ask first.
 - What a service returns can be one frame out of date in the modules that use it.
 - A panel shows old content if something other than input changes it, such as a thread or a file, and its
   module does not call `Host::request_repaint`.

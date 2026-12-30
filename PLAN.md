@@ -152,6 +152,8 @@ Rules:
 - Using a command or a visible panel activates its module. There is no list of activation events: it
   would only repeat what `contributes` says.
 - A command can name a `panel` of its module. The shell shows it, with the keyboard focus.
+- A command can name the kind of item that it `needs`, such as `notes.note`. Unless one is selected, its menu
+  items are disabled and modules that run it get an error.
 - `dock` is `center` (the default), `left`, `right` or `bottom`. `open` says whether the panel is open
   when the shell starts, which loads the module; the default is no. The View menu lists all panels.
 - A module can only call services that are in its `requires`. That is what makes sure that there is a
@@ -200,7 +202,7 @@ pub struct HostApi {
 - Every host function wraps its body in `catch_unwind`. A panic that reaches an `extern "C"`
   boundary aborts the process.
 - Return codes: `0` ok, `1` not found, `2` busy (re-entrant), `3` wrong thread, `4` provider failed,
-  `5` internal error.
+  `5` internal error, `6` not selected (the command needs something else to be selected).
 
 ### 5.4 Frame types
 
@@ -244,6 +246,9 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
   the next frame.
 - There is one selection for the whole shell. After the frame, the host sends `SELECTION_CHANGED` to every
   loaded module except the one that made it. A module that is loaded later gets it then.
+- Before a command that needs a selected item, its module is told the selection at once if it has changed.
+  Otherwise a module that selects something and runs a command in one go could have the wrong item deleted.
+  The module is told again after the frame.
 - Selecting the same again does nothing. A module can clear only its own selection, so one with nothing
   selected does not undo that of another. The selection is cleared if its module fails.
 - `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
@@ -366,7 +371,8 @@ asking in every frame.
 - [x] Both arrive as a new message, sent after the frame and never from inside another call, so that they
       can't cause re-entrant calls. Several changes in one frame arrive as one. A module that changes
       something in response is answered in the next frame, so two modules can't loop without end in one.
-- [ ] Commands can name the type of item they need in the manifest. The shell disables them otherwise.
+- [x] Commands can name the type of item they need in the manifest. The shell disables them otherwise.
+      `File/Delete note` is the first one.
 - [x] `search` keeps its list and fetches the notes only after a change.
 - [x] The host keeps what a panel drew, and asks for a new frame only if the panel got input, asked for a
       repaint, was hidden, or changed its size, place, scaling, theme or focus. Input for another panel of

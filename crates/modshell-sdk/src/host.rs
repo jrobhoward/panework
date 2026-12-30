@@ -63,6 +63,9 @@ impl Host {
     /// Runs a command of another module, as if it were chosen in a menu. The shell then shows the panel
     /// that belongs to the command.
     ///
+    /// Some commands need something to be selected. [`Host::set_selection`] can be called right before: the
+    /// other module hears of the selection before it runs the command.
+    ///
     /// # Errors
     ///
     /// Returns [`CallError`] if the command did not run. A module's own commands are always refused with
@@ -125,6 +128,7 @@ fn check(code: i32) -> Result<(), CallError> {
         status::BUSY => Err(CallError::Busy),
         status::WRONG_THREAD => Err(CallError::WrongThread),
         status::PROVIDER_FAILED => Err(CallError::ProviderFailed),
+        status::NOT_SELECTED => Err(CallError::NotSelected),
         _ => Err(CallError::Internal),
     }
 }

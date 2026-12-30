@@ -19,6 +19,9 @@ pub enum CallError {
     /// Something went wrong in the shell.
     #[error("internal error in the shell")]
     Internal,
+    /// The command needs a kind of item that is not selected.
+    #[error("nothing suitable is selected")]
+    NotSelected,
 }
 
 /// Why a service refused a request.

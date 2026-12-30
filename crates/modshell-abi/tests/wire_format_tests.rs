@@ -53,9 +53,10 @@ fn constants____abi_version_1____keep_their_values() {
             status::BUSY,
             status::WRONG_THREAD,
             status::PROVIDER_FAILED,
-            status::INTERNAL
+            status::INTERNAL,
+            status::NOT_SELECTED
         ],
-        [0, 1, 2, 3, 4, 5]
+        [0, 1, 2, 3, 4, 5, 6]
     );
     assert_eq!(
         [

@@ -82,6 +82,9 @@ pub struct Command {
     /// A panel of the module that the shell shows, with the keyboard focus, when the command runs.
     #[serde(default)]
     pub panel: Option<String>,
+    /// The kind of item, such as `notes.note`, that has to be selected for the command to run.
+    #[serde(default)]
+    pub needs: Option<String>,
 }
 
 /// A menu item.
@@ -163,6 +166,9 @@ impl ModuleManifest {
         check_ids("required service", self.requires.iter().map(|r| &r.service))?;
         for command in commands {
             check_text("title", &command.title)?;
+            if let Some(kind) = &command.needs {
+                check_id("needed item", kind)?;
+            }
             if let Some(id) = &command.panel
                 && !panels.iter().any(|panel| panel.id == *id)
             {

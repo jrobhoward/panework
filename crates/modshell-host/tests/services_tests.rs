@@ -304,8 +304,23 @@ fn deliver_changes____user_panics____is_a_problem_and_others_go_on() {
 /// Two modules that select things. They don't know of each other.
 fn selecting() -> Fixture {
     let manifest = |id: &str| {
-        let command = |name: &str| format!(r#"{{ "id": "{id}.{name}", "title": "T" }}"#);
-        let commands = ["select", "select-fatal", "deselect", "panic"].map(command);
+        let command = |name: &str| {
+            let needs = if name == "needy" {
+                r#""crashy.text""#
+            } else {
+                "null"
+            };
+            format!(r#"{{ "id": "{id}.{name}", "title": "T", "needs": {needs} }}"#)
+        };
+        let commands = [
+            "select",
+            "select-fatal",
+            "deselect",
+            "panic",
+            "needy",
+            "run-needy",
+        ];
+        let commands = commands.map(command);
         format!(
             r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
                 "contributes": {{
@@ -411,4 +426,35 @@ fn set_selection____other_module_panics____is_a_problem_and_others_go_on() {
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].starts_with("caller: "), "{problems:?}");
     fixture.run("peer.deselect");
+}
+
+#[test]
+fn run_command____needed_item_not_selected____is_refused() {
+    let fixture = selecting();
+    let run = || fixture.catalogue.run_command("peer.needy");
+    let can_run = || fixture.catalogue.can_run_command("peer.needy");
+
+    assert!(!can_run());
+    assert!(matches!(run(), Err(HostError::NotSelected { .. })));
+    fixture.run("caller.run-needy");
+    assert_eq!(fixture.answer(), "nothing suitable is selected");
+    assert!(!fixture.catalogue.is_loaded("peer"));
+    // Selected, but of another kind.
+    fixture.run("caller.select-fatal");
+    assert!(!can_run());
+
+    assert_eq!(fixture.problems(), Vec::<String>::new());
+}
+
+#[test]
+fn run_command____needed_item_selected____runs_until_it_is_not() {
+    let fixture = selecting();
+    fixture.run("caller.select");
+
+    assert!(fixture.catalogue.can_run_command("peer.needy"));
+    fixture.run("caller.run-needy");
+    assert_eq!(fixture.answer(), "done");
+    fixture.run("caller.deselect");
+
+    assert!(!fixture.catalogue.can_run_command("peer.needy"));
 }

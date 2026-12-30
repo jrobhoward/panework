@@ -134,12 +134,19 @@ impl Catalogue {
         Ok(Panel::new(self.registry.activate(index)?, panel_id))
     }
 
+    /// Whether a command exists, and what it needs is selected. This loads nothing.
+    #[must_use]
+    pub fn can_run_command(&self, command_id: &str) -> bool {
+        self.registry.runnable(command_id).is_ok()
+    }
+
     /// Runs a command, and loads its module if needed. A failure is also listed as a problem. The panel
     /// that belongs to the command is added to [`Catalogue::take_panels_to_show`].
     ///
     /// # Errors
     ///
-    /// Returns [`HostError`] if there is no such command, if the module can't be loaded, or if it fails.
+    /// Returns [`HostError`] if there is no such command, if what it needs is not selected, if the
+    /// module can't be loaded, or if it fails.
     pub fn run_command(&self, command_id: &str) -> Result<(), HostError> {
         self.registry.run_command(command_id)
     }

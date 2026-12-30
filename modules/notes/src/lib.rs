@@ -10,7 +10,8 @@
 //!
 //! # Selection
 //!
-//! The selected note is an item of the kind `notes.note`. Its data is the ID of the note, as JSON.
+//! The selected note is an item of the kind `notes.note`. Its data is the ID of the note, as JSON. If
+//! another module selects such an item, the panel follows. The command `notes.delete` deletes that note.
 
 mod store;
 
@@ -20,6 +21,9 @@ use modshell_sdk::egui::{Button, CentralPanel, Panel, ScrollArea, TextEdit, Ui};
 use modshell_sdk::{Host, SelectionItem, ServiceError, StateError, UiModule, export_module};
 
 use crate::store::Store;
+
+/// The kind of item that a selected note is.
+const NOTE: &str = "notes.note";
 
 #[derive(Default)]
 struct Notes {
@@ -45,6 +49,7 @@ impl UiModule for Notes {
         match command_id {
             "notes.new" => self.add(host),
             "notes.show" => self.focus_editor = true,
+            "notes.delete" => self.delete(host),
             _ => {}
         }
         self.announce(host);
@@ -75,6 +80,18 @@ impl UiModule for Notes {
         }
     }
 
+    fn selection_changed(&mut self, items: &[SelectionItem], _host: &Host) {
+        let Some(note) = items.iter().find(|item| item.kind == NOTE) else {
+            return;
+        };
+        let id = serde_json::from_slice(&note.data).ok();
+        // Without such a note, none is selected. Otherwise a command could delete another one.
+        if !id.is_some_and(|id| self.store.select(id)) {
+            self.store.select_none();
+        }
+        self.announced = self.store.selected();
+    }
+
     fn save_state(&mut self) -> Vec<u8> {
         self.store.save()
     }
@@ -89,21 +106,26 @@ impl Notes {
     /// Tells the other modules which note is selected, if they don't know it.
     fn announce(&mut self, host: &Host) {
         let selected = self.store.selected();
-        if self.announced == Some(selected) {
+        if self.announced == selected {
             return;
         }
-        self.announced = Some(selected);
-        let item = SelectionItem {
-            kind: "notes.note".to_owned(),
-            data: selected.to_string().into_bytes(),
-        };
+        self.announced = selected;
+        let item = selected.map(|id| SelectionItem {
+            kind: NOTE.to_owned(),
+            data: id.to_string().into_bytes(),
+        });
         // Can't be too large, and nothing here depends on it.
-        let _ = host.set_selection(&[item]);
+        let _ = host.set_selection(item.as_slice());
     }
 
     fn add(&mut self, host: &Host) {
         self.store.add();
         self.focus_editor = true;
+        changed(host);
+    }
+
+    fn delete(&mut self, host: &Host) {
+        self.store.delete_selected();
         changed(host);
     }
 
@@ -113,16 +135,18 @@ impl Notes {
                 self.add(host);
             }
             let delete = Button::new("Delete");
-            if ui.add_enabled(self.store.can_delete(), delete).clicked() {
-                self.store.delete_selected();
-                changed(host);
+            if ui
+                .add_enabled(self.store.selected().is_some(), delete)
+                .clicked()
+            {
+                self.delete(host);
             }
         });
         ui.separator();
         ScrollArea::vertical().show(ui, |ui| {
             let mut chosen = None;
             for note in self.store.list() {
-                let selected = note.id == self.store.selected();
+                let selected = Some(note.id) == self.store.selected();
                 // Two notes can have the same title.
                 ui.push_id(note.id, |ui| {
                     if ui.selectable_label(selected, note.title).clicked() {
@@ -141,6 +165,7 @@ impl Notes {
     fn editor(&mut self, ui: &mut Ui, host: &Host) {
         let id = self.store.selected();
         let Some(text) = self.store.selected_text() else {
+            ui.weak("No note is selected.");
             return;
         };
         ScrollArea::vertical().show(ui, |ui| {
