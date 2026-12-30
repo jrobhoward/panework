@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use egui::Context;
-use modshell_abi::message::{CommandRequest, Drag, DragEnd, ServiceChange};
+use modshell_abi::message::{CommandRequest, Drag, DragEnd, PanelRequest, ServiceChange};
 use modshell_abi::{FrameIn, FrameOut, decode, encode, message};
 use rustbridge_consumer::{
     ConsumerResult, LifecycleState, LogCallbackFn, LogLevel, NativePlugin, NativePluginLoader,
@@ -28,7 +28,7 @@ pub struct Module {
     /// Whether a call is running. Modules can call each other, and so reach one that is waiting.
     busy: Rc<Cell<bool>>,
     context: &'static HostContext,
-    /// How many panels were created.
+    /// How many panels there are.
     panels: Rc<Cell<usize>>,
 }
 
@@ -115,6 +115,10 @@ impl Module {
         self.panels.set(self.panels.get() + 1);
     }
 
+    pub(crate) fn remove_panel(&self) {
+        self.panels.set(self.panels.get().saturating_sub(1));
+    }
+
     /// The registry and the index of the module in it, unless it was loaded without a catalogue.
     pub(crate) fn registry(&self) -> Option<(Rc<Registry>, usize)> {
         self.context.registry()
@@ -176,6 +180,29 @@ impl Module {
     pub(crate) fn drag_ended(&self, accepted: bool) -> Result<(), HostError> {
         let request = encode(&DragEnd { accepted }).map_err(|error| self.error(error))?;
         self.change(message::DRAG_ENDED, &request).map(drop)
+    }
+
+    /// Has the module save the changes in a panel.
+    pub(crate) fn save_panel(&self, panel_id: &str) -> Result<(), HostError> {
+        self.panel_message(message::SAVE_PANEL, panel_id)
+    }
+
+    /// Tells the module that a copy of a panel is gone.
+    pub(crate) fn panel_closed(&self, panel_id: &str) -> Result<(), HostError> {
+        self.panel_message(message::PANEL_CLOSED, panel_id)
+    }
+
+    fn panel_message(&self, message_id: u32, panel_id: &str) -> Result<(), HostError> {
+        let request = PanelRequest {
+            panel_id: panel_id.to_owned(),
+        };
+        let request = encode(&request).map_err(|error| self.error(error))?;
+        self.change(message_id, &request).map(drop)
+    }
+
+    /// Tells the module that the shell closes.
+    pub(crate) fn closing(&self) -> Result<(), HostError> {
+        self.call(message::CLOSING, &[]).map(drop)
     }
 
     pub(crate) fn save_state(&self) -> Result<Vec<u8>, HostError> {

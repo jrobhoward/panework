@@ -111,6 +111,35 @@ pub struct PanelInfo {
     /// Whether it is open when the shell starts.
     #[serde(default)]
     pub open: bool,
+    /// Whether it can be open several times, each time with content of its own. The module opens the copies,
+    /// for example in response to a command. Each has the ID with a number, such as `trend.chart#2`.
+    #[serde(default)]
+    pub many: bool,
+}
+
+/// Comes between the ID of a panel and the number of a copy. IDs can't contain it.
+const COPY_MARK: char = '#';
+
+impl PanelInfo {
+    /// Whether this is the entry of the panel with that ID. If the panel can be open several times, only the
+    /// IDs of copies count.
+    #[must_use]
+    pub fn describes(&self, panel_id: &str) -> bool {
+        if !self.many {
+            return self.id == panel_id;
+        }
+        let number = panel_id.strip_prefix(&self.id);
+        let number = number.and_then(|rest| rest.strip_prefix(COPY_MARK));
+        // Only the usual way to write a number, so that a copy can't have two IDs.
+        number
+            .is_some_and(|number| number.parse::<u32>().is_ok() && !number.starts_with(['0', '+']))
+    }
+
+    /// The ID of a copy. The number starts at 1.
+    #[must_use]
+    pub fn copy_id(&self, number: u32) -> String {
+        format!("{}{COPY_MARK}{number}", self.id)
+    }
 }
 
 /// The part of the window where a panel opens. The user can move it from there.
@@ -169,17 +198,33 @@ impl ModuleManifest {
             if let Some(kind) = &command.needs {
                 check_id("needed item", kind)?;
             }
-            if let Some(id) = &command.panel
-                && !panels.iter().any(|panel| panel.id == *id)
-            {
-                return invalid(format!(
-                    "the command {} shows the panel {id:?}, which the module does not have",
-                    command.id
-                ));
+            let Some(id) = &command.panel else {
+                continue;
+            };
+            match panels.iter().find(|panel| panel.id == *id) {
+                None => {
+                    return invalid(format!(
+                        "the command {} shows the panel {id:?}, which the module does not have",
+                        command.id
+                    ));
+                }
+                Some(panel) if panel.many => {
+                    return invalid(format!(
+                        "the command {} can't show the panel {id:?}, since that can be open several times",
+                        command.id
+                    ));
+                }
+                Some(_) => {}
             }
         }
         for panel in panels {
             check_text("title", &panel.title)?;
+            if panel.many && panel.open {
+                return invalid(format!(
+                    "the panel {} can be open several times, so it can't be open from the start",
+                    panel.id
+                ));
+            }
         }
         for menu in menus {
             menu.validate()?;

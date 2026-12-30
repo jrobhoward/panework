@@ -2,7 +2,7 @@ use egui::containers::menu::{MenuBar, SubMenuButton};
 use egui::{Button, RichText, Ui};
 use modshell_host::Catalogue;
 
-/// The menu that lists all panels, along with what modules add to it.
+/// The menu that lists all panels that exist once, along with what modules add to it.
 const VIEW: &str = "View";
 /// Width of the list of problems, in points.
 const PROBLEMS_WIDTH: f32 = 420.0;
@@ -42,7 +42,9 @@ impl Menus {
             }
         }
         for manifest in catalogue.manifests() {
-            for panel in &manifest.contributes.panels {
+            // The others are opened by their modules, and are not hidden while they are open.
+            let panels = manifest.contributes.panels.iter();
+            for panel in panels.filter(|panel| !panel.many) {
                 let action = Action::ShowPanel(panel.id.clone());
                 insert(&mut items, &[VIEW, &panel.title], action);
             }

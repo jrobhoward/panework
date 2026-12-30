@@ -1,4 +1,8 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+
+use crate::tabs::Tabs;
 
 /// Version of the saved state. A later one may look different.
 const STATE_VERSION: u32 = 1;
@@ -30,6 +34,9 @@ struct State<T> {
     version: u32,
     selected: Option<u64>,
     notes: T,
+    /// Which note is open in which panel. Older states have none.
+    #[serde(default)]
+    tabs: BTreeMap<String, u64>,
 }
 
 impl Default for Store {
@@ -56,6 +63,18 @@ impl Store {
 
     pub(crate) fn selected(&self) -> Option<u64> {
         self.selected
+    }
+
+    pub(crate) fn text(&self, id: u64) -> Option<&str> {
+        let note = self.notes.iter().find(|note| note.id == id);
+        Some(&note?.text)
+    }
+
+    /// Replaces the text of a note, if it exists.
+    pub(crate) fn set_text(&mut self, id: u64, text: String) {
+        if let Some(note) = self.notes.iter_mut().find(|note| note.id == id) {
+            note.text = text;
+        }
     }
 
     pub(crate) fn selected_text(&mut self) -> Option<&mut String> {
@@ -100,17 +119,18 @@ impl Store {
         self.selected = next.map(|note| note.id);
     }
 
-    pub(crate) fn save(&self) -> Vec<u8> {
+    pub(crate) fn save(&self, tabs: &Tabs) -> Vec<u8> {
         let state = State {
             version: STATE_VERSION,
             selected: self.selected,
             notes: &self.notes,
+            tabs: tabs.notes(),
         };
         // Can't fail for these types. An empty result would leave the old state in place.
         serde_json::to_vec(&state).unwrap_or_default()
     }
 
-    pub(crate) fn restore(state: &[u8]) -> Result<Self, String> {
+    pub(crate) fn restore(state: &[u8]) -> Result<(Self, Tabs), String> {
         let state: State<Vec<Note>> =
             serde_json::from_slice(state).map_err(|error| error.to_string())?;
         if state.version != STATE_VERSION {
@@ -123,15 +143,17 @@ impl Store {
             return Err("two notes have the same ID".to_owned());
         }
         let selected = state.selected.filter(|id| ids.contains(id));
-        Ok(Self {
+        let store = Self {
             notes: state.notes,
             selected: selected.or(ids.first().copied()),
-        })
+        };
+        let tabs = Tabs::restore(state.tabs, &store);
+        Ok((store, tabs))
     }
 }
 
 /// The first line, shortened.
-fn title(note: &str) -> String {
+pub(crate) fn title(note: &str) -> String {
     const MAX_CHARS: usize = 24;
     let line = note.lines().next().unwrap_or_default().trim();
     if line.is_empty() {

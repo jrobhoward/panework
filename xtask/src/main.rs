@@ -73,6 +73,17 @@ const SDK_CHECKS: &[&[&str]] = &[
     &["test", "-p", "modshell-sdk", "--features=wgpu", "--locked"],
 ];
 
+/// More checks for the module `crashy`, which tests also build with egui 0.35.
+const CRASHY_CHECKS: &[&[&str]] = &[&[
+    "clippy",
+    "--no-default-features",
+    "--features=egui-035",
+    "--all-targets",
+    "--locked",
+    "--",
+    "-Dwarnings",
+]];
+
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
@@ -165,7 +176,13 @@ fn check() -> Result<()> {
     let mut workspaces = modules(&root)?;
     workspaces.insert(0, root.clone());
     for dir in workspaces {
-        let more = if dir == root { SDK_CHECKS } else { &[] };
+        let more = if dir == root {
+            SDK_CHECKS
+        } else if dir.ends_with("crashy") {
+            CRASHY_CHECKS
+        } else {
+            &[]
+        };
         for check in CHECKS.iter().chain(more) {
             let line = format!("cargo {} (in {})", check.join(" "), dir.display());
             println!("\n> {line}");

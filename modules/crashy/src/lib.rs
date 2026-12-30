@@ -17,6 +17,12 @@
 //! - `panic-on-drop` makes it panic when something is dropped on its panel.
 //! - `drag-other` changes the kind of what can be dragged to one that no module accepts.
 //! - `peer-refuse` and `peer-panic` ask the service to refuse the request, or to panic.
+//! - `open-copy` opens a copy of the panel whose ID is the first part of the command ID and `copies`. The
+//!   commands that follow are for the copy that was opened last. After a restart, that is the first one.
+//! - `show-copy` shows it. `show-other` tries to show the panel `peer.main`.
+//! - `modify` marks it as modified, with the title `Changed`. `reload` takes the mark away.
+//! - `save-refuse`, `save-panic` and `save-later` say what happens when the panel is to be saved the next time.
+//!   In the last case, the mark stays until `reload` is run.
 //!
 //! When a service changes, it counts that. If the name of the service ends with `.fatal`, it panics.
 //!
@@ -30,8 +36,8 @@ use std::{mem, thread};
 
 use modshell_sdk::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
 use modshell_sdk::{
-    CallError, DropZone, Host, SelectionItem, ServiceError, StateError, UiModule, export_module,
-    kind,
+    CallError, DropZone, Host, SaveError, SelectionItem, ServiceError, StateError, UiModule,
+    export_module, kind,
 };
 
 /// Provided by another instance of this module in tests.
@@ -49,10 +55,17 @@ struct Crashy {
     panic_on_drop: bool,
     drag_other: bool,
     show_picture: bool,
+    /// The copy of a panel that was opened last.
+    copy: String,
+    /// The last part of the command that says how the next attempt to save goes.
+    save: String,
 }
 
 impl UiModule for Crashy {
-    fn ui(&mut self, _panel_id: &str, ui: &mut Ui, host: &Host) {
+    fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
+        if self.copy.is_empty() && panel_id.contains('#') {
+            panel_id.clone_into(&mut self.copy);
+        }
         CentralPanel::default().show(ui, |ui| {
             ui.label("This module fails on purpose. The shell and the other modules should go on.");
             if ui.button("Crash").clicked() {
@@ -132,6 +145,14 @@ impl UiModule for Crashy {
             Some("run-needy") => host.run_command("peer.needy").map(|()| Vec::new()),
             Some("peer-refuse") => host.call_service(PEER, "refuse", b""),
             Some("peer-panic") => host.call_service(PEER, "panic", b""),
+            Some("open-copy") => self.open_copy(command_id, host),
+            Some("show-copy") => host.show_panel(&self.copy).map(|()| Vec::new()),
+            Some("show-other") => host.show_panel("peer.main").map(|()| Vec::new()),
+            Some("modify") => self.mark(host, true),
+            Some("reload") => self.mark(host, false),
+            Some(how @ ("save-refuse" | "save-panic" | "save-later")) => {
+                return how.clone_into(&mut self.save);
+            }
             _ => return,
         };
         self.answer = answer(result);
@@ -175,6 +196,26 @@ impl UiModule for Crashy {
         self.answer = format!("the drag ended, accepted: {accepted}");
     }
 
+    fn save_panel(&mut self, panel_id: &str, host: &Host) -> Result<(), SaveError> {
+        match mem::take(&mut self.save).as_str() {
+            "save-refuse" => return Err(SaveError::new("refused on purpose")),
+            "save-panic" => panic!("{panel_id} was to be saved"),
+            "save-later" => return Ok(()),
+            _ => {}
+        }
+        self.answer = format!("saved {panel_id}");
+        let marked = host.set_panel(panel_id, "Saved", false);
+        marked.map_err(SaveError::new)
+    }
+
+    fn panel_closed(&mut self, panel_id: &str, _host: &Host) {
+        self.answer = format!("closed {panel_id}");
+    }
+
+    fn closing(&mut self, _host: &Host) {
+        self.answer = "the shell closes".to_owned();
+    }
+
     fn save_state(&mut self) -> Vec<u8> {
         self.answer.clone().into_bytes()
     }
@@ -185,6 +226,20 @@ impl UiModule for Crashy {
         }
         self.answer = String::from_utf8(state.to_vec()).map_err(StateError::new)?;
         Ok(())
+    }
+}
+
+impl Crashy {
+    fn open_copy(&mut self, command_id: &str, host: &Host) -> Result<Vec<u8>, CallError> {
+        let module = command_id.split('.').next().unwrap_or_default();
+        self.copy = host.open_panel(&format!("{module}.copies"))?;
+        Ok(self.copy.clone().into_bytes())
+    }
+
+    fn mark(&self, host: &Host, modified: bool) -> Result<Vec<u8>, CallError> {
+        let title = if modified { "Changed" } else { "" };
+        host.set_panel(&self.copy, title, modified)
+            .map(|()| Vec::new())
     }
 }
 

@@ -8,12 +8,17 @@
     "commands": [
       { "id": "notes.new", "title": "New note", "panel": "notes.main" },
       { "id": "notes.show", "title": "Show notes", "panel": "notes.main" },
+      { "id": "notes.open", "title": "Open note in a tab", "needs": "notes.note" },
       { "id": "notes.delete", "title": "Delete note", "panel": "notes.main", "needs": "notes.note" }
     ],
     "menus": [
       { "path": "File/New note", "command": "notes.new" },
+      { "path": "File/Open note in a tab", "command": "notes.open" },
       { "path": "File/Delete note", "command": "notes.delete" }
     ],
-    "panels": [{ "id": "notes.main", "title": "Notes", "dock": "center", "open": true }]
+    "panels": [
+      { "id": "notes.main", "title": "Notes", "dock": "center", "open": true },
+      { "id": "notes.note", "title": "Note", "dock": "center", "many": true }
+    ]
   }
 }

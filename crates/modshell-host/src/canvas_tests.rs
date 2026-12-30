@@ -119,6 +119,21 @@ mod with_gpu {
     }
 
     #[test]
+    fn close____one_of_two_panels____drops_only_its_canvases() {
+        let (canvases, state) = canvases();
+        let shown = ["a#1", "a#2"].map(|panel_id| {
+            canvases.get(0, panel_id, 1, SIZE).unwrap();
+            canvases.finish(0, panel_id, false)[&1]
+        });
+
+        canvases.close(0, "a#1");
+
+        let is_known = shown.map(|id| state.renderer.read().texture(&id).is_some());
+        assert_eq!(is_known, [false, true]);
+        assert_eq!(canvases.panels.borrow().len(), 1);
+    }
+
+    #[test]
     fn finish____not_asked_for_or_failed____is_dropped() {
         let (canvases, state) = canvases();
         for id in [1, 2] {

@@ -7,7 +7,7 @@
 use std::env;
 use std::error::Error;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 use std::time::{Duration, Instant};
 
@@ -23,12 +23,15 @@ const SIZE: egui::Vec2 = vec2(1024.0, 700.0);
 /// Frames before measuring, in which fonts are prepared and animations end.
 const WARM_UP: u16 = 120;
 const FRAMES: u16 = 3000;
+/// Copies of a panel that are open at once.
+const COPIES: usize = 20;
 
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [bundles] => all(Path::new(bundles)),
         // Started by `all`, since memory can only be measured in a new process.
+        [bundles, "copies"] => copies(Path::new(bundles)),
         [bundles, modules, panels] => scale(Path::new(bundles), modules.parse()?, panels.parse()?),
         _ => Err("usage: measure <directory with bundles>".into()),
     }
@@ -64,14 +67,7 @@ fn all(bundles: &Path) -> Result<()> {
     for (modules, panels) in [(0, 0), (1, 1), (5, 1), (20, 1), (1, 5), (1, 20)] {
         let mut runs: Vec<Vec<f64>> = Vec::new();
         for _ in 0..3 {
-            let output = Command::new(env::current_exe()?)
-                .arg(bundles)
-                .args([modules.to_string(), panels.to_string()])
-                .output()?;
-            if !output.status.success() {
-                return Err(String::from_utf8_lossy(&output.stderr).into());
-            }
-            let line = String::from_utf8(output.stdout)?;
+            let line = in_new_process(bundles, &[&modules.to_string(), &panels.to_string()])?;
             let values = line.split_whitespace().map(str::parse);
             runs.push(values.collect::<std::result::Result<_, _>>()?);
         }
@@ -83,7 +79,29 @@ fn all(bundles: &Path) -> Result<()> {
         }
         println!("{row}");
     }
+
+    println!(
+        "\nMemory while {COPIES} copies of a small panel are opened and closed again and again.\n"
+    );
+    println!("| Round | All open, MB | All closed, MB |");
+    println!("|---|---|---|");
+    print!("{}", in_new_process(bundles, &["copies"])?);
     Ok(())
+}
+
+/// What this program prints with other arguments.
+fn in_new_process(bundles: &Path, args: &[&str]) -> Result<String> {
+    let mut command = Command::new(env::current_exe()?);
+    // On Linux, glibc would keep most of what is freed for later. It is to show what is really in use.
+    if args == ["copies"] {
+        command.env("MALLOC_MMAP_THRESHOLD_", "65536");
+        command.env("MALLOC_TRIM_THRESHOLD_", "65536");
+    }
+    let output = command.arg(bundles).args(args).output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into());
+    }
+    Ok(String::from_utf8(output.stdout)?)
 }
 
 /// Measures one panel that fills the window. `notes` is their number and length.
@@ -189,12 +207,60 @@ fn scale(bundles: &Path, modules: usize, panels: usize) -> Result<()> {
     Ok(())
 }
 
+/// Prints how much memory there is with copies of a panel open, and after they were closed.
+fn copies(bundles: &Path) -> Result<()> {
+    let manifest = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1, "contributes": {
+        "commands": [{ "id": "m.open-copy", "title": "Open" }],
+        "panels": [{ "id": "m.main", "title": "Main" }, { "id": "m.copies", "title": "Copies", "many": true }]
+    } }"#;
+    let unpacked = TempDir::new()?;
+    let library = crashy(bundles, &unpacked)?;
+    let dir = ModulesDir::new().with_bundle("m", manifest, &library);
+    let ctx = Context::default();
+    let catalogue = Catalogue::scan(&ctx, dir.path(), Trust::Anyone, None);
+    let mut window = Window { ctx, time: 0.0 };
+    let mut main = vec![catalogue.create_panel("m.main")?];
+    for _ in 0..WARM_UP {
+        window.frame(&mut main, Vec::new())?;
+    }
+    println!("| before | | {:.1} |", memory_mb()?);
+    for round in 1..=50 {
+        for _ in 0..COPIES {
+            catalogue.run_command("m.open-copy")?;
+        }
+        let ids = catalogue.take_panels_to_show();
+        let panels: std::result::Result<Vec<Panel>, _> =
+            ids.iter().map(|id| catalogue.create_panel(id)).collect();
+        let mut panels = panels?;
+        for _ in 0..10 {
+            window.frame(&mut panels, Vec::new())?;
+        }
+        let open = memory_mb()?;
+        drop(panels);
+        for id in ids {
+            catalogue.close_panel(&id);
+        }
+        for _ in 0..10 {
+            window.frame(&mut main, Vec::new())?;
+        }
+        if [1, 2, 5, 10, 20, 50].contains(&round) {
+            println!("| {round} | {open:.1} | {:.1} |", memory_mb()?);
+        }
+    }
+    Ok(())
+}
+
+/// Unpacks the library of the `crashy` module.
+fn crashy(bundles: &Path, to: &TempDir) -> Result<PathBuf> {
+    let mut bundle = BundleLoader::open(bundles.join("crashy.rbp"))?;
+    Ok(bundle.extract_library_for_current_platform(to.path())?)
+}
+
 /// Bundles the library of the `crashy` module several times, under different IDs. It draws the same for
 /// any panel ID.
 fn bundle_copies(bundles: &Path, modules: usize, panels: usize) -> Result<ModulesDir> {
     let unpacked = TempDir::new()?;
-    let mut bundle = BundleLoader::open(bundles.join("crashy.rbp"))?;
-    let library = bundle.extract_library_for_current_platform(unpacked.path())?;
+    let library = crashy(bundles, &unpacked)?;
     let mut dir = ModulesDir::new();
     for module in 0..modules {
         let panels: Vec<String> = (0..panels)

@@ -13,22 +13,30 @@
 //! The selected note is an item of the kind `notes.note`. Its data is the ID of the note, as JSON. If
 //! another module selects such an item, the panel follows. The command `notes.delete` deletes that note.
 //!
+//! # Tabs
+//!
+//! The command `notes.open`, or a double click, opens the selected note in a tab of its own: a copy of the panel
+//! `notes.note`. Changes in there count only once they are saved.
+//!
 //! # Drag and drop
 //!
-//! Text that is dropped on the editor is added to the end of the note, and so is what text files contain.
+//! Text that is dropped on the editor of the panel `notes.main` is added to the end of the note, and so is what text files contain.
 
 mod file;
 mod store;
+mod tabs;
 
 use std::mem;
 use std::path::Path;
 
 use modshell_sdk::egui::{Button, CentralPanel, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
 use modshell_sdk::{
-    DropZone, Host, SelectionItem, ServiceError, StateError, UiModule, export_module, kind,
+    DropZone, Host, SaveError, SelectionItem, ServiceError, StateError, UiModule, export_module,
+    kind,
 };
 
 use crate::store::Store;
+use crate::tabs::Tabs;
 
 /// The kind of item that a selected note is.
 const NOTE: &str = "notes.note";
@@ -36,6 +44,7 @@ const NOTE: &str = "notes.note";
 #[derive(Default)]
 struct Notes {
     store: Store,
+    tabs: Tabs,
     /// Whether the editor should take the focus when it is drawn next.
     focus_editor: bool,
     /// The note that the shell was told is selected.
@@ -46,15 +55,15 @@ struct Notes {
 
 impl UiModule for Notes {
     fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
-        if panel_id != "notes.main" {
-            ui.label(format!("The notes module has no panel {panel_id:?}."));
-            return;
+        if panel_id == "notes.main" {
+            Panel::left("list").show(ui, |ui| self.list(ui, host));
+            CentralPanel::default().show(ui, |ui| {
+                self.editor(ui, host);
+                self.drop_zone(ui, host);
+            });
+        } else {
+            CentralPanel::default().show(ui, |ui| self.tab(panel_id, ui, host));
         }
-        Panel::left("list").show(ui, |ui| self.list(ui, host));
-        CentralPanel::default().show(ui, |ui| {
-            self.editor(ui, host);
-            self.drop_zone(ui, host);
-        });
         self.announce(host);
     }
 
@@ -63,6 +72,7 @@ impl UiModule for Notes {
             "notes.new" => self.add(host),
             "notes.show" => self.focus_editor = true,
             "notes.delete" => self.delete(host),
+            "notes.open" => self.open(host),
             _ => {}
         }
         self.announce(host);
@@ -105,19 +115,34 @@ impl UiModule for Notes {
         self.announced = self.store.selected();
     }
 
+    fn save_panel(&mut self, panel_id: &str, host: &Host) -> Result<(), SaveError> {
+        self.save_tab(panel_id, host);
+        self.announce(host);
+        Ok(())
+    }
+
+    fn panel_closed(&mut self, panel_id: &str, _host: &Host) {
+        self.tabs.close(panel_id);
+    }
+
     fn save_state(&mut self) -> Vec<u8> {
-        self.store.save()
+        self.store.save(&self.tabs)
     }
 
     fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError> {
-        self.store = Store::restore(state).map_err(StateError::new)?;
+        (self.store, self.tabs) = Store::restore(state).map_err(StateError::new)?;
         Ok(())
     }
 }
 
 impl Notes {
-    /// Tells the other modules which note is selected, if they don't know it.
+    /// Tells the shell what the tabs are called, and the other modules which note is selected if they don't
+    /// know it.
     fn announce(&mut self, host: &Host) {
+        for (panel_id, title) in self.tabs.titles(&self.store) {
+            // Fails only if the shell has closed the panel, and then it has no title.
+            let _ = host.set_panel(&panel_id, &title, self.tabs.is_modified(&panel_id));
+        }
         let selected = self.store.selected();
         if self.announced == selected {
             return;
@@ -138,8 +163,66 @@ impl Notes {
     }
 
     fn delete(&mut self, host: &Host) {
+        for (panel_id, _) in self.tabs.titles(&self.store) {
+            // The tab of the deleted note says that it is gone, and has nothing left to save.
+            let _ = host.set_panel(&panel_id, "", false);
+        }
         self.store.delete_selected();
+        self.tabs.retain(&self.store);
         changed(host);
+    }
+
+    /// Opens the selected note in a tab of its own, or shows the one that it has.
+    fn open(&mut self, host: &Host) {
+        let Some(note) = self.store.selected() else {
+            return;
+        };
+        if let Some(panel_id) = self.tabs.find(note).map(str::to_owned) {
+            if host.show_panel(&panel_id).is_ok() {
+                return;
+            }
+            // The shell has lost its layout, and the tab with it.
+            self.tabs.close(&panel_id);
+        }
+        match host.open_panel("notes.note") {
+            Ok(panel_id) => self.tabs.open(panel_id, note),
+            Err(error) => {
+                self.problem = Some(format!("The note was not opened in a tab: {error}."));
+            }
+        }
+    }
+
+    fn save_tab(&mut self, panel_id: &str, host: &Host) {
+        if self.tabs.save(panel_id, &mut self.store) {
+            changed(host);
+        }
+    }
+
+    /// A note in a tab of its own.
+    fn tab(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
+        ui.horizontal(|ui| {
+            let save = Button::new("Save");
+            let is_modified = self.tabs.is_modified(panel_id);
+            if ui.add_enabled(is_modified, save).clicked() {
+                self.save_tab(panel_id, host);
+            }
+            if self.tabs.has_conflict(panel_id, &self.store) {
+                ui.label("This note was changed elsewhere. Saving replaces that.");
+            }
+        });
+        let Some(mut text) = self.tabs.text(panel_id, &self.store) else {
+            ui.weak("This note was deleted.");
+            return;
+        };
+        ScrollArea::vertical().show(ui, |ui| {
+            let size = ui.available_size();
+            let editor = TextEdit::multiline(&mut text)
+                .hint_text("Type a note")
+                .desired_width(f32::INFINITY);
+            if ui.add_sized(size, editor).changed() {
+                self.tabs.edit(panel_id, text, &self.store);
+            }
+        });
     }
 
     fn list(&mut self, ui: &mut Ui, host: &Host) {
@@ -158,12 +241,15 @@ impl Notes {
         ui.separator();
         ScrollArea::vertical().show(ui, |ui| {
             let mut chosen = None;
+            let mut open = false;
             for note in self.store.list() {
                 let selected = Some(note.id) == self.store.selected();
                 // Two notes can have the same title.
                 ui.push_id(note.id, |ui| {
-                    if ui.selectable_label(selected, note.title).clicked() {
+                    let label = ui.selectable_label(selected, note.title);
+                    if label.clicked() {
                         chosen = Some(note.id);
+                        open = label.double_clicked();
                     }
                 });
             }
@@ -171,6 +257,9 @@ impl Notes {
                 self.store.select(id);
                 // Also if it was selected already: the user may have selected something elsewhere since.
                 self.announced = None;
+                if open {
+                    self.open(host);
+                }
             }
         });
     }

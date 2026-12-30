@@ -9,8 +9,8 @@ use std::fmt::Debug;
 
 use modshell_abi::cursor;
 use modshell_abi::message::{
-    self, CommandRequest, Drag, DragEnd, DragStart, Selection, SelectionItem, ServiceChange,
-    ServiceRequest,
+    self, CommandRequest, Drag, DragEnd, DragStart, PanelRequest, PanelState, Selection,
+    SelectionItem, ServiceChange, ServiceRequest,
 };
 use modshell_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
@@ -45,9 +45,12 @@ fn constants____abi_version_1____keep_their_values() {
             message::SERVICE_CHANGED,
             message::SELECTION_CHANGED,
             message::DRAG,
-            message::DRAG_ENDED
+            message::DRAG_ENDED,
+            message::SAVE_PANEL,
+            message::PANEL_CLOSED,
+            message::CLOSING
         ],
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     );
     assert_eq!(
         [
@@ -266,6 +269,21 @@ fn selection____encoded____has_pinned_bytes() {
 }
 
 #[test]
+fn panel_messages____encoded____have_pinned_bytes() {
+    let request = PanelRequest {
+        panel_id: "p#2".into(),
+    };
+    let state = PanelState {
+        panel_id: "p#2".into(),
+        title: "é".into(),
+        modified: true,
+    };
+
+    assert_encoding(&request, b"\x03p#2");
+    assert_encoding(&state, b"\x03p#2\x02\xc3\xa9\x01");
+}
+
+#[test]
 fn drag____encoded____has_pinned_bytes() {
     let item = SelectionItem {
         kind: message::kind::TEXT.into(),
@@ -332,5 +350,7 @@ proptest! {
         let _ = decode::<FrameOut>(&bytes);
         let _ = decode::<ServiceRequest>(&bytes);
         let _ = decode::<CommandRequest>(&bytes);
+        let _ = decode::<PanelRequest>(&bytes);
+        let _ = decode::<PanelState>(&bytes);
     }
 }

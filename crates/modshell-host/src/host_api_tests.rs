@@ -67,6 +67,35 @@ fn canvas____nowhere_to_put_it____is_an_error() {
 }
 
 #[test]
+fn panel_functions____null_or_not_text____are_refused() {
+    let registry = Registry::new(Context::default(), Trust::Anyone, None, vec![], vec![]);
+    let caller = Caller {
+        registry: registry.id,
+        module: 0,
+    };
+    let context: &'static HostContext =
+        Box::leak(Box::new(HostContext::new(Context::default(), Some(caller))));
+    let api = context.table();
+    unsafe extern "C" fn no_answer(_ctx: *mut c_void, _data: *const u8, _len: usize) {
+        panic!("there is nothing to answer");
+    }
+    let no_text = [0xff_u8];
+
+    // SAFETY: the context is valid. Null is allowed, and `no_text` has one byte.
+    let codes = unsafe {
+        [
+            (api.open_panel)(api.ctx, ptr::null(), 1, no_answer, ptr::null_mut()),
+            (api.open_panel)(api.ctx, no_text.as_ptr(), 1, no_answer, ptr::null_mut()),
+            (api.show_panel)(api.ctx, ptr::null(), 1),
+            (api.show_panel)(api.ctx, no_text.as_ptr(), 1),
+            (api.set_panel)(api.ctx, ptr::null(), 1),
+        ]
+    };
+
+    assert_eq!(codes, [status::INTERNAL; 5]);
+}
+
+#[test]
 fn request_repaint____called_by_module____reaches_egui() {
     let context: &'static HostContext =
         Box::leak(Box::new(HostContext::new(Context::default(), None)));

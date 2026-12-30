@@ -19,6 +19,7 @@ mod input;
 mod module;
 mod paint;
 mod panel;
+mod panel_states;
 mod registry;
 mod state;
 #[cfg(target_os = "linux")]

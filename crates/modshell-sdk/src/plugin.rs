@@ -5,7 +5,8 @@ use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 
 use modshell_abi::message::{
-    CommandRequest, Drag, DragEnd, Selection, SelectionItem, ServiceChange, ServiceRequest,
+    CommandRequest, Drag, DragEnd, PanelRequest, Selection, SelectionItem, ServiceChange,
+    ServiceRequest,
 };
 use modshell_abi::{FrameIn, HostApi, decode, encode, message};
 use rustbridge::{
@@ -14,7 +15,7 @@ use rustbridge::{
 };
 
 use crate::panel::PanelContext;
-use crate::{Host, ServiceError, StateError, UiModule, drag, egui};
+use crate::{Host, SaveError, ServiceError, StateError, UiModule, drag, egui};
 
 /// Connects a [`UiModule`] to rustbridge. Used by [`export_module!`](crate::export_module).
 pub struct ModulePlugin<M>(PhantomData<fn() -> M>);
@@ -44,6 +45,9 @@ impl<M: UiModule> Plugin for ModulePlugin<M> {
         register_binary_handler(message::SELECTION_CHANGED, selection_changed);
         register_binary_handler(message::DRAG, drag_over);
         register_binary_handler(message::DRAG_ENDED, drag_ended);
+        register_binary_handler(message::SAVE_PANEL, save_panel);
+        register_binary_handler(message::PANEL_CLOSED, panel_closed);
+        register_binary_handler(message::CLOSING, closing);
         Ok(())
     }
 
@@ -75,6 +79,9 @@ trait DynModule {
     fn service_changed(&mut self, service: &str, host: &Host);
     fn selection_changed(&mut self, items: &[SelectionItem], host: &Host);
     fn drag_ended(&mut self, accepted: bool, host: &Host);
+    fn save_panel(&mut self, panel_id: &str, host: &Host) -> Result<(), SaveError>;
+    fn panel_closed(&mut self, panel_id: &str, host: &Host);
+    fn closing(&mut self, host: &Host);
     fn save_state(&mut self) -> Vec<u8>;
     fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError>;
 }
@@ -108,6 +115,18 @@ impl<M: UiModule> DynModule for M {
 
     fn drag_ended(&mut self, accepted: bool, host: &Host) {
         UiModule::drag_ended(self, accepted, host);
+    }
+
+    fn save_panel(&mut self, panel_id: &str, host: &Host) -> Result<(), SaveError> {
+        UiModule::save_panel(self, panel_id, host)
+    }
+
+    fn panel_closed(&mut self, panel_id: &str, host: &Host) {
+        UiModule::panel_closed(self, panel_id, host);
+    }
+
+    fn closing(&mut self, host: &Host) {
+        UiModule::closing(self, host);
     }
 
     fn save_state(&mut self) -> Vec<u8> {
@@ -237,6 +256,31 @@ fn drag_ended(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginE
     let DragEnd { accepted } = decode(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         runtime.module.drag_ended(accepted, &runtime.host);
+        Ok(Vec::new())
+    })
+}
+
+fn save_panel(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let PanelRequest { panel_id } = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        let saved = runtime.module.save_panel(&panel_id, &runtime.host);
+        saved.map(|()| Vec::new()).map_err(handler_error)
+    })
+}
+
+fn panel_closed(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let PanelRequest { panel_id } = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        // With its fonts and what widgets remember. A copy with the same ID starts afresh.
+        runtime.panels.remove(&panel_id);
+        runtime.module.panel_closed(&panel_id, &runtime.host);
+        Ok(Vec::new())
+    })
+}
+
+fn closing(_handle: &PluginHandle, _request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    with_runtime(|runtime| {
+        runtime.module.closing(&runtime.host);
         Ok(Vec::new())
     })
 }

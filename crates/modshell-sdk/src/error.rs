@@ -4,7 +4,7 @@ use thiserror::Error;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[non_exhaustive]
 pub enum CallError {
-    /// There is no such command or service, or the service is not in the module's `requires`.
+    /// There is no such command, service or panel, or the service is not in the module's `requires`.
     #[error("not found")]
     NotFound,
     /// The other module is already running, further up the call stack.
@@ -34,6 +34,18 @@ pub struct ServiceError(String);
 
 impl ServiceError {
     /// An error with this reason.
+    pub fn new(reason: impl ToString) -> Self {
+        Self(reason.to_string())
+    }
+}
+
+/// Why the changes in a panel could not be saved.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{0}")]
+pub struct SaveError(String);
+
+impl SaveError {
+    /// An error with this reason, which is shown to the user.
     pub fn new(reason: impl ToString) -> Self {
         Self(reason.to_string())
     }

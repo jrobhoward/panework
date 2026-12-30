@@ -7,7 +7,7 @@ use crate::{ABI_VERSION, AbiError};
 pub mod status {
     /// The call worked.
     pub const OK: i32 = 0;
-    /// No such service, method or command.
+    /// No such service, method, command or panel.
     pub const NOT_FOUND: i32 = 1;
     /// The target is already running further up the call stack.
     pub const BUSY: i32 = 2;
@@ -175,11 +175,28 @@ pub struct HostApi {
         height: u32,
         canvas: *mut Canvas,
     ) -> i32,
+    /// Opens another copy of a panel that can exist several times, and shows it after the frame. `id` points
+    /// to `len` bytes of UTF-8: the ID from the manifest of the calling module. The ID of the copy goes to
+    /// `sink`, as UTF-8. It is the one from the manifest with a number, such as `trend.chart#2`.
+    pub open_panel: unsafe extern "C" fn(
+        ctx: *mut c_void,
+        id: *const u8,
+        len: usize,
+        sink: Sink,
+        sink_ctx: *mut c_void,
+    ) -> i32,
+    /// Shows a panel of the calling module after the frame, with the keyboard focus. `id` points to `len`
+    /// bytes of UTF-8. A copy has to be open already.
+    pub show_panel: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
+    /// Sets the title of a panel of the calling module, and whether it has changes that are not saved.
+    /// `state` points to `len` bytes holding an encoded [`PanelState`](crate::message::PanelState). A copy has
+    /// to be open.
+    pub set_panel: unsafe extern "C" fn(ctx: *mut c_void, state: *const u8, len: usize) -> i32,
     // Only ever append new functions here.
 }
 
-// `as_bytes` relies on this: two `u32` and nine pointers leave no room for padding.
-const _: () = assert!(size_of::<HostApi>() == 8 + size_of::<[usize; 9]>());
+// `as_bytes` relies on this: two `u32` and twelve pointers leave no room for padding.
+const _: () = assert!(size_of::<HostApi>() == 8 + size_of::<[usize; 12]>());
 
 impl HostApi {
     /// Size of this version's table in bytes, for the `size` field.

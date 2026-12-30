@@ -52,7 +52,7 @@ fn delete_selected____only_note____leaves_none() {
     assert_eq!(store.selected(), None);
     assert!(texts(&store).is_empty());
     // Also after a restart.
-    let mut store = Store::restore(&store.save()).unwrap();
+    let (mut store, _) = Store::restore(&store.save(&Tabs::default())).unwrap();
     assert_eq!(store.selected(), None);
     store.add();
     assert_eq!(store.selected(), Some(1));
@@ -73,8 +73,12 @@ fn restore____saved____gives_the_same_notes() {
     let mut before = store(&["a", "bé\n2", ""]);
     before.select(2);
 
-    let after = Store::restore(&before.save()).unwrap();
+    let mut tabs = Tabs::default();
+    tabs.open("t".to_owned(), 3);
 
+    let (after, tabs) = Store::restore(&before.save(&tabs)).unwrap();
+
+    assert_eq!(tabs.find(3), Some("t"));
     assert_eq!(texts(&after), ["a", "bé\n2", ""]);
     assert_eq!(after.selected(), Some(2));
 }
@@ -83,7 +87,7 @@ fn restore____saved____gives_the_same_notes() {
 fn restore____selected_note_is_missing____selects_another() {
     let state = br#"{ "version": 1, "selected": 9, "notes": [{ "id": 4, "text": "a" }] }"#;
 
-    let mut store = Store::restore(state).unwrap();
+    let (mut store, _) = Store::restore(state).unwrap();
 
     assert_eq!(store.selected_text().unwrap(), "a");
 }

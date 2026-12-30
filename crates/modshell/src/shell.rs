@@ -6,8 +6,10 @@ use eframe::glow::Context as Glow;
 use eframe::{App, Frame};
 use egui::epaint::MarginF32;
 use egui::{
-    CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Pos2, RawInput, Ui, WidgetText,
+    CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Pos2, RawInput, Ui, ViewportCommand,
+    WidgetText,
 };
+use egui_dock::tab_viewer::OnCloseResponse;
 use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabPath, TabViewer};
 use modshell_host::{Catalogue, HostError, Panel, SLOW_FRAME, StateDir};
 use modshell_manifest::Dock;
@@ -17,6 +19,7 @@ use crate::fonts;
 use crate::layout::{Layout, Positions};
 use crate::menu::{Action, Menus};
 use crate::pointer;
+use crate::question::{Answer, Closing, Question};
 
 /// Share of the height for what is above a bottom panel.
 const ABOVE_BOTTOM: f32 = 0.65;
@@ -48,13 +51,26 @@ pub(crate) struct Shell {
     save_at: Option<f64>,
     /// Space that a floating window has around its content.
     window_frame: MarginF32,
+    /// What the user is asked before something closes.
+    question: Option<Question>,
+    /// The panel to show after a question was cancelled. egui lets no panel have the focus in the frame that
+    /// follows a question, so this waits for one frame.
+    return_to: Option<String>,
+    /// Tabs that can close now. They wait for the start of a frame, since closing one frees its textures, and
+    /// the frame before may still have to be painted.
+    closing: Vec<String>,
+    /// Whether the user has agreed that the shell closes.
+    may_close: bool,
 }
 
 /// The modules and the panels used so far. A closed panel stays here: its module goes on where it was
-/// when the panel opens again, and expects the shell to still have its textures.
+/// when the panel opens again, and expects the shell to still have its textures. Only a copy of a panel is
+/// gone for good when it closes.
 struct Panels {
     catalogue: Catalogue,
     created: HashMap<String, Result<Panel, HostError>>,
+    /// The tabs that the user wants to close.
+    to_close: Vec<String>,
 }
 
 impl fmt::Debug for Shell {
@@ -94,6 +110,12 @@ impl Panels {
         panel.frame_time().filter(|_| panel.error().is_none())
     }
 
+    /// Whether it is a copy of a panel that can be open several times.
+    fn is_copy(&self, panel_id: &str) -> bool {
+        let info = self.catalogue.panel_info(panel_id);
+        info.is_some_and(|panel| panel.many)
+    }
+
     fn has_focus(&self, panel_id: &str, ctx: &Context) -> bool {
         let panel = self.created.get(panel_id);
         panel.is_some_and(|panel| panel.as_ref().is_ok_and(|panel| panel.has_focus(ctx)))
@@ -113,9 +135,14 @@ impl Shell {
         let open = panels.filter(|panel| panel.open && is_new(&panel.id));
         let open: Vec<String> = open.map(|panel| panel.id.clone()).collect();
         let exists = |id: &str| catalogue.panel_info(id).is_some();
+        let titles = layout.as_ref().map(|layout| layout.titles().clone());
+        let titles = titles.unwrap_or_default();
         let restored = layout.map(|layout| layout.into_dock(exists));
         let (dock, positions) =
             restored.unwrap_or_else(|| (DockState::new(Vec::new()), Positions::default()));
+        for (_, id) in dock.iter_all_tabs() {
+            catalogue.restore_panel(id, titles.get(id).map_or("", String::as_str));
+        }
         let mut shell = Self {
             menus: Menus::new(&catalogue),
             dock,
@@ -123,6 +150,7 @@ impl Shell {
             panels: Panels {
                 catalogue,
                 created: HashMap::new(),
+                to_close: Vec::new(),
             },
             slow: BTreeSet::new(),
             slow_frame: SLOW_FRAME,
@@ -130,6 +158,10 @@ impl Shell {
             state,
             save_at: None,
             window_frame: MarginF32::ZERO,
+            question: None,
+            return_to: None,
+            closing: Vec::new(),
+            may_close: false,
         };
         for panel_id in open {
             // It can be in the layout all the same, if that was edited by hand.
@@ -147,10 +179,11 @@ impl Shell {
             return;
         };
         self.panels.catalogue.save();
-        let manifests = self.panels.catalogue.manifests();
-        let known = manifests.flat_map(|m| &m.contributes.panels);
+        let catalogue = &self.panels.catalogue;
+        let known = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         let known = known.map(|panel| panel.id.clone()).collect();
-        let layout = Layout::of(&self.dock, self.window_frame, known).encode();
+        let title = |id: &str| catalogue.own_title(id);
+        let layout = Layout::of(&self.dock, self.window_frame, known, title).encode();
         let result = layout.and_then(|layout| {
             let written = state.write(LAYOUT_FILE, &layout);
             written.map_err(|error| error.to_string())
@@ -190,9 +223,12 @@ impl Shell {
         // Taken out of the input before any panel sees it.
         let shift_f6 = ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::F6));
         let f6 = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F6));
-        if f6 || shift_f6 {
+        if (f6 || shift_f6) && self.question.is_none() {
             self.move_focus(ui.ctx(), shift_f6);
         }
+        let to_close = mem::take(&mut self.panels.to_close);
+        self.close_tabs(ui.ctx(), to_close);
+        self.finish_tabs();
         let problems = self.problems();
         let bar = egui::Panel::top("menu bar");
         let can_run = |command_id: &str| self.panels.catalogue.can_run_command(command_id);
@@ -214,12 +250,155 @@ impl Shell {
             }
         }
         self.panels.catalogue.deliver_changes();
-        // Modules can run commands too, whenever they are called.
-        for panel_id in self.panels.catalogue.take_panels_to_show() {
-            self.show_panel(ui.ctx(), &panel_id);
+        // A panel would take the keyboard from the question, so it waits.
+        if self.question.is_none() {
+            let return_to = self.return_to.take().into_iter();
+            // Modules can run commands too, whenever they are called.
+            for panel_id in return_to.chain(self.panels.catalogue.take_panels_to_show()) {
+                self.show_panel(ui.ctx(), &panel_id);
+            }
         }
+        self.ask(ui.ctx());
         self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx());
+    }
+
+    /// Closes tabs, and asks first if changes would be lost with them.
+    fn close_tabs(&mut self, ctx: &Context, panel_ids: Vec<String>) {
+        if panel_ids.is_empty() {
+            return;
+        }
+        let closing = Closing::Tabs(panel_ids);
+        let modified = self.modified(&closing);
+        if modified.is_empty() {
+            self.finish_closing(ctx, closing);
+            return;
+        }
+        let return_to = if let [panel_id] = &modified[..] {
+            // So that the user sees what the question is about.
+            self.show_panel(ctx, panel_id);
+            Some(panel_id.clone())
+        } else {
+            self.focused(ctx)
+        };
+        self.question = Some(Question::new(closing, modified, return_to));
+    }
+
+    /// The panel with the keyboard focus, by ID.
+    fn focused(&self, ctx: &Context) -> Option<String> {
+        let mut tabs = self.dock.iter_all_tabs().map(|(_, id)| id);
+        tabs.find(|id| self.panels.has_focus(id, ctx)).cloned()
+    }
+
+    /// The panels whose changes would be lost, by ID.
+    fn modified(&self, closing: &Closing) -> Vec<String> {
+        let mut modified = self.panels.catalogue.modified_panels();
+        if let Closing::Tabs(tabs) = closing {
+            // A panel that exists once keeps its content when its tab closes.
+            modified.retain(|id| tabs.contains(id) && self.panels.is_copy(id));
+        }
+        modified
+    }
+
+    fn finish_closing(&mut self, ctx: &Context, closing: Closing) {
+        ctx.request_repaint();
+        match closing {
+            Closing::Tabs(tabs) => self.closing = tabs,
+            Closing::Shell => {
+                self.may_close = true;
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+        }
+    }
+
+    /// Closes the tabs that can close now. Call it before anything is drawn.
+    fn finish_tabs(&mut self) {
+        for panel_id in mem::take(&mut self.closing) {
+            if let Some(path) = self.dock.find_tab(&panel_id) {
+                self.dock.remove_tab(path);
+            }
+            if self.panels.is_copy(&panel_id) {
+                self.panels.catalogue.close_panel(&panel_id);
+                self.panels.created.remove(&panel_id);
+            }
+        }
+    }
+
+    /// Keeps the window open if it is about to close and changes would be lost with it. The question follows.
+    /// Call it in every frame, and also when nothing is drawn because the window can't be seen.
+    pub(crate) fn follow_close(&mut self, ctx: &Context) {
+        if self.may_close || !ctx.input(|input| input.viewport().close_requested()) {
+            return;
+        }
+        let modified = self.modified(&Closing::Shell);
+        if modified.is_empty() {
+            return;
+        }
+        ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        ctx.request_repaint();
+        let return_to = match &self.question {
+            Some(question) if question.closing == Closing::Shell => return,
+            Some(question) => question.return_to.clone(),
+            None => self.focused(ctx),
+        };
+        self.question = Some(Question::new(Closing::Shell, modified, return_to));
+    }
+
+    /// Shows the question, if there is one, and does what the user wants.
+    fn ask(&mut self, ctx: &Context) {
+        let Some(mut question) = self.question.take() else {
+            return;
+        };
+        let modified = self.modified(&question.closing);
+        if modified.is_empty() {
+            self.finish_question(ctx, question);
+            return;
+        }
+        let titles = modified
+            .iter()
+            .map(|id| self.panels.catalogue.panel_title(id));
+        let titles: Vec<String> = titles.collect();
+        match question.show(ctx, &titles) {
+            None => self.question = Some(question),
+            Some(Answer::Discard) => self.finish_closing(ctx, question.closing),
+            Some(Answer::Cancel) => {
+                self.return_to = question.return_to;
+                ctx.request_repaint();
+            }
+            Some(Answer::Save) => {
+                let errors = modified.iter().filter_map(|id| {
+                    let error = self.panels.catalogue.save_panel(id).err()?;
+                    Some(error.to_string())
+                });
+                let errors: Vec<String> = errors.collect();
+                if self.modified(&question.closing).is_empty() {
+                    self.finish_question(ctx, question);
+                    return;
+                }
+                question.problem = Some(if errors.is_empty() {
+                    "They are not saved yet.".to_owned()
+                } else {
+                    errors.join("\n")
+                });
+                self.question = Some(question);
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// Goes on when no panel has changes any more.
+    fn finish_question(&mut self, ctx: &Context, question: Question) {
+        let catalogue = &self.panels.catalogue;
+        if question
+            .panels
+            .iter()
+            .any(|id| catalogue.has_lost_changes(id))
+        {
+            // They are not saved: a module has failed. The user should see that, so nothing closes by itself.
+            ctx.request_repaint();
+            return;
+        }
+        self.finish_closing(ctx, question.closing);
     }
 
     /// What the user should know, as text.
@@ -227,8 +406,7 @@ impl Shell {
         let problems = self.panels.catalogue.problems();
         let mut problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
         for panel_id in &self.slow {
-            let title = self.panels.catalogue.panel_info(panel_id);
-            let title = title.map_or(panel_id.as_str(), |panel| &panel.title);
+            let title = self.panels.catalogue.panel_title(panel_id);
             let time = self.panels.frame_time(panel_id).unwrap_or_default();
             problems.push(format!(
                 "The panel \"{title}\" ({panel_id}) is often slow, which holds up the whole window. One in \
@@ -395,6 +573,10 @@ pub(crate) fn dock_style(ui: &Ui) -> Style {
 }
 
 impl App for Shell {
+    fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+        self.follow_close(ctx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
         self.draw(ui);
     }
@@ -405,6 +587,7 @@ impl App for Shell {
 
     fn on_exit(&mut self, _gl: Option<&Glow>) {
         self.save();
+        self.panels.catalogue.close();
     }
 }
 
@@ -431,8 +614,20 @@ impl TabViewer for Panels {
     }
 
     fn title(&mut self, panel_id: &mut String) -> WidgetText {
-        let info = self.catalogue.panel_info(panel_id);
-        info.map_or(panel_id.as_str(), |panel| &panel.title).into()
+        let mut title = self.catalogue.panel_title(panel_id);
+        if self.catalogue.is_modified(panel_id) {
+            title.push_str(" *");
+        }
+        title.into()
+    }
+
+    /// Only notes it. The shell closes the tab in the next frame, and may have to ask first.
+    fn on_close(&mut self, panel_id: &mut String) -> OnCloseResponse {
+        // egui_dock can ask twice.
+        if !self.to_close.contains(panel_id) {
+            self.to_close.push(panel_id.clone());
+        }
+        OnCloseResponse::Ignore
     }
 
     /// Only called for tabs that can be seen, so a panel in the background loads nothing.

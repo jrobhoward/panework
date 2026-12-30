@@ -55,6 +55,9 @@ fn table() -> HostApi {
         start_drag: set_selection,
         accept_drop,
         canvas,
+        open_panel: call_service,
+        show_panel: set_selection,
+        set_panel: set_selection,
     }
 }
 

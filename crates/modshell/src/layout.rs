@@ -3,7 +3,7 @@
 //! `egui_dock` can save its state itself, but trusts what it reads: a damaged file could make it panic
 //! at each start. Here, the state is built anew from a description, so any description gives a usable one.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use egui::epaint::MarginF32;
 use egui::{Pos2, Vec2};
@@ -28,6 +28,10 @@ pub(crate) struct Layout {
     windows: Vec<Window>,
     /// All panels there were, open or not. A panel that is not among them is new.
     known: Vec<String>,
+    /// Titles that modules have set for open panels, so that tabs have them before the modules are loaded.
+    /// Older files have none.
+    #[serde(default)]
+    titles: BTreeMap<String, String>,
 }
 
 /// Where restored windows belong.
@@ -74,7 +78,15 @@ struct Window {
 impl Layout {
     /// Describes `dock`. `known` are the IDs of all panels. `frame` is the space that a window
     /// has around its content.
-    pub(crate) fn of(dock: &DockState<String>, frame: MarginF32, known: Vec<String>) -> Self {
+    pub(crate) fn of(
+        dock: &DockState<String>,
+        frame: MarginF32,
+        known: Vec<String>,
+        title: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        let open = dock.iter_all_tabs().map(|(_, id)| id);
+        let titles = open.filter_map(|id| Some((id.clone(), title(id)?)));
+        let titles = titles.collect();
         let mut main = None;
         let mut windows = Vec::new();
         for surface in dock.iter_surfaces() {
@@ -100,7 +112,13 @@ impl Layout {
             main,
             windows,
             known,
+            titles,
         }
+    }
+
+    /// The titles that modules had set for open panels, by ID.
+    pub(crate) fn titles(&self) -> &BTreeMap<String, String> {
+        &self.titles
     }
 
     pub(crate) fn encode(&self) -> Result<Vec<u8>, String> {

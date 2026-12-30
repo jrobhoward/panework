@@ -112,7 +112,27 @@ rustc 1.101. The project owner tried a few things by hand on Wayland, listed bel
   restores the layout was taken out for one run. They reported 20 errors, while all tests still passed.
 - With `--renderer opengl`, `scene` says why it can't draw, and `notes` works beside it.
 
-Frame times, memory and startup were not measured on Linux.
+- Bundles that were built before panels could be open several times work without a new build. This was tried once with
+  all four, in a test without a window.
+
+### Memory of closed copies
+
+20 copies of a small panel were opened, drawn and closed, 50 times in a row. Release build, processor AMD Ryzen
+Threadripper 1950X, module `crashy` on egui 0.38. The numbers are the resident memory of the process.
+
+| Round | All open, MB | All closed, MB |
+|---|---|---|
+| before | | 16.5 |
+| 1 | 61.8 | 19.7 |
+| 2 | 61.9 | 19.8 |
+| 10 | 61.9 | 19.8 |
+| 50 | 61.9 | 19.9 |
+
+So the memory of closed copies is given back, and nothing piles up. For this, the tool tells the C library to return
+free memory to the system. By default, glibc keeps it for later: then it was 109 MB with 20 copies open and 92 MB with
+none, and that did not grow either, in 100 rounds.
+
+Frame times and startup were not measured on Linux.
 
 ## Input methods and several monitors
 

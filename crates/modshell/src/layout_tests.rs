@@ -82,7 +82,10 @@ fn frame() -> MarginF32 {
 }
 
 fn saved(dock: &DockState<String>) -> Layout {
-    Layout::of(dock, frame(), tabs(&["a"]))
+    Layout::of(dock, frame(), tabs(&["a"]), |id| {
+        // The others have the title from the manifest.
+        (id != "a").then(|| format!("Title of {id}"))
+    })
 }
 
 #[test]
@@ -131,6 +134,18 @@ fn into_dock____all_panels_gone____is_empty() {
 }
 
 #[test]
+fn decode____without_titles____is_accepted() {
+    let older = r#"{ "version": 1, "main": null, "windows": [], "known": ["a"] }"#;
+
+    let layout = Layout::decode(older.as_bytes()).unwrap();
+
+    assert!(layout.knows("a") && layout.titles().is_empty());
+    let saved = saved(&sample());
+    assert_eq!(saved.titles()["b"], "Title of b");
+    assert!(!saved.titles().contains_key("a"));
+}
+
+#[test]
 fn decode____unusable____is_an_error() {
     let later = r#"{ "version": 2, "main": null, "windows": [], "known": [] }"#;
     for json in ["", "junk", "{}", later] {
@@ -171,6 +186,7 @@ proptest! {
             main,
             windows: vec![Window { position, size, area: window }],
             known: Vec::new(),
+            titles: BTreeMap::new(),
         };
 
         let dock = restore(layout, |id| id != "a");

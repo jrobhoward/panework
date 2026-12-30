@@ -2,7 +2,7 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 
-use modshell_abi::message::{DragStart, Selection, SelectionItem, ServiceRequest};
+use modshell_abi::message::{DragStart, PanelState, Selection, SelectionItem, ServiceRequest};
 use modshell_abi::{HostApi, encode, status};
 
 use crate::egui::Rect;
@@ -180,6 +180,69 @@ impl Host {
         })
     }
 
+    /// Opens another copy of a panel that the manifest marks with `many`, and returns its ID, such as
+    /// `trend.chart#2`. The shell shows it after the frame, and [`UiModule::ui`](crate::UiModule::ui) gets that
+    /// ID. Copies are still open when the shell starts again, so keep what belongs to each of them in the
+    /// module's state. If there is something about this ID already, it is out of date.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError::NotFound`] if the module has no such panel, and [`CallError::Internal`] if 100
+    /// copies are open.
+    pub fn open_panel(&self, panel_id: &str) -> Result<String, CallError> {
+        let mut copy: Option<Vec<u8>> = None;
+        let sink_ctx = (&raw mut copy).cast();
+        // SAFETY: the table is valid until the process exits. `panel_id` and `copy` live until the call
+        // returns, and `store` is the sink that expects a pointer to such a `copy`.
+        let code = unsafe {
+            (self.api.open_panel)(
+                self.api.ctx,
+                panel_id.as_ptr(),
+                panel_id.len(),
+                store,
+                sink_ctx,
+            )
+        };
+        check(code)?;
+        let copy = copy.and_then(|copy| String::from_utf8(copy).ok());
+        copy.ok_or(CallError::Internal)
+    }
+
+    /// Shows a panel of this module after the frame, and gives it the keyboard focus.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError::NotFound`] if the module has no such panel, or if it is a copy that is not open.
+    pub fn show_panel(&self, panel_id: &str) -> Result<(), CallError> {
+        // SAFETY: the table is valid until the process exits, and `panel_id` until the call returns.
+        let code =
+            unsafe { (self.api.show_panel)(self.api.ctx, panel_id.as_ptr(), panel_id.len()) };
+        check(code)
+    }
+
+    /// Sets the title on the tab of a panel of this module, and whether it is marked as modified. An empty
+    /// title stands for the one in the manifest. Saying the same again costs little, so this can be called in
+    /// each frame.
+    ///
+    /// Mark a panel as modified if it has changes that would be lost. The shell then asks the user before it
+    /// closes a copy of a panel, or itself, and calls [`UiModule::save_panel`](crate::UiModule::save_panel) if
+    /// they are to be saved.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError::NotFound`] if the module has no such panel, or if it is a copy that is not open.
+    pub fn set_panel(&self, panel_id: &str, title: &str, modified: bool) -> Result<(), CallError> {
+        let state = PanelState {
+            panel_id: panel_id.to_owned(),
+            title: title.to_owned(),
+            modified,
+        };
+        let state = encode(&state).map_err(|_| CallError::Internal)?;
+        // SAFETY: the table is valid until the process exits, and `state` until the call returns.
+        let code = unsafe { (self.api.set_panel)(self.api.ctx, state.as_ptr(), state.len()) };
+        check(code)
+    }
+
     /// Asks the shell to draw the module's panels again soon. Can be called on any thread.
     pub fn request_repaint(&self) {
         // SAFETY: the table came from the host through `ATTACH`, so the function and `ctx` are valid
@@ -201,7 +264,7 @@ fn check(code: i32) -> Result<(), CallError> {
     }
 }
 
-/// Copies the response of a service out of the host's memory.
+/// Copies what the host returns out of its memory.
 ///
 /// # Safety
 ///

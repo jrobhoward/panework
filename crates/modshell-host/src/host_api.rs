@@ -79,6 +79,9 @@ impl HostContext {
             start_drag,
             accept_drop,
             canvas,
+            open_panel,
+            show_panel,
+            set_panel,
         }
     }
 }
@@ -282,6 +285,71 @@ unsafe extern "C" fn canvas(
                 }
                 Err(code) => code,
             }
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `id` is null or points to `len` bytes. `sink` can be called with
+/// `sink_ctx`.
+unsafe extern "C" fn open_panel(
+    ctx: *mut c_void,
+    id: *const u8,
+    len: usize,
+    sink: Sink,
+    sink_ctx: *mut c_void,
+) -> i32 {
+    // SAFETY: the caller keeps the ID unchanged until this function returns.
+    let id = unsafe { bytes(id, len) }.and_then(|id| str::from_utf8(id).ok());
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| {
+            let Some(id) = id else {
+                return status::INTERNAL;
+            };
+            match registry.open_panel(module, id) {
+                Ok(copy) => {
+                    // SAFETY: the caller guarantees that the sink takes this context. The ID lives until
+                    // after the call.
+                    unsafe { sink(sink_ctx, copy.as_ptr(), copy.len()) };
+                    status::OK
+                }
+                Err(code) => code,
+            }
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `id` is null or points to `len` bytes.
+unsafe extern "C" fn show_panel(ctx: *mut c_void, id: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the ID unchanged until this function returns.
+    let id = unsafe { bytes(id, len) }.and_then(|id| str::from_utf8(id).ok());
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| match id {
+            Some(id) => registry.show_panel(module, id),
+            None => status::INTERNAL,
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `state` is null or points to `len` bytes.
+unsafe extern "C" fn set_panel(ctx: *mut c_void, state: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the bytes unchanged until this function returns.
+    let state = unsafe { bytes(state, len) };
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| match state {
+            Some(state) => registry.set_panel(module, state),
+            None => status::INTERNAL,
         })
     };
     // SAFETY: passed on from the caller.

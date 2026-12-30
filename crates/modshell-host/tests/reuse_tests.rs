@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, Event, FullOutput, Pos2, RawInput, Rect, Shape, Theme, UiBuilder, pos2, vec2};
 use modshell_host::{Catalogue, Panel, Trust};
 use modshell_testing::{ModulesDir, click, meshes};
+use rstest::rstest;
 
 const ONE: &str = r#"{ "manifest_version": 1, "id": "one", "version": "1.0.0", "abi": 1,
     "contributes": {
@@ -22,7 +23,10 @@ const ONE: &str = r#"{ "manifest_version": 1, "id": "one", "version": "1.0.0", "
             { "id": "one.picture", "title": "P" },
             { "id": "one.panic", "title": "X" }
         ],
-        "panels": [{ "id": "one.a", "title": "A" }, { "id": "one.b", "title": "B" }]
+        "panels": [
+            { "id": "one.a", "title": "A" }, { "id": "one.b", "title": "B" },
+            { "id": "one.copies", "title": "C", "many": true }
+        ]
     } }"#;
 const TWO: &str = r#"{ "manifest_version": 1, "id": "two", "version": "1.0.0", "abi": 1,
     "contributes": { "panels": [{ "id": "two.a", "title": "A" }] } }"#;
@@ -195,6 +199,21 @@ fn show____command_panics____panels_say_so() {
     window.frame(vec![]);
 
     assert!(window.panels[0].error().is_some());
+}
+
+#[rstest]
+#[case::saved(|catalogue: &Catalogue| catalogue.save_panel("one.a").unwrap())]
+#[case::closed(|catalogue: &Catalogue| catalogue.close_panel("one.copies#1"))]
+fn show____panel_is_saved_or_closed____all_of_the_module_are_drawn_again(
+    #[case] call: fn(&Catalogue),
+) {
+    let mut window = Window::new();
+    let before = window.frames();
+
+    call(&window.catalogue);
+    window.frame(vec![]);
+
+    assert_eq!(window.drawn_since(before), [1, 1, 0]);
 }
 
 #[test]

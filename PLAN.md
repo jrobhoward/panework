@@ -159,7 +159,10 @@ Rules:
 - A command can name the kind of item that it `needs`, such as `notes.note`. Unless one is selected, its menu
   items are disabled and modules that run it get an error.
 - `dock` is `center` (the default), `left`, `right` or `bottom`. `open` says whether the panel is open
-  when the shell starts, which loads the module; the default is no. The View menu lists all panels.
+  when the shell starts, which loads the module; the default is no. The View menu lists all panels that exist once.
+- `"many": true` says that a panel can be open several times. Its module opens the copies, for example when it runs a
+  command. So such a panel can't be `open` from the start, no command can name it as its `panel`, and the View menu
+  leaves it out. The IDs of copies are those of the panel with a number, such as `trend.chart#2`.
 - A module can only call services that are in its `requires`. That is what makes sure that there is a
   provider, in a version that fits. Commands need no entry: any module can run any command.
 - IDs that differ only in case count as the same, because of file names on macOS and Windows.
@@ -180,6 +183,9 @@ Rules:
 | 8 | `SELECTION_CHANGED` | `{ items: [{ kind, data }] }` | empty. Older modules may not know it |
 | 9 | `DRAG` | `{ pos, kinds, dropped }`, right before the `FRAME` of the panel under the pointer | empty. Older modules may not know it |
 | 10 | `DRAG_ENDED` | `{ accepted }` | empty |
+| 11 | `SAVE_PANEL` | `{ panel_id }`, for a panel that is marked as modified | empty, or an error for the user |
+| 12 | `PANEL_CLOSED` | `{ panel_id }`, for a copy | empty |
+| 13 | `CLOSING` | empty | empty. Older modules may not know it |
 
 ### 5.3 Host function table (module to host)
 
@@ -204,6 +210,11 @@ pub struct HostApi {
     pub canvas: unsafe extern "C" fn(
         ctx: *mut c_void, id: u64, width: u32, height: u32, canvas: *mut Canvas,
     ) -> i32,
+    pub open_panel: unsafe extern "C" fn(
+        ctx: *mut c_void, id: *const u8, len: usize, sink: Sink, sink_ctx: *mut c_void,
+    ) -> i32,
+    pub show_panel: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
+    pub set_panel: unsafe extern "C" fn(ctx: *mut c_void, state: *const u8, len: usize) -> i32,
     // Only ever append new functions here.
 }
 ```
@@ -268,6 +279,19 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
   that accepts, it gets the items in the next frame, so a quick movement can't miss it.
 - Items of the kinds `text` and `file` belong to no module. Any module can offer and accept them. A `file` is
   a path, and the module reads it itself.
+- `open_panel` returns the ID of the new copy, with the smallest number that is free. A module that still has something
+  under this ID drops it. 100 copies of a panel can be open. `show_panel` and `set_panel` work only for the module's own
+  panels, and only for copies that are open.
+- `set_panel` takes `{ panel_id, title, modified }`. An empty title stands for the one in the manifest. A panel that is
+  modified has a mark on its tab. The layout keeps the titles, so a tab has one before its module is loaded.
+- Before a modified copy closes, or the shell while any panel is modified, the shell asks the user. For "save", it sends
+  `SAVE_PANEL` and waits until the module takes the mark away, which can be in a later frame. After an error, the
+  question stays, with the reason. If the module fails, nothing is left to save, and nothing closes by itself.
+- A panel that exists once closes without a question, since its content is still there when it is shown again.
+- `PANEL_CLOSED` comes when a copy is closed for good, not when the shell closes. It loads the module if needed, so that
+  the copy disappears from its saved state too.
+- Unsaved changes don't belong in the saved state, since the user can still decide against them. When the shell closes,
+  `CLOSING` comes after the last `SAVE_STATE`.
 - `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
   the user did something, and when the shell closes. An empty state changes nothing.
 - State that a module refuses, or that makes it panic, is moved to another file name and reported. A
@@ -513,24 +537,29 @@ What is left of phases 5 and 8 waits, unless the historian needs it. Phase 9 is 
 starting points, and nothing below was tried unless it says so.
 
 ### Phase 10: several panels of one kind
-Each panel in a manifest exists once today. A program with charts needs several, each with its own content. This phase
+Each panel in a manifest existed once before this phase. A program with charts needs several, each with its own content. This phase
 comes first because it changes the contract most.
 
-- [ ] The manifest says that a panel can exist several times. Each copy gets the panel's ID with a number, such as
+- [x] The manifest says that a panel can exist several times. Each copy gets the panel's ID with a number, such as
       `trend.chart#2`. IDs in manifests can't contain `#`, so nothing clashes, and `FrameIn` stays as it is.
-- [ ] New functions at the end of `HostApi`: open another copy, and set the title and the "modified" mark of one.
-- [ ] A new message says that a copy was closed for good. The shell, the SDK and the module then free what belonged to
-      it. Today a closed panel keeps its memory, about 4 MB.
-- [ ] The layout keeps the copies. The module keeps their content in its saved state, under the same ID.
-- [ ] Before a modified copy closes, the shell asks: save, discard or cancel. No call waits for the answer. For "save",
+- [x] New functions at the end of `HostApi`: open another copy, show one that is open, and set the title and the
+      "modified" mark of a panel. Section 5.5 has the rules.
+- [x] A new message says that a copy was closed for good. The shell, the SDK and the module then free what belonged to
+      it. A closed panel that exists once still keeps its memory, about 4 MB.
+- [x] The layout keeps the copies. The module keeps their content in its saved state, under the same ID.
+- [x] Before a modified copy closes, the shell asks: save, discard or cancel. No call waits for the answer. For "save",
       the shell sends the module a message, and closes the tab once the mark is gone.
-- [ ] When the shell closes, it asks once, with a list of all modified panels. Modules are then told that it closes.
-- [ ] `notes` can open any number of notes in tabs of their own. Such a tab keeps changes until they are saved, so that
+- [x] When the shell closes, it asks once, with a list of all modified panels. Modules are then told that it closes.
+- [x] `notes` can open any number of notes in tabs of their own. Such a tab keeps changes until they are saved, so that
       there is something to ask about.
 
 **Gate:** a person opens two notes side by side, changes one, is asked when closing its tab and when closing the shell,
 and finds both tabs after a restart. A test does the same with a module on egui 0.35. Modules built before this phase
 still work without a new build. The memory of closed copies is given back, which is measured.
+
+**Status, 2026-12-30:** the tests pass on Linux, also with a module on egui 0.35. Bundles from before this phase work
+there unchanged, and the memory of closed copies is given back (`FINDINGS.md`). What a person has to try is still open:
+rows 14 to 17 in `docs/LINUX.md`. Nothing was run on macOS or Windows.
 
 ### Phase 11: dialogs, progress and later answers
 Everything runs on one thread, so no call can wait for the user, a disk or a database. Answers have to come later.

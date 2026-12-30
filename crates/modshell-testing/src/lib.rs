@@ -45,11 +45,28 @@ impl ModuleLibrary {
     /// If the module can't be built or copied.
     #[must_use]
     pub fn build(name: &str) -> Self {
+        Self::build_with(name, "target", &[])
+    }
+
+    /// Like [`ModuleLibrary::build`], for the module `crashy`, but with egui 0.35.
+    ///
+    /// # Panics
+    ///
+    /// If the module can't be built or copied.
+    #[must_use]
+    pub fn build_crashy_on_egui_035() -> Self {
+        let features = ["--no-default-features", "--features=egui-035"];
+        // In a place of its own, since other tests may copy the usual library at the same time.
+        Self::build_with("crashy", "target/egui-035", &features)
+    }
+
+    fn build_with(name: &str, target: &str, features: &[&str]) -> Self {
         #[cfg(unix)]
         allow_many_files();
         let module = modules().join(name);
         let status = Command::new(env!("CARGO"))
-            .args(["build", "--quiet", "--locked", "--target-dir", "target"])
+            .args(["build", "--quiet", "--locked", "--target-dir", target])
+            .args(features)
             .current_dir(&module)
             .status()
             .expect("cargo should run");
@@ -57,7 +74,8 @@ impl ModuleLibrary {
         let file = format!("{DLL_PREFIX}{name}{DLL_SUFFIX}");
         let dir = TempDir::new().unwrap();
         let path = dir.path().join(&file);
-        fs::copy(module.join("target/debug").join(&file), &path).unwrap();
+        let built = module.join(target).join("debug").join(&file);
+        fs::copy(built, &path).unwrap();
         Self { path, _dir: dir }
     }
 

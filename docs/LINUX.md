@@ -88,6 +88,10 @@ apart from saved notes.
 | 11 | With another scaling of the desktop, such as 150%, everything has the right size and stays sharp | | |
 | 12 | The window looks right after it moves between monitors with different scaling | | |
 | 13 | 1 to 5 again with `--renderer opengl` | | |
+| 14 | `File/Open note in a tab`, or a double click in the list, opens a note in a tab. Two such tabs fit side by side | | |
+| 15 | A change in one marks its tab with `*`. Closing that tab asks. Cancel, Discard and Save do what they say, also with Tab, Enter and Escape | | |
+| 16 | Closing the window with a changed note asks too, and names the note. So does closing it from the taskbar | | |
+| 17 | After a restart, both tabs are there, with their titles and saved texts | | |
 
 ## What is known not to work
 

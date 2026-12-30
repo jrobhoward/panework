@@ -106,11 +106,65 @@ impl Catalogue {
         self.registry.entries.iter().map(|entry| &entry.manifest)
     }
 
-    /// The manifest entry of a panel.
+    /// The manifest entry of a panel. All copies of a panel have the same one.
     #[must_use]
     pub fn panel_info(&self, panel_id: &str) -> Option<&PanelInfo> {
-        let mut panels = self.manifests().flat_map(|m| &m.contributes.panels);
-        panels.find(|panel| panel.id == panel_id)
+        Some(self.registry.find_panel(panel_id)?.1)
+    }
+
+    /// The title of a panel: the one that its module has set, or else the one in the manifest.
+    #[must_use]
+    pub fn panel_title(&self, panel_id: &str) -> String {
+        self.own_title(panel_id).unwrap_or_else(|| {
+            let info = self.panel_info(panel_id);
+            info.map_or(panel_id, |panel| &panel.title).to_owned()
+        })
+    }
+
+    /// The title that a module has set for its panel, if it did.
+    #[must_use]
+    pub fn own_title(&self, panel_id: &str) -> Option<String> {
+        self.registry.panel_states.title(panel_id)
+    }
+
+    /// Notes a panel that is open since an earlier run of the shell, with the title that it had. Call it before
+    /// any module is loaded, for each copy of a panel. A module could get the same ID for a new copy otherwise.
+    pub fn restore_panel(&self, panel_id: &str, title: &str) {
+        self.registry.panel_states.restore(panel_id, title);
+    }
+
+    /// The panels with changes that are not saved. A module that failed has none.
+    #[must_use]
+    pub fn modified_panels(&self) -> Vec<String> {
+        self.registry.modified_panels()
+    }
+
+    /// Whether a panel has changes that are not saved.
+    #[must_use]
+    pub fn is_modified(&self, panel_id: &str) -> bool {
+        self.registry.is_modified(panel_id)
+    }
+
+    /// Whether a panel had changes that are lost, because its module failed.
+    #[must_use]
+    pub fn has_lost_changes(&self, panel_id: &str) -> bool {
+        self.registry.has_lost_changes(panel_id)
+    }
+
+    /// Has a module save the changes in a panel. It can take longer than this call. The panel is one of
+    /// [`Catalogue::modified_panels`] until it is done.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HostError`] if there is no such panel, or if the module could not save it.
+    pub fn save_panel(&self, panel_id: &str) -> Result<(), HostError> {
+        self.registry.save_panel(panel_id)
+    }
+
+    /// Forgets a copy of a panel for good, with all changes in it. This loads its module if needed. Drop the
+    /// [`Panel`] as well. Does nothing for a panel that exists only once, since that can be shown again.
+    pub fn close_panel(&self, panel_id: &str) {
+        self.registry.close_panel(panel_id);
     }
 
     /// What went wrong so far, in the order it happened.
@@ -126,17 +180,14 @@ impl Catalogue {
         entries.any(|entry| entry.manifest.id == module_id && entry.loaded().is_some())
     }
 
-    /// Creates a panel, and loads its module if needed. Call it once for each panel.
+    /// Creates a panel, and loads its module if needed. Call it once for each panel and each copy of one.
     ///
     /// # Errors
     ///
     /// Returns [`HostError`] if there is no such panel, or if the module can't be loaded.
     pub fn create_panel(&self, panel_id: &str) -> Result<Panel, HostError> {
-        let index = self.registry.entries.iter().position(|entry| {
-            let mut panels = entry.manifest.contributes.panels.iter();
-            panels.any(|panel| panel.id == panel_id)
-        });
-        let index = index.ok_or_else(|| HostError::UnknownPanel(panel_id.to_owned()))?;
+        let found = self.registry.find_panel(panel_id);
+        let (index, _) = found.ok_or_else(|| HostError::UnknownPanel(panel_id.to_owned()))?;
         Ok(Panel::new(self.registry.activate(index)?, panel_id))
     }
 
@@ -157,7 +208,7 @@ impl Catalogue {
         self.registry.run_command(command_id)
     }
 
-    /// The panels that should be shown because of commands, which modules can run too. Each request is
+    /// The panels that should be shown because of commands, or because a module wants that. Each request is
     /// returned once. Ask after every frame.
     #[must_use]
     pub fn take_panels_to_show(&self) -> Vec<String> {
@@ -186,6 +237,11 @@ impl Catalogue {
     /// Saves the state of all loaded modules. A failure is listed as a problem.
     pub fn save(&self) {
         self.registry.save();
+    }
+
+    /// Tells all loaded modules that the shell closes. Call it last, after [`Catalogue::save`].
+    pub fn close(&self) {
+        self.registry.close();
     }
 }
 

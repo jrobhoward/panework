@@ -4,14 +4,15 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 use egui::Context;
-use modshell_abi::message::{DragStart, Selection, ServiceRequest};
+use modshell_abi::message::{DragStart, PanelState, Selection, ServiceRequest};
 use modshell_abi::{Canvas, decode, encode, status};
-use modshell_manifest::{Command, ModuleManifest};
+use modshell_manifest::{Command, ModuleManifest, PanelInfo};
 use tracing::{debug, warn};
 
 use crate::canvas::Canvases;
 use crate::drag::Drags;
 use crate::host_api::Caller;
+use crate::panel_states::PanelStates;
 use crate::{HostError, Module, Problem, StateDir, Trust};
 
 /// Largest selection, in bytes, since it is copied to every loaded module. Also the limit for a drag.
@@ -28,7 +29,7 @@ pub(crate) struct Registry {
     pub(crate) state: Option<StateDir>,
     pub(crate) entries: Vec<Entry>,
     problems: RefCell<Vec<Problem>>,
-    /// Panels that commands want to be shown.
+    /// Panels that commands or modules want to be shown.
     to_show: RefCell<Vec<String>>,
     /// Services that changed, and whose users don't know it yet.
     changed: RefCell<BTreeSet<String>>,
@@ -38,6 +39,7 @@ pub(crate) struct Registry {
     selection_changed: Cell<bool>,
     pub(crate) drags: Drags,
     pub(crate) canvases: Canvases,
+    pub(crate) panel_states: PanelStates,
 }
 
 /// A usable module.
@@ -76,6 +78,12 @@ impl Entry {
             Slot::Done(Ok(module)) => Some(module.clone()),
             _ => None,
         }
+    }
+
+    /// The manifest entry of a panel, which can be a copy.
+    pub(crate) fn panel(&self, panel_id: &str) -> Option<&PanelInfo> {
+        let mut panels = self.manifest.contributes.panels.iter();
+        panels.find(|panel| panel.describes(panel_id))
     }
 
     /// Name of the file with the module's state. The prefix avoids names that Windows reserves.
@@ -124,6 +132,7 @@ impl Registry {
             selection_changed: Cell::new(false),
             drags: Drags::default(),
             canvases: Canvases::default(),
+            panel_states: PanelStates::default(),
         });
         REGISTRIES.with(|registries| {
             registries.borrow_mut().insert(id, Rc::downgrade(&registry));
@@ -275,10 +284,138 @@ impl Registry {
         }
         // Also after a failure, since the panel then says why.
         if let Some(panel_id) = &command.panel {
-            self.to_show.borrow_mut().push(panel_id.clone());
-            self.ctx.request_repaint();
+            self.show_soon(panel_id.clone());
         }
         result
+    }
+
+    /// Has the shell show a panel after the frame.
+    fn show_soon(&self, panel_id: String) {
+        self.to_show.borrow_mut().push(panel_id);
+        self.ctx.request_repaint();
+    }
+
+    /// The module that a panel belongs to, by index, and the entry in its manifest. The panel can be a copy.
+    pub(crate) fn find_panel(&self, panel_id: &str) -> Option<(usize, &PanelInfo)> {
+        let mut entries = self.entries.iter().enumerate();
+        entries.find_map(|(index, entry)| Some((index, entry.panel(panel_id)?)))
+    }
+
+    /// Opens another copy of a panel of the calling module, and returns its ID. The error is a code from
+    /// [`status`].
+    pub(crate) fn open_panel(&self, caller: usize, id: &str) -> Result<String, i32> {
+        let manifest = &self.entries[caller].manifest;
+        let mut panels = manifest.contributes.panels.iter();
+        let panel = panels.find(|panel| panel.many && panel.id == id);
+        let panel = panel.ok_or(status::NOT_FOUND)?;
+        let Some(copy) = self.panel_states.open(panel) else {
+            warn!(module = %manifest.id, panel = id, "opened too many copies of a panel");
+            return Err(status::INTERNAL);
+        };
+        self.show_soon(copy.clone());
+        Ok(copy)
+    }
+
+    /// Whether the panel belongs to the calling module, and is open if it is a copy.
+    fn is_own_panel(&self, caller: usize, panel_id: &str) -> bool {
+        let panel = self.entries[caller].panel(panel_id);
+        panel.is_some_and(|panel| !panel.many || self.panel_states.contains(panel_id))
+    }
+
+    /// Shows a panel of the calling module. Returns a code from [`status`].
+    pub(crate) fn show_panel(&self, caller: usize, panel_id: &str) -> i32 {
+        if !self.is_own_panel(caller, panel_id) {
+            return status::NOT_FOUND;
+        }
+        self.show_soon(panel_id.to_owned());
+        status::OK
+    }
+
+    /// Notes the title of a panel of the calling module, and whether it was modified. Returns a code from
+    /// [`status`].
+    pub(crate) fn set_panel(&self, caller: usize, state: &[u8]) -> i32 {
+        let state: PanelState = match decode(state) {
+            Ok(state) => state,
+            Err(error) => {
+                let id = &self.entries[caller].manifest.id;
+                warn!(module = %id, "described a panel in a way that can't be read: {error}");
+                return status::INTERNAL;
+            }
+        };
+        let PanelState {
+            panel_id,
+            title,
+            modified,
+        } = state;
+        if !self.is_own_panel(caller, &panel_id) {
+            return status::NOT_FOUND;
+        }
+        if self.panel_states.set(&panel_id, &title, modified) {
+            // The shell shows both on the tab.
+            self.ctx.request_repaint();
+        }
+        status::OK
+    }
+
+    /// The panels with changes that are not saved. Those of a module that failed are lost, so they don't count.
+    pub(crate) fn modified_panels(&self) -> Vec<String> {
+        let mut modified = self.panel_states.modified();
+        modified.retain(|panel_id| self.is_modified(panel_id));
+        modified
+    }
+
+    /// Whether the panel is one of [`Registry::modified_panels`].
+    pub(crate) fn is_modified(&self, panel_id: &str) -> bool {
+        if !self.panel_states.is_modified(panel_id) {
+            return false;
+        }
+        let module = self.find_panel(panel_id);
+        let module = module.and_then(|(index, _)| self.entries[index].loaded());
+        module.is_some_and(|module| !module.has_failed())
+    }
+
+    /// Whether the panel had changes that are lost, because its module failed.
+    pub(crate) fn has_lost_changes(&self, panel_id: &str) -> bool {
+        self.panel_states.is_modified(panel_id) && !self.is_modified(panel_id)
+    }
+
+    /// Has the module save the changes in a panel. If it needs longer, the panel stays modified for now.
+    pub(crate) fn save_panel(&self, panel_id: &str) -> Result<(), HostError> {
+        let found = self.find_panel(panel_id);
+        let (index, _) = found.ok_or_else(|| HostError::UnknownPanel(panel_id.to_owned()))?;
+        let module = self.activate(index)?;
+        let result = module.save_panel(panel_id);
+        if let Err(error) = &result
+            && module.has_failed()
+        {
+            self.report(module.name(), error);
+        }
+        result
+    }
+
+    /// Forgets a copy of a panel, and tells its module. That loads the module if needed, since its saved state
+    /// can say something about the copy. Other panels stay as they are.
+    pub(crate) fn close_panel(&self, panel_id: &str) {
+        let Some((index, panel)) = self.find_panel(panel_id) else {
+            return;
+        };
+        if !panel.many {
+            return;
+        }
+        if let Ok(module) = self.activate(index) {
+            self.tell(&module, |module| module.panel_closed(panel_id));
+        }
+        self.canvases.close(index, panel_id);
+        self.panel_states.close(panel_id);
+    }
+
+    /// Tells all loaded modules that the shell closes.
+    pub(crate) fn close(&self) {
+        for entry in &self.entries {
+            if let Some(module) = entry.loaded() {
+                self.tell(&module, Module::closing);
+            }
+        }
     }
 
     /// Notes that a service of the calling module changed. Returns a code from [`status`].

@@ -144,6 +144,13 @@ impl Canvases {
         }
         shown
     }
+
+    /// Drops all canvases of a panel that was closed for good.
+    pub(crate) fn close(&self, module: usize, panel_id: &str) {
+        self.finish(module, panel_id, true);
+        let mut panels = self.panels.borrow_mut();
+        panels.remove(&(module, panel_id.to_owned()));
+    }
 }
 
 impl Gpu {

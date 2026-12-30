@@ -17,7 +17,8 @@ window opens on one computer, but nobody has gone through `docs/LINUX.md` yet. W
 built. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
 macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window yet. Phase 8
 (GPU canvas) has been started: modules can draw with wgpu on macOS (Metal) and Linux (Vulkan). The other tasks in
-`PLAN.md` are open. From phase 10 on, a data historian drives the roadmap; phase 10 has not been started.
+`PLAN.md` are open. From phase 10 on, a data historian drives the roadmap. The tasks of phase 10 (several panels of one
+kind) are done and pass their tests on Linux; a person still has to try its gate. Phase 11 has not been started.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
@@ -161,7 +162,8 @@ The shell saves the notes and layout in the user's application data (on macOS
 
 `modshell-sdk` supports two egui versions through Cargo features that exclude each other, so
 `--all-features` can't be used. The default is `egui-038`. The other one needs its own runs of clippy and
-the tests: `-p modshell-sdk --no-default-features --features egui-035`. The feature `wgpu` is off by default, and
+the tests: `-p modshell-sdk --no-default-features --features egui-035`. `crashy` has the same two features, for tests
+that need a module on each version. The feature `wgpu` is off by default, and
 needs its own runs too: `-p modshell-sdk --features wgpu`.
 
 `docs/LINUX.md` has the packages and a checklist for the first run on Linux. It also says how to run Vulkan's

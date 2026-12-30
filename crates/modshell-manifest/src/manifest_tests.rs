@@ -102,6 +102,55 @@ fn parse____bad_value____says_what_is_wrong(
     assert!(error.contains(expected), "{error}");
 }
 
+#[test]
+fn parse____panel_with_copies_used_like_a_single_one____says_what_is_wrong() {
+    let mut shown = valid();
+    shown["contributes"]["panels"][0]["many"] = json!(true);
+    let mut open = shown.clone();
+    open["contributes"]["commands"][0]["panel"] = Value::Null;
+    assert!(parse(&open).unwrap().contributes.panels[0].many);
+    open["contributes"]["panels"][0]["open"] = json!(true);
+
+    let shown = parse(&shown).unwrap_err().to_string();
+    let open = parse(&open).unwrap_err().to_string();
+
+    assert!(shown.contains("can't show the panel"), "{shown}");
+    assert!(open.contains("can't be open from the start"), "{open}");
+}
+
+#[test]
+fn describes____single_panel____is_only_its_own_id() {
+    let panel = &parse(&valid()).unwrap().contributes.panels[0];
+
+    assert!(panel.describes("search.results"));
+    assert!(!panel.describes("search.results#1"));
+    assert!(!panel.describes("search"));
+}
+
+#[rstest]
+#[case("search.results#1", true)]
+#[case("search.results#4294967295", true)]
+#[case::no_number("search.results", false)]
+#[case::empty("search.results#", false)]
+#[case::zero("search.results#0", false)]
+#[case::leading_zero("search.results#01", false)]
+#[case::sign("search.results#+1", false)]
+#[case::too_large("search.results#4294967296", false)]
+#[case::longer_id("search.results2#1", false)]
+#[case::two_numbers("search.results#1#1", false)]
+fn describes____panel_with_copies____is_each_id_with_a_number(
+    #[case] id: &str,
+    #[case] expected: bool,
+) {
+    let mut json = valid();
+    json["contributes"]["commands"][0]["panel"] = Value::Null;
+    json["contributes"]["panels"][0]["many"] = json!(true);
+    let panel = &parse(&json).unwrap().contributes.panels[0];
+
+    assert_eq!(panel.describes(id), expected);
+    assert!(panel.describes(&panel.copy_id(7)));
+}
+
 proptest! {
     #[test]
     fn parse____arbitrary_bytes____does_not_panic(bytes: Vec<u8>) {

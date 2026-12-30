@@ -5,7 +5,8 @@
 - There is one selection for the whole shell, of at most 1 MiB. Every loaded module can read it.
 - Two modules that both set the selection in response to a change take turns without end. The shell stays
   usable, but never goes idle.
-- Deleting a note can't be undone, and the shell does not ask first.
+- Deleting a note can't be undone, and the shell does not ask first. Changes in a tab of that note are lost with it.
+- If a note was changed elsewhere while a tab has changes too, saving the tab replaces the other ones. The tab says so.
 - A panel that is slow because it waits for a service of another module is named as the slow one itself.
 - A drag can't scroll a panel or bring a tab to the front, so both panels have to be visible. Nothing can be
   dragged to other programs.
@@ -47,7 +48,7 @@
   to the shell. Modules never see these keys.
 - The menus can't be opened from the keyboard with a shortcut, and commands have no shortcuts.
 - A module with one small panel takes about 11 MB, and each further panel about 4 MB. A closed panel keeps
-  its memory, and its module stays loaded.
+  its memory, unless it is a copy of a panel that can be open several times. Its module stays loaded.
 - Popups and menus of a module are cut off at the edge of its panel.
 - Not passed on to modules: pinch zoom, touch, pasted images, middle-click paste, and
   the part of an input method's text being converted. Not passed on to the shell: copied images and
@@ -55,7 +56,10 @@
 - Moving the text cursor within a panel does not interrupt an input method's unfinished text.
 - A repaint requested on a clone of a module's egui context, from another thread, does not wake the
   shell. `Host::request_repaint` does.
-- Modules are not told when the shell closes.
+- On macOS, Cmd+Q probably ends the shell without asking about changes that are not saved. winit's menu ends the program
+  directly. This comes from reading its code, and was not tried. Closing the window asks.
+- If the window is minimized when it is told to close, the question waits in it unseen until the window is shown.
+- Changes in a tab that are not saved are lost if the shell or the module crashes, or if the system ends the shell.
 - Screen readers cannot see inside module panels.
 - The only font is Roboto Regular. Monospace text is not monospaced, and characters outside Latin,
   Greek and Cyrillic, such as Japanese, show as boxes.

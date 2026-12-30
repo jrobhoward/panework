@@ -67,8 +67,15 @@ impl fmt::Debug for Panel {
     }
 }
 
+impl Drop for Panel {
+    fn drop(&mut self) {
+        self.module.remove_panel();
+    }
+}
+
 impl Panel {
-    /// A panel of `module`. Create only one for each panel ID of a module.
+    /// A panel of `module`. Create only one for each panel ID of a module. Drop it only when the module will not
+    /// draw that panel again: its next frame would build on textures that are gone.
     #[must_use]
     pub fn new(module: Module, panel_id: impl Into<String>) -> Self {
         module.add_panel();

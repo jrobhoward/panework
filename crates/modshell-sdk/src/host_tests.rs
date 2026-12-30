@@ -63,6 +63,9 @@ fn host(code: &mut i32) -> Host {
         start_drag: no_change,
         accept_drop: no_drop,
         canvas: no_canvas,
+        open_panel: echo,
+        show_panel: no_command,
+        set_panel: no_change,
     })
 }
 
@@ -96,5 +99,17 @@ fn calls____refused____return_the_reason() {
         assert_eq!(host.service_changed("a"), Err(reason));
         assert_eq!(host.set_selection(&[]), Err(reason));
         assert_eq!(host.start_drag("a", &[]), Err(reason));
+        assert_eq!(host.open_panel("a"), Err(reason));
+        assert_eq!(host.show_panel("a"), Err(reason));
+        assert_eq!(host.set_panel("a", "", true), Err(reason));
     }
+}
+
+#[test]
+fn open_panel____answered____returns_the_id_of_the_copy() {
+    let mut code = status::OK;
+
+    let copy = host(&mut code).open_panel("a#1");
+
+    assert_eq!(copy.as_deref(), Ok("a#1"));
 }

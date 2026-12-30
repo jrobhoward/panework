@@ -53,7 +53,7 @@ pub use drag::DropZone;
 pub use egui_035 as egui;
 #[cfg(all(feature = "egui-038", not(feature = "egui-035")))]
 pub use egui_038 as egui;
-pub use error::{CallError, ServiceError, StateError};
+pub use error::{CallError, SaveError, ServiceError, StateError};
 pub use host::Host;
 pub use modshell_abi::message::{SelectionItem, kind};
 pub use plugin::ModulePlugin;
@@ -120,8 +120,31 @@ pub trait UiModule: Default + 'static {
     /// took the items. By default, nothing happens.
     fn drag_ended(&mut self, _accepted: bool, _host: &Host) {}
 
+    /// Saves the changes in a panel that [`Host::set_panel`] marked as modified, because the user wants that
+    /// before the panel or the shell closes. Once they are saved, take the mark away with
+    /// [`Host::set_panel`]. That can be later, for example when a thread is done: the shell waits for it.
+    ///
+    /// # Errors
+    ///
+    /// The shell shows the reason to the user, who can try again or give up the changes.
+    fn save_panel(&mut self, _panel_id: &str, _host: &Host) -> Result<(), SaveError> {
+        Err(SaveError::new("this module can't save changes"))
+    }
+
+    /// The user closed a copy of a panel for good. Forget what belongs to it, also changes that are not
+    /// saved: the user was asked about them. A later copy can get the same ID. By default, nothing happens.
+    ///
+    /// Panels that exist only once can be shown again after they were closed, so this is not called for them.
+    fn panel_closed(&mut self, _panel_id: &str, _host: &Host) {}
+
+    /// The shell closes. Its state was saved already. End what should not be cut off, such as a connection, and
+    /// be quick, since the window waits. By default, nothing happens.
+    fn closing(&mut self, _host: &Host) {}
+
     /// The state to keep until the shell runs again. It is asked for now and then, and when the shell
     /// closes. An empty result leaves the state that was saved before as it is.
+    ///
+    /// Leave out changes in panels that are marked as modified: the user can still decide not to save them.
     fn save_state(&mut self) -> Vec<u8> {
         Vec::new()
     }

@@ -5,13 +5,17 @@ use std::path::Path;
 use std::time::Duration;
 
 use egui::epaint::text::MissingGlyphPolicy;
-use egui::{Event, FullOutput, Pos2, RawInput, Rect, Shape, TextStyle, ViewportId, pos2, vec2};
+use egui::{
+    Event, FullOutput, PointerButton, Pos2, RawInput, Rect, Shape, TextStyle, ViewportEvent,
+    ViewportId, pos2, vec2,
+};
 use egui_dock::{NodePath, TabInsert};
 use modshell_host::Trust;
 use modshell_testing::{
-    ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
+    ModuleLibrary, ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
 };
 
+use rstest::rstest;
 use tempfile::TempDir;
 
 use super::*;
@@ -34,6 +38,10 @@ struct Window {
     ctx: Context,
     shell: Shell,
     time: f64,
+    /// Whether modules fail on purpose.
+    may_fail: bool,
+    /// What the shell has asked of its window so far.
+    commands: Vec<ViewportCommand>,
     modules: ModulesDir,
 }
 
@@ -54,6 +62,8 @@ impl Window {
             shell,
             ctx,
             time: 0.0,
+            may_fail: false,
+            commands: Vec::new(),
             modules,
         }
     }
@@ -74,20 +84,33 @@ impl Window {
     }
 
     fn frame(&mut self, events: Vec<Event>) -> FullOutput {
+        self.frame_with(events, vec![])
+    }
+
+    fn frame_with(&mut self, events: Vec<Event>, window_events: Vec<ViewportEvent>) -> FullOutput {
         self.time += 1.0 / 60.0;
-        let input = RawInput {
+        let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
             time: Some(self.time),
             focused: true,
             events,
             ..RawInput::default()
         };
-        let mut output = self.ctx.run_ui(input, |ui| self.shell.draw(ui));
+        let viewport = input.viewports.entry(ViewportId::ROOT).or_default();
+        viewport.events = window_events;
+        let mut output = self.ctx.run_ui(input, |ui| {
+            // eframe does the same, by way of `App`.
+            self.shell.follow_close(ui.ctx());
+            self.shell.draw(ui);
+        });
         output.textures_delta.clear();
+        self.commands.extend_from_slice(commands(&output));
         for (id, panel) in &self.shell.panels.created {
             match panel {
                 // This one is there to fail.
-                Ok(panel) if id != "crashy.main" => assert_eq!(panel.error(), None),
+                Ok(panel) if id != "crashy.main" && !self.may_fail => {
+                    assert_eq!(panel.error(), None);
+                }
                 Ok(_) => {}
                 // Only seen if the test fails, which it may do because of this.
                 Err(error) => println!("the panel {id} can't be used: {error}"),
@@ -101,6 +124,39 @@ impl Window {
             self.frame(vec![event]);
         }
         self.frame(vec![]);
+    }
+
+    /// Closes the tab with this title, with the middle button.
+    fn close_tab(&mut self, title: &str) {
+        let pos = self.place(title);
+        let middle = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Middle,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        for event in [
+            Event::PointerMoved(pos),
+            Event::PointerMoved(pos),
+            middle(true),
+            middle(false),
+        ] {
+            self.frame(vec![event]);
+        }
+        self.frame(vec![]);
+    }
+
+    /// The user closes the window. Returns whether it stays open.
+    fn close(&mut self) -> bool {
+        let output = self.frame_with(vec![], vec![ViewportEvent::Close]);
+        commands(&output).contains(&ViewportCommand::CancelClose)
+    }
+
+    fn command(&mut self, command_id: &str) {
+        self.shell.panels.catalogue.run_command(command_id).unwrap();
+        for _ in 0..3 {
+            self.frame(vec![]);
+        }
     }
 
     fn key(&mut self, pressed: Key, modifiers: Modifiers) {
@@ -170,13 +226,24 @@ impl Window {
     }
 
     fn click_text(&mut self, text: &str) {
+        let pos = self.place(text);
+        self.click(pos);
+    }
+
+    /// The middle of a text that the shell shows.
+    fn place(&mut self, text: &str) -> Pos2 {
         let texts = self.texts();
         let found = texts.iter().find(|(shown, _)| shown == text);
         let Some((_, rect)) = found else {
             panic!("{text:?} should be one of {texts:?}");
         };
-        self.click(rect.center());
+        rect.center()
     }
+}
+
+/// What the shell asks of its window in a frame.
+fn commands(output: &FullOutput) -> &[ViewportCommand] {
+    &output.viewport_output[&ViewportId::ROOT].commands
 }
 
 #[test]
@@ -1027,4 +1094,407 @@ fn new____each_text_style____has_glyphs_for_european_text() {
 
     assert!(!output.shapes.is_empty());
     output.drop_without_applying_deltas();
+}
+
+/// A copy of the panel `notes.note`.
+const FIRST: &str = "notes.note#1";
+
+/// With the note `first` open in a tab of its own, which is modified to `first!`.
+fn window_with_modified_note(state: Option<StateDir>) -> Window {
+    let mut window = Window::with_state(ModulesDir::new().with_module("notes"), state);
+    window.click(EDITOR);
+    window.type_text("first");
+    window.click_text("File");
+    window.click_text("Open note in a tab");
+    assert_eq!(window.tabs(), ["notes.main", FIRST]);
+    window.click(EDITOR);
+    window.key(Key::End, Modifiers::COMMAND);
+    window.type_text("!");
+    assert!(window.shows("first! *"));
+    window
+}
+
+/// The text of the only note, in the panel that shows all notes.
+fn note(window: &mut Window) -> Option<String> {
+    window.click_text("Notes");
+    window.click(EDITOR);
+    window.text()
+}
+
+#[test]
+fn copies____note_opened_twice____has_one_tab_and_no_place_in_the_view_menu() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    window.type_text("first");
+    window.command("notes.open");
+    window.click_text("Notes");
+
+    window.command("notes.open");
+
+    assert_eq!(window.tabs(), ["notes.main", FIRST]);
+    assert_eq!(window.focused(), [FIRST]);
+    assert!(window.shows("first"));
+    window.click_text("View");
+    assert!(!window.shows("Note\n") && !window.texts().iter().any(|(text, _)| text == "Note"));
+}
+
+#[test]
+fn close_tab____not_modified____closes_at_once_and_is_forgotten() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    window.type_text("first");
+    window.command("notes.open");
+
+    window.close_tab("first");
+
+    assert_eq!(window.tabs(), ["notes.main"]);
+    assert!(!window.shell.panels.created.contains_key(FIRST));
+    // The number is free again, and the module draws the new copy from the start.
+    window.command("notes.open");
+    assert_eq!(window.tabs(), ["notes.main", FIRST]);
+    assert!(window.shows("first"));
+}
+
+#[test]
+fn close_tab____modified____can_be_saved() {
+    let mut window = window_with_modified_note(None);
+
+    window.close_tab("first! *");
+    assert!(window.shows("Save the changes?") && window.shows("• first!"));
+    assert_eq!(window.tabs(), ["notes.main", FIRST]);
+    window.click_text("Save");
+
+    assert_eq!(window.tabs(), ["notes.main"]);
+    assert!(!window.shows("Save the changes?"));
+    assert_eq!(note(&mut window).as_deref(), Some("first!"));
+}
+
+#[test]
+fn close_tab____modified____can_be_discarded() {
+    let mut window = window_with_modified_note(None);
+
+    window.close_tab("first! *");
+    window.click_text("Discard");
+
+    assert_eq!(window.tabs(), ["notes.main"]);
+    assert_eq!(note(&mut window).as_deref(), Some("first"));
+}
+
+#[test]
+fn close_tab____discarded____frees_textures_only_before_the_next_frame() {
+    let mut window = window_with_modified_note(None);
+    window.close_tab("first! *");
+    let discard = window.place("Discard");
+
+    for event in click(discard) {
+        window.frame(vec![event]);
+    }
+
+    // The last frame shows the panel, and is not painted yet.
+    assert!(window.shell.panels.created.contains_key(FIRST));
+    window.frame(vec![]);
+    assert!(!window.shell.panels.created.contains_key(FIRST));
+}
+
+#[test]
+fn close_tab____cancelled____goes_on_in_the_same_field() {
+    let mut window = window_with_modified_note(None);
+
+    window.close_tab("first! *");
+    window.click_text("Cancel");
+    window.type_text("!");
+
+    assert_eq!(window.tabs(), ["notes.main", FIRST]);
+    assert!(!window.shows("Save the changes?"));
+    assert_eq!(window.focused(), [FIRST]);
+    assert_eq!(window.text().as_deref(), Some("first!!"));
+}
+
+#[test]
+fn close_tab____answered_with_keys____panel_does_not_get_them() {
+    let mut window = window_with_modified_note(None);
+
+    window.close_tab("first! *");
+    window.type_text("lost");
+    window.key(Key::F6, Modifiers::NONE);
+    window.type_text("lost");
+    window.key(Key::Escape, Modifiers::NONE);
+    window.frame(vec![]);
+    assert!(!window.shows("Save the changes?"));
+    assert_eq!(window.text().as_deref(), Some("first!"));
+    window.close_tab("first! *");
+    window.key(Key::Enter, Modifiers::NONE);
+    window.frame(vec![]);
+
+    assert_eq!(window.tabs(), ["notes.main"]);
+    assert_eq!(note(&mut window).as_deref(), Some("first!"));
+}
+
+#[test]
+fn close_tab____exists_only_once____does_not_ask() {
+    let manifest = COPIES.replace("m.copies#1", "m.main");
+    let mut window = Window::new(ModulesDir::new().with_module_as("m", "crashy", &manifest));
+    window.command("m.open-copy");
+    window.command("m.modify");
+
+    window.close_tab("Main");
+
+    assert_eq!(window.tabs(), ["m.copies#1"]);
+    assert!(!window.shows("Save the changes?"));
+}
+
+#[test]
+fn close____nothing_modified____closes() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    window.type_text("first");
+    window.command("notes.open");
+
+    assert!(!window.close());
+    assert!(!window.shows("Save the changes?"));
+}
+
+#[test]
+fn close____nothing_is_drawn____still_asks() {
+    let mut window = window_with_modified_note(None);
+    let mut input = RawInput::default();
+    let viewport = input.viewports.entry(ViewportId::ROOT).or_default();
+    viewport.events = vec![ViewportEvent::Close];
+
+    // What eframe does while the window is minimized.
+    let output = window
+        .ctx
+        .clone()
+        .run_logic(&input, |ctx| window.shell.follow_close(ctx));
+
+    let commands = &output.viewport_commands[&ViewportId::ROOT];
+    assert!(commands.contains(&ViewportCommand::CancelClose));
+    // egui needs a frame to find out how large the question is.
+    window.frame(vec![]);
+    assert!(window.shows("Save the changes?"));
+}
+
+#[test]
+fn close____cancelled____asks_again_the_next_time() {
+    let mut window = window_with_modified_note(None);
+
+    assert!(window.close());
+    window.click_text("Cancel");
+    assert!(!window.shows("Save the changes?"));
+    assert_eq!(window.focused(), [FIRST]);
+
+    assert!(window.close());
+    // Closing it once more changes nothing.
+    assert!(window.close());
+    assert!(window.shows("Save the changes?"));
+}
+
+/// A module with a panel that can be open several times, on this egui version.
+fn copies(egui_035: bool) -> ModulesDir {
+    let library = if egui_035 {
+        ModuleLibrary::build_crashy_on_egui_035()
+    } else {
+        ModuleLibrary::build("crashy")
+    };
+    ModulesDir::new().with_bundle("m", COPIES, library.path())
+}
+
+const COPIES: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+    "contributes": {
+        "commands": [
+            { "id": "m.open-copy", "title": "O" }, { "id": "m.modify", "title": "M" },
+            { "id": "m.reload", "title": "R" }, { "id": "m.save-refuse", "title": "S" },
+            { "id": "m.save-panic", "title": "S" }, { "id": "m.save-later", "title": "S" },
+            { "id": "m.panic", "title": "P" }
+        ],
+        "panels": [
+            { "id": "m.main", "title": "Main", "open": true },
+            { "id": "m.copies", "title": "Copies", "many": true }
+        ]
+    } }"#;
+
+/// The gate of phase 10.
+#[rstest]
+#[case::egui_038(false)]
+#[case::egui_035(true)]
+fn copies____side_by_side_changed_and_closed____are_back_after_a_restart(#[case] egui_035: bool) {
+    let state = TempDir::new().unwrap();
+    let state = Some(StateDir::new(state.path()));
+    let mut window = Window::with_state(copies(egui_035), state);
+    window.command("m.open-copy");
+    window.command("m.open-copy");
+    let second = "m.copies#2".to_owned();
+    let path = window.shell.dock.find_tab(&second).unwrap();
+    window.shell.dock.remove_tab(path);
+    let main = window.shell.dock.main_surface_mut();
+    main.split_right(NodeIndex::root(), 0.5, vec![second]);
+    window.command("m.modify");
+    assert!(window.shows("Changed *"));
+
+    // Closing the tab, and then the shell.
+    window.close_tab("Changed *");
+    assert!(window.shows("They are lost if the tab closes"));
+    window.click_text("Cancel");
+    assert!(window.close());
+    assert!(window.shows("They are lost if the program closes"));
+    window.click_text("Save");
+    assert!(window.commands.contains(&ViewportCommand::Close));
+    assert!(!window.close());
+    let mut window = window.restart();
+
+    assert_eq!(window.tabs(), ["m.main", "m.copies#1", "m.copies#2"]);
+    assert!(window.shows("Saved"));
+    assert!(window.shell.panels.catalogue.modified_panels().is_empty());
+}
+
+#[test]
+fn close____several_modified____saves_or_names_all() {
+    let mut window = Window::new(copies(false));
+    for _ in 0..12 {
+        window.command("m.open-copy");
+        window.command("m.modify");
+    }
+
+    assert!(window.close());
+    assert!(window.shows("and 2 more"));
+    window.click_text("Save all");
+
+    assert!(window.shell.may_close);
+    assert!(window.shell.panels.catalogue.modified_panels().is_empty());
+}
+
+#[test]
+fn save____refused____shows_why_and_can_be_tried_again() {
+    let mut window = Window::new(copies(false));
+    for command in ["m.open-copy", "m.modify", "m.save-refuse"] {
+        window.command(command);
+    }
+
+    window.close();
+    window.click_text("Save");
+    assert!(window.shows("refused on purpose"));
+    assert!(!window.shell.may_close);
+    window.click_text("Save");
+
+    assert!(window.shell.may_close);
+}
+
+#[test]
+fn save____takes_longer____closes_when_it_is_done() {
+    let mut window = Window::new(copies(false));
+    for command in ["m.open-copy", "m.modify", "m.save-later"] {
+        window.command(command);
+    }
+
+    window.close_tab("Changed *");
+    window.click_text("Save");
+    assert!(window.shows("They are not saved yet."));
+    assert_eq!(window.tabs(), ["m.main", "m.copies#1"]);
+    window.command("m.reload");
+
+    assert_eq!(window.tabs(), ["m.main"]);
+    assert!(!window.shows("Save the changes?"));
+}
+
+#[test]
+fn save____module_panics____shell_stays_open_and_says_so() {
+    let mut window = Window::new(copies(false));
+    for command in ["m.open-copy", "m.modify", "m.save-panic"] {
+        window.command(command);
+    }
+    window.may_fail = true;
+
+    window.close();
+    window.click_text("Save");
+
+    assert!(!window.shell.may_close);
+    assert!(!window.shows("Save the changes?"));
+    assert!(window.shows("Problems (1)") && window.shows("This panel stopped working"));
+    // Nothing is left to save.
+    assert!(!window.close());
+}
+
+#[test]
+fn close____module_fails_while_it_is_asked____shell_stays_open() {
+    let mut window = Window::new(copies(false));
+    window.command("m.open-copy");
+    window.command("m.modify");
+    window.may_fail = true;
+    window.close();
+
+    window
+        .shell
+        .panels
+        .catalogue
+        .run_command("m.panic")
+        .unwrap_err();
+    window.frame(vec![]);
+
+    assert!(!window.shell.may_close);
+    assert!(!window.shows("Save the changes?"));
+    assert!(window.shows("This panel stopped working"));
+}
+
+#[test]
+fn close_window____floating_with_a_modified_tab____asks_and_closes_all_its_tabs() {
+    let mut window = Window::new(copies(false));
+    window.command("m.open-copy");
+    window.command("m.open-copy");
+    window.command("m.modify");
+    let tabs: Vec<String> = ["m.copies#1", "m.copies#2"].map(str::to_owned).into();
+    window.shell.dock.retain_tabs(|id| id == "m.main");
+    window.shell.dock.add_window(tabs.clone());
+    window.frame(vec![]);
+
+    window.shell.panels.to_close = tabs;
+    window.frame(vec![]);
+    assert!(window.shows("• Changed") && !window.shows("• Copies"));
+    window.click_text("Discard");
+
+    assert_eq!(window.tabs(), ["m.main"]);
+}
+
+#[test]
+fn restart____module_not_drawn_yet____tab_has_its_title_and_can_be_closed() {
+    let state = TempDir::new().unwrap();
+    let modules = ModulesDir::new().with_module("notes");
+    let modules = modules.with_module_as("m", "crashy", COPIES);
+    let mut window = Window::with_state(modules, Some(StateDir::new(state.path())));
+    window.click_text("Notes");
+    window.click(EDITOR);
+    window.type_text("first");
+    window.command("notes.open");
+    window.close_tab("Notes");
+    window.click_text("Main");
+    assert_eq!(window.tabs(), ["m.main", FIRST]);
+
+    let mut window = window.restart();
+    assert!(window.shows("first"));
+    assert!(!window.is_loaded("modshell.notes"));
+    window.close_tab("first");
+    assert_eq!(window.tabs(), ["m.main"]);
+
+    // The module has forgotten it too, or it would try to show the tab that is gone.
+    let mut window = window.restart();
+    assert!(!window.shows("first"));
+    window.click_text("View");
+    window.click_text("Notes");
+    window.command("notes.open");
+    assert_eq!(window.tabs(), ["m.main", "notes.main", FIRST]);
+}
+
+#[test]
+fn copies____layout_was_lost____note_opens_in_a_new_tab() {
+    let state = TempDir::new().unwrap();
+    let notes = r#"{ "version": 1, "selected": 1, "notes": [{ "id": 1, "text": "first" }],
+        "tabs": { "notes.note#1": 1 } }"#;
+    fs::write(state.path().join("module-modshell.notes.state"), notes).unwrap();
+    let modules = ModulesDir::new().with_module("notes");
+    let mut window = Window::with_state(modules, Some(StateDir::new(state.path())));
+    window.frame(vec![]);
+
+    window.command("notes.open");
+
+    assert_eq!(window.tabs(), ["notes.main", FIRST]);
+    assert!(window.shows("first"));
 }

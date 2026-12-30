@@ -7,6 +7,7 @@ mod fonts;
 mod layout;
 mod menu;
 mod pointer;
+mod question;
 mod shell;
 
 use std::env;

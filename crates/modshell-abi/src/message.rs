@@ -28,6 +28,16 @@ pub const SELECTION_CHANGED: u32 = 8;
 pub const DRAG: u32 = 9;
 /// Tells a module that the drag it started has ended. Request: [`DragEnd`]. Response: empty.
 pub const DRAG_ENDED: u32 = 10;
+/// Asks a module to save the changes in a panel that it marked as modified. Request: [`PanelRequest`].
+/// Response: empty. The module takes the mark away with [`HostApi::set_panel`](crate::HostApi::set_panel)
+/// once they are saved. An error is shown to the user.
+pub const SAVE_PANEL: u32 = 11;
+/// Tells a module that a copy of a panel was closed for good, so that it can forget what belongs to it.
+/// Its ID can be used again for a new copy. Request: [`PanelRequest`]. Response: empty.
+pub const PANEL_CLOSED: u32 = 12;
+/// Tells a module that the shell closes. Its state was saved right before. Request: empty. Response: empty.
+/// A module may not know this message.
+pub const CLOSING: u32 = 13;
 
 /// Kinds of items that don't belong to a module. Any module can offer and accept them.
 pub mod kind {
@@ -54,6 +64,24 @@ pub struct ServiceRequest {
 pub struct CommandRequest {
     /// ID of the command, from the module's manifest.
     pub command_id: String,
+}
+
+/// Request of [`SAVE_PANEL`] and [`PANEL_CLOSED`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PanelRequest {
+    /// ID of the panel, as in [`FrameIn`](crate::FrameIn).
+    pub panel_id: String,
+}
+
+/// Request of [`HostApi::set_panel`](crate::HostApi::set_panel).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PanelState {
+    /// ID of a panel of the calling module.
+    pub panel_id: String,
+    /// Title of the tab. Empty for the one in the manifest.
+    pub title: String,
+    /// Whether the panel has changes that are not saved.
+    pub modified: bool,
 }
 
 /// Request of [`SERVICE_CHANGED`].
