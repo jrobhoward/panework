@@ -122,6 +122,9 @@ rustc 1.101. The project owner tried a few things by hand on Wayland, listed bel
   more than 19 ms apart. After a click on Cancel, the task was gone within half a second, and `notes` still had the
   keyboard. When `crashy` panicked during a second task, that vanished. How the status bar, its menu and the
   notifications look was seen in screenshots on Wayland.
+- Shortcuts, tried once each on Wayland and X11 with a throwaway copy of the shell that makes its own key events: they
+  made a note, went to the search, opened a note in a tab and opened KDE's dialog to save it. What was typed afterwards
+  went to the right panel each time. No person has pressed the real keys yet.
 
 - Bundles that were built before panels could be open several times work without a new build. This was tried once with
   all four, in a test without a window.

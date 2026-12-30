@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use egui::epaint::text::MissingGlyphPolicy;
 use egui::{
-    Event, FullOutput, PointerButton, Pos2, RawInput, Rect, Shape, TextStyle, ViewportEvent,
-    ViewportId, pos2, vec2,
+    Event, FullOutput, KeyboardShortcut, PointerButton, Pos2, RawInput, Rect, Shape, TextStyle,
+    ViewportEvent, ViewportId, pos2, vec2,
 };
 use egui_dock::{NodePath, TabInsert};
 use modshell_host::{DialogChoice, Trust};
@@ -1966,4 +1966,181 @@ fn notification____module_panics____stays() {
     window.frame(vec![]);
 
     assert!(window.shows("This is a warning."));
+}
+
+/// The shell with `notes`, `search` and an instance of `crashy` that has these commands, as JSON.
+fn window_with_commands(commands: &str) -> Window {
+    let manifest = format!(
+        r#"{{ "manifest_version": 1, "id": "crashy", "version": "1.0.0", "abi": 1,
+            "requires": [{{ "service": "shell.status", "version": "^1.0" }}],
+            "contributes": {{ "commands": [{commands}] }} }}"#
+    );
+    let modules = ModulesDir::new().with_module("notes").with_module("search");
+    let mut window = Window::new(modules.with_module_as("crashy", "crashy", &manifest));
+    window.shell.open_tab("search.results".to_owned());
+    window
+}
+
+#[test]
+fn shortcut____of_a_command____runs_it_and_typing_goes_on_there() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    window.type_text("first");
+
+    window.key(Key::N, Modifiers::COMMAND);
+    window.type_text("second");
+
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert_eq!(window.text().as_deref(), Some("second"));
+
+    window.key(Key::F, Modifiers::COMMAND | Modifiers::SHIFT);
+    window.type_text("first");
+
+    assert_eq!(window.focused(), ["search.results"]);
+    assert_eq!(window.text().as_deref(), Some("first"));
+}
+
+#[test]
+fn shortcut____in_the_menu____is_shown_and_works_while_it_is_open() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    let save_as = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
+
+    window.click_text("File");
+    let keys = window.ctx.format_shortcut(&save_as);
+    assert!(window.shows(&keys), "{keys}");
+    window.key(Key::N, Modifiers::COMMAND);
+    window.type_text("new");
+
+    assert!(!window.shows(&keys));
+    assert_eq!(window.text().as_deref(), Some("new"));
+}
+
+#[test]
+fn shortcut____held_down____runs_once() {
+    let mut window =
+        window_with_commands(r#"{ "id": "crashy.start-task", "title": "T", "shortcut": "Mod+T" }"#);
+
+    for _ in 0..5 {
+        window.frame(vec![key(Key::T, true, Modifiers::COMMAND)]);
+    }
+
+    assert_eq!(window.shell.panels.catalogue.tasks().len(), 1);
+}
+
+#[test]
+fn shortcut____nothing_selected____does_nothing() {
+    let mut window = window_with_commands(
+        r#"{ "id": "crashy.start-task", "title": "T", "shortcut": "Mod+T", "needs": "x.y" }"#,
+    );
+    window.click(EDITOR);
+
+    window.key(Key::T, Modifiers::COMMAND);
+
+    assert!(!window.is_loaded("crashy"));
+    assert!(!window.shows("Problems"));
+    assert_eq!(window.focused(), ["notes.main"]);
+}
+
+#[test]
+fn shortcut____while_the_shell_asks____waits_for_the_answer() {
+    let mut window = window_with_modified_note(None);
+    window.close_tab("first! *");
+    window.frame(vec![]);
+    assert!(window.shows("Save the changes?"));
+
+    window.key(Key::N, Modifiers::COMMAND);
+    window.key(Key::Escape, Modifiers::NONE);
+    window.frame(vec![]);
+
+    // The tab of the note still has the focus, and no new one was made.
+    assert_eq!(window.text().as_deref(), Some("first!"));
+    assert!(!window.shows("Empty note"));
+}
+
+#[test]
+fn shortcut____two_modules_want_the_same____problems_menu_says_who_has_it() {
+    let mut window = window_with_commands(
+        r#"{ "id": "crashy.start-task", "title": "Start", "shortcut": "Mod+N" }"#,
+    );
+
+    let title = "Problems (1)";
+    window.click_text(title);
+
+    assert!(window.shows("has no shortcut, since"));
+}
+
+/// One module wants every shortcut there is. Text can be written, changed and undone all the same.
+#[rstest]
+#[case::egui_038("notes.main", EDITOR)]
+#[case::egui_035("search.results", SEARCH)]
+fn text_field____module_wants_all_shortcuts____gets_every_key_it_needs(
+    #[case] panel_id: &str,
+    #[case] field: Pos2,
+) {
+    const NONE: Modifiers = Modifiers::NONE;
+    const SHIFT: Modifiers = Modifiers::SHIFT;
+    const COMMAND: Modifiers = Modifiers::COMMAND;
+    let is_mac = cfg!(target_os = "macos");
+    // As the systems send it. The arrows and Backspace act on words with another key on macOS.
+    let ctrl = if is_mac {
+        Modifiers::CTRL
+    } else {
+        Modifiers::CTRL | COMMAND
+    };
+    let word = if is_mac { Modifiers::ALT } else { ctrl };
+    // What becomes of "one two" with the cursor at its end.
+    let cases: [(&[(Key, Modifiers)], &str); 13] = [
+        (&[(Key::Backspace, NONE)], "one tw"),
+        (&[(Key::Backspace, word)], "one "),
+        (&[(Key::Home, NONE), (Key::Delete, NONE)], "ne two"),
+        (&[(Key::Home, SHIFT), (Key::Delete, NONE)], ""),
+        (&[(Key::ArrowLeft, SHIFT), (Key::Delete, NONE)], "one tw"),
+        (&[(Key::ArrowLeft, word), (Key::Delete, NONE)], "one wo"),
+        (&[(Key::A, COMMAND), (Key::Backspace, NONE)], ""),
+        (&[(Key::H, ctrl)], "one tw"),
+        (&[(Key::W, ctrl)], "one "),
+        (&[(Key::U, ctrl)], ""),
+        (&[(Key::Home, NONE), (Key::K, ctrl)], ""),
+        (&[(Key::Z, COMMAND)], "one"),
+        (&[(Key::Z, COMMAND), (Key::Z, COMMAND | SHIFT)], "one two"),
+    ];
+    let letters = ('A'..='Z').flat_map(|c| [format!("Mod+{c}"), format!("Mod+Shift+{c}")]);
+    let others = (1..=12).flat_map(|n| [format!("F{n}"), format!("Shift+F{n}")]);
+    let commands = letters.chain(others).enumerate().map(|(index, keys)| {
+        format!(r#"{{ "id": "crashy.{index}", "title": "C", "shortcut": "{keys}" }}"#)
+    });
+    let mut window = window_with_commands(&commands.collect::<Vec<_>>().join(","));
+    window.click(field);
+
+    for (keys, expected) in cases {
+        window.key(Key::A, COMMAND);
+        for typed in ["one", " two"] {
+            window.type_text(typed);
+            // Then it is a step of its own for undo.
+            wait(&mut window, 2.0);
+        }
+        for (pressed, modifiers) in keys {
+            window.key(*pressed, *modifiers);
+        }
+
+        // Nothing is copied if the field is empty.
+        assert_eq!(window.text().unwrap_or_default(), expected, "{keys:?}");
+    }
+    // As the system sends them: the key and the character.
+    window.key(Key::A, COMMAND);
+    for modifiers in [NONE, SHIFT] {
+        for c in 'A'..='Z' {
+            let pressed = Key::from_name(&c.to_string()).unwrap();
+            window.frame(vec![
+                key(pressed, true, modifiers),
+                Event::Text(c.to_string()),
+            ]);
+            window.frame(vec![key(pressed, false, modifiers)]);
+        }
+    }
+
+    let alphabet: String = ('A'..='Z').collect();
+    assert_eq!(window.text(), Some(alphabet.repeat(2)));
+    assert_eq!(window.focused(), [panel_id]);
+    assert!(!window.is_loaded("crashy"));
 }

@@ -104,6 +104,8 @@ apart from saved notes.
 | 24 | The same again, with a click on Cancel: the task goes away soon, and the keyboard is back in the note. Started twice, a menu "2 tasks" lists both | | |
 | 25 | The same again, then `Tools/Crash the test module`: the task vanishes | | |
 | 26 | `Tools/Let the test module notify` shows a notification for 8 seconds, or longer while the pointer is on it. `Tools/Let the test module warn` shows one that stays until it is closed | | |
+| 27 | Without the mouse: Ctrl+N makes a note, and what is typed next goes there. Ctrl+Shift+S opens the dialog to save it. Ctrl+Shift+F leads to the search field | | |
+| 28 | The File and Edit menus show these shortcuts. Characters that need AltGr can still be typed, if the keyboard has any | | |
 
 ## What is known not to work
 

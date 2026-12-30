@@ -55,7 +55,7 @@ fn choose(can_run: bool) -> Option<Action> {
             ..RawInput::default()
         };
         let output = ctx.run_ui(input, |ui| {
-            let action = menus.show(ui, &[], &|_| can_run);
+            let action = menus.show(ui, &[], &Shortcuts::default(), &|_| can_run);
             chosen = chosen.take().or(action);
         });
         output.drop_without_applying_deltas();

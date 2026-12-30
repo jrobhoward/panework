@@ -2,6 +2,8 @@ use egui::containers::menu::{MenuBar, SubMenuButton};
 use egui::{Button, RichText, Ui};
 use modshell_host::Catalogue;
 
+use crate::shortcuts::Shortcuts;
+
 /// The menu that lists all panels that exist once, along with what modules add to it.
 const VIEW: &str = "View";
 /// Width of the list of problems, in points.
@@ -67,11 +69,13 @@ impl Menus {
         &self,
         ui: &mut Ui,
         problems: &[String],
+        shortcuts: &Shortcuts,
         can_run: &dyn Fn(&str) -> bool,
     ) -> Option<Action> {
         let mut chosen = None;
+        let commands = Commands { shortcuts, can_run };
         MenuBar::new().ui(ui, |ui| {
-            show(ui, &self.items, true, can_run, &mut chosen);
+            show(ui, &self.items, true, &commands, &mut chosen);
             if !problems.is_empty() {
                 let title = format!("Problems ({})", problems.len());
                 let title = RichText::new(title).color(ui.visuals().warn_fg_color);
@@ -85,6 +89,12 @@ impl Menus {
         });
         chosen
     }
+}
+
+/// What the menus have to know about commands.
+struct Commands<'a> {
+    shortcuts: &'a Shortcuts,
+    can_run: &'a dyn Fn(&str) -> bool,
 }
 
 /// Adds an item, and the menus on the way to it if they are not there yet.
@@ -116,30 +126,33 @@ fn show(
     ui: &mut Ui,
     items: &[Item],
     bar: bool,
-    can_run: &dyn Fn(&str) -> bool,
+    commands: &Commands<'_>,
     chosen: &mut Option<Action>,
 ) {
     for (index, item) in items.iter().enumerate() {
         // Two items can have the same title.
         ui.push_id(index, |ui| match &item.content {
             Content::Action(action) => {
-                let enabled = match action {
-                    Action::RunCommand(command_id) => can_run(command_id),
-                    Action::ShowPanel(_) => true,
-                };
-                let button = Button::new(&item.title);
+                let mut button = Button::new(&item.title);
+                let mut enabled = true;
+                if let Action::RunCommand(command_id) = action {
+                    enabled = (commands.can_run)(command_id);
+                    if let Some(keys) = commands.shortcuts.text(ui.ctx(), command_id) {
+                        button = button.shortcut_text(keys);
+                    }
+                }
                 if ui.add_enabled(enabled, button).clicked() {
                     *chosen = Some(action.clone());
                 }
             }
             Content::Menu(items) if bar => {
-                ui.menu_button(&item.title, |ui| show(ui, items, false, can_run, chosen));
+                ui.menu_button(&item.title, |ui| show(ui, items, false, commands, chosen));
             }
             Content::Menu(items) => {
                 // egui's own arrow is not in the font.
                 let button = Button::new(&item.title).right_text("›");
                 SubMenuButton::from_button(button)
-                    .ui(ui, |ui| show(ui, items, false, can_run, chosen));
+                    .ui(ui, |ui| show(ui, items, false, commands, chosen));
             }
         });
     }

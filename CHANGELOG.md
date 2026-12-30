@@ -46,6 +46,9 @@ Notable changes to modshell. The format follows
 - The shell has a status bar and provides the service `shell.status`. Modules can set the text of the bar, show how far a
   long task is, with a button to cancel it, and show notifications. `notes` says there where a text file was saved, and
   needs this service now, like `crashy`.
+- Commands can have a keyboard shortcut, such as `Mod+Shift+S`, which the menus show. `Mod` is Command on macOS and Ctrl
+  elsewhere. New: Ctrl+N makes a note, Ctrl+O opens the selected one in a tab, Ctrl+Shift+S saves it as a text file, and
+  Ctrl+Shift+F leads to the search. The Problems menu names commands that can't have their shortcut.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.

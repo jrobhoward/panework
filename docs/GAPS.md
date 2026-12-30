@@ -63,7 +63,10 @@
   checked by the compiler.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
   to the shell. Modules never see these keys.
-- The menus can't be opened from the keyboard with a shortcut, and commands have no shortcuts.
+- The menus can't be opened from the keyboard.
+- The user can't change shortcuts. If two modules want the same one, the order in which they are found decides.
+- A shortcut takes its keys from all panels, also from one that uses them itself. That panel is not told.
+- A shortcut with a digit was not tried on keyboards that need Shift for digits, such as French ones.
 - A module with one small panel takes about 11 MB, and each further panel about 4 MB. A closed panel keeps
   its memory, unless it is a copy of a panel that can be open several times. Its module stays loaded.
 - Popups and menus of a module are cut off at the edge of its panel.

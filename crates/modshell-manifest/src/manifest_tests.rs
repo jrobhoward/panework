@@ -17,7 +17,7 @@ fn valid() -> Value {
         "contributes": {
             "commands": [
                 { "id": "search.open", "title": "Search notes", "panel": "search.results",
-                  "needs": "notes.note" }
+                  "needs": "notes.note", "shortcut": "Mod+Shift+F" }
             ],
             "menus": [{ "path": "Edit/Find", "command": "search.open" }],
             "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }]
@@ -39,6 +39,8 @@ fn parse____valid____returns_contents() {
     assert_eq!(contributes.panels[0].dock, Dock::Bottom);
     assert!(!contributes.panels[0].open);
     assert_eq!(contributes.commands[0].needs.as_deref(), Some("notes.note"));
+    let shortcut = contributes.commands[0].shortcut.as_ref();
+    assert_eq!(shortcut.unwrap().to_string(), "Mod+Shift+F");
     assert!(contributes.menus[0].parts().eq(["Edit", "Find"]));
 }
 
@@ -73,6 +75,8 @@ fn parse____later_format____names_the_version() {
 #[case::long_id("/id", json!("a".repeat(129)), "module ID")]
 #[case::blank_title("/contributes/panels/0/title", json!(" "), "title")]
 #[case::line_break("/contributes/commands/0/title", json!("a\nb"), "title")]
+#[case::shortcut("/contributes/commands/0/shortcut", json!("Ctrl+F"), "\"Ctrl+F\" must be")]
+#[case::shortcut_of_another_type("/contributes/commands/0/shortcut", json!(["F1"]), "invalid type")]
 #[case::service_of_the_shell(
     "/provides/0/service",
     json!("shell.dialogs"),

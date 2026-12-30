@@ -6,8 +6,8 @@ use eframe::glow::Context as Glow;
 use eframe::{App, Frame};
 use egui::epaint::MarginF32;
 use egui::{
-    CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Pos2, RawInput, Ui, ViewportCommand,
-    WidgetText,
+    CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Popup, Pos2, RawInput, Ui,
+    ViewportCommand, WidgetText,
 };
 use egui_dock::tab_viewer::OnCloseResponse;
 use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabPath, TabViewer};
@@ -23,6 +23,7 @@ use crate::menu::{Action, Menus};
 use crate::notices::Notices;
 use crate::pointer;
 use crate::question::{Answer, Closing, Question};
+use crate::shortcuts::Shortcuts;
 use crate::status_bar;
 
 /// Share of the height for what is above a bottom panel.
@@ -38,6 +39,7 @@ const LAYOUT_FILE: &str = "layout.json";
 /// The shell's state.
 pub(crate) struct Shell {
     menus: Menus,
+    shortcuts: Shortcuts,
     /// The open tabs, by panel ID.
     dock: DockState<String>,
     /// Where the restored windows belong, until the first frame was drawn.
@@ -155,6 +157,7 @@ impl Shell {
         }
         let mut shell = Self {
             menus: Menus::new(&catalogue),
+            shortcuts: Shortcuts::new(catalogue.manifests()),
             dock,
             positions: Some(positions),
             panels: Panels {
@@ -239,29 +242,42 @@ impl Shell {
         if (f6 || shift_f6) && self.question.is_none() {
             self.move_focus(ui.ctx(), shift_f6);
         }
+        let mut pressed = Vec::new();
+        // A question about closing comes first.
+        if self.question.is_none() {
+            pressed = ui.input_mut(|input| self.shortcuts.take(&mut input.events));
+        }
+        if !pressed.is_empty() {
+            // Otherwise a menu would stay open over what the command shows.
+            Popup::close_all(ui.ctx());
+        }
         let to_close = mem::take(&mut self.panels.to_close);
         self.close_tabs(ui.ctx(), to_close);
         self.finish_tabs();
-        let problems = self.problems();
+        let problems = self.problems(ui.ctx());
         let bar = egui::Panel::top("menu bar");
         let can_run = |command_id: &str| self.panels.catalogue.can_run_command(command_id);
-        let chosen = bar.show(ui, |ui| self.menus.show(ui, &problems, &can_run));
+        let chosen = bar.show(ui, |ui| {
+            self.menus.show(ui, &problems, &self.shortcuts, &can_run)
+        });
         let chosen = chosen.inner;
         self.show_status(ui);
         self.panels.catalogue.find_dragged_files();
         self.draw_panels(ui);
         self.panels.catalogue.show_drag();
         // All of this comes last because egui takes the focus from a panel that is drawn in the same
-        // frame as a click elsewhere, such as one on the menu.
+        // frame as a click elsewhere, such as one on the menu. A panel also has to see first what was typed before a
+        // shortcut.
+        for command_id in pressed {
+            // Its menu item would be disabled.
+            if self.panels.catalogue.can_run_command(&command_id) {
+                self.run_command(&command_id);
+            }
+        }
         match chosen {
             None => {}
             Some(Action::ShowPanel(panel_id)) => self.show_panel(ui.ctx(), &panel_id),
-            Some(Action::RunCommand(command_id)) => {
-                // The catalogue lists a failure as a problem, which the menu bar shows.
-                if let Err(error) = self.panels.catalogue.run_command(&command_id) {
-                    error!("the command {command_id} failed: {error}");
-                }
-            }
+            Some(Action::RunCommand(command_id)) => self.run_command(&command_id),
         }
         self.panels.catalogue.deliver_changes();
         // A panel would take the keyboard from the question, so it waits.
@@ -276,6 +292,13 @@ impl Shell {
         self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx());
+    }
+
+    fn run_command(&self, command_id: &str) {
+        // The catalogue lists a failure as a problem, which the menu bar shows.
+        if let Err(error) = self.panels.catalogue.run_command(command_id) {
+            error!("the command {command_id} failed: {error}");
+        }
     }
 
     /// Shows the status bar, and what modules want to tell the user. Call it before the panels are drawn: a click
@@ -494,9 +517,10 @@ impl Shell {
     }
 
     /// What the user should know, as text.
-    fn problems(&self) -> Vec<String> {
+    fn problems(&self, ctx: &Context) -> Vec<String> {
         let problems = self.panels.catalogue.problems();
         let mut problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        problems.extend(self.shortcuts.problems(ctx));
         for panel_id in &self.slow {
             let title = self.panels.catalogue.panel_title(panel_id);
             let time = self.panels.frame_time(panel_id).unwrap_or_default();

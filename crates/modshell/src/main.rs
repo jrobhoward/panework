@@ -12,6 +12,7 @@ mod notices;
 mod pointer;
 mod question;
 mod shell;
+mod shortcuts;
 mod status_bar;
 
 use std::env;

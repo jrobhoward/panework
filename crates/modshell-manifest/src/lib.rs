@@ -7,12 +7,14 @@
 mod error;
 mod manifest;
 mod resolve;
+mod shortcut;
 
 pub use error::{ManifestError, Rejection};
 pub use manifest::{
     Command, Contributions, Dock, MenuItem, ModuleManifest, PanelInfo, Provided, Requirement,
 };
 pub use resolve::{Rejected, Resolution, resolve};
+pub use shortcut::{Shortcut, ShortcutError};
 
 /// The `manifest_version` that this crate reads.
 pub const MANIFEST_VERSION: u32 = 1;

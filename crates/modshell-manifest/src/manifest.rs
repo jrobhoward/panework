@@ -4,7 +4,7 @@ use std::fmt;
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 
-use crate::{MANIFEST_VERSION, ManifestError};
+use crate::{MANIFEST_VERSION, ManifestError, Shortcut};
 
 /// Longest ID, in bytes.
 const MAX_ID: usize = 128;
@@ -98,6 +98,10 @@ pub struct Command {
     /// The kind of item, such as `notes.note`, that has to be selected for the command to run.
     #[serde(default)]
     pub needs: Option<String>,
+    /// Keys that run the command, wherever the keyboard focus is. The shell shows them in the menus. It gives them to
+    /// another command if that has them already.
+    #[serde(default)]
+    pub shortcut: Option<Shortcut>,
 }
 
 /// A menu item.

@@ -141,7 +141,9 @@ from unifying their dependencies with the shell's.
   "requires": [{ "service": "notes.store", "version": "^1.0" }],
   "provides": [{ "service": "search.query", "version": "1.0.0" }],
   "contributes": {
-    "commands": [{ "id": "search.open", "title": "Search notes", "panel": "search.results" }],
+    "commands": [
+      { "id": "search.open", "title": "Search notes", "panel": "search.results", "shortcut": "Mod+Shift+F" }
+    ],
     "menus": [{ "path": "Edit/Find", "command": "search.open" }],
     "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }]
   }
@@ -158,6 +160,15 @@ Rules:
 - A command can name a `panel` of its module. The shell shows it, with the keyboard focus.
 - A command can name the kind of item that it `needs`, such as `notes.note`. Unless one is selected, its menu
   items are disabled and modules that run it get an error.
+- A command can have a `shortcut`, which works wherever the keyboard focus is. `Mod` is Command on macOS and Ctrl
+  elsewhere. It is `Mod+` or `Mod+Shift+` with a letter, `Mod+` with a digit, or one of `F1` to `F12`, also with `Mod+`
+  and `Shift+`. Anything else makes the manifest invalid. Alt is left out, since AltGr types characters on many
+  keyboards, and is Ctrl and Alt on Windows.
+- Some shortcuts can't be had. Text fields need the letters A, C, H, K, U, V, W, X, Y and Z, with and without Shift. The
+  shell or the system needs `Mod+Q`, `Mod+0`, `F6` and `Shift+F6`. If two commands want the same one, the first keeps it.
+  In all these cases the command works without a shortcut, and the Problems menu says why.
+- The shell takes shortcuts out of the input before a panel sees it. While the shell asks whether to save, they do
+  nothing. Holding the keys down runs the command once.
 - `dock` is `center` (the default), `left`, `right` or `bottom`. `open` says whether the panel is open
   when the shell starts, which loads the module; the default is no. The View menu lists all panels that exist once.
 - `"many": true` says that a panel can be open several times. Its module opens the copies, for example when it runs a
@@ -641,10 +652,11 @@ Everything runs on one thread, so no call can wait for the user, a disk or a dat
 a long task runs, and the task can be cancelled. A module that fails leaves no dialog and no progress behind.
 
 ### Phase 12: keys and commands
-- [ ] Commands in the manifest can have a shortcut, written once for all systems: `Mod+S` is Command+S on macOS and
+- [x] Commands in the manifest can have a shortcut, written once for all systems: `Mod+S` is Command+S on macOS and
       Ctrl+S elsewhere. Menus show it. If two modules want the same one, the first keeps it, and the Problems menu
       says so.
-- [ ] The shell looks for shortcuts before the panel gets the key. Keys that text fields need can't be taken.
+- [x] The shell looks for shortcuts before the panel gets the key. Keys that text fields need can't be taken. Section
+      5.1 has the rules.
 - [ ] Standard commands go to the panel with the focus: save (the message of phase 10), undo, redo and find. A panel
       says which of them it can do at the moment.
 - [ ] A command can be searched by name and run, with a simple search of our own. `nucleo-matcher` is under MPL-2.0.

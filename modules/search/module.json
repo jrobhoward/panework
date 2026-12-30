@@ -5,7 +5,14 @@
   "abi": 1,
   "requires": [{ "service": "notes.store", "version": "^1.1" }],
   "contributes": {
-    "commands": [{ "id": "search.open", "title": "Search notes", "panel": "search.results" }],
+    "commands": [
+      {
+        "id": "search.open",
+        "title": "Search notes",
+        "panel": "search.results",
+        "shortcut": "Mod+Shift+F"
+      }
+    ],
     "menus": [{ "path": "Edit/Find", "command": "search.open" }],
     "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }]
   }
