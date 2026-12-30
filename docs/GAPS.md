@@ -31,6 +31,7 @@
 - Saved data is not encrypted.
 - Tabs that don't fit have no scroll bar, because of a fault in egui_dock 0.23. The mouse wheel scrolls them.
 - The size and place of the shell's own window are not saved.
+- A floating panel can't leave the shell's window. To use two monitors, that window has to be stretched across both.
 - Without `--trusted-key`, bundles are not checked for who made them. Whoever can write to the modules
   directory can then run code in the shell. The shell logs a warning.
 - Modules are found when the shell starts. Changes to the directory need a restart.
@@ -39,8 +40,9 @@
 - Each loaded module keeps 4 files open on macOS. The usual limit there is 256 for a program, so the shell
   can run about 60 modules at once. More of them fail to load, and are listed as problems.
 - Libraries are unpacked to a temporary directory. On Windows, or if the shell is killed, it stays there.
-- Only macOS on Apple Silicon has been tried by a person. On Linux, the tests pass on one computer, and the window
-  opens there. `LINUX.md` lists what is left to try. Windows has not been built, only checked by the compiler.
+- Only macOS on Apple Silicon has been tried by a person phase by phase. On Linux, the tests pass on one computer, and
+  a few things were tried by hand there. `LINUX.md` lists what is left to try. Windows has not been built, only
+  checked by the compiler.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
   to the shell. Modules never see these keys.
 - The menus can't be opened from the keyboard with a shortcut, and commands have no shortcuts.

@@ -371,7 +371,7 @@ proves unused modules were never loaded.
 - [ ] Optional: tray icon with `tray-icon` (`ksni` feature on Linux).
 - [x] Write `FINDINGS.md`: results against each success criterion, and a go or no-go.
 
-Phases 6 to 8 are **proposed**. They come from looking at what applications on the NetBeans Platform needed
+Phases 6 to 9 are **proposed**. Phases 6 to 8 come from looking at what applications on the NetBeans Platform needed
 most. The designs below are starting points, to be settled at the start of each phase.
 
 ### Phase 6: selection and change messages
@@ -459,7 +459,8 @@ Pixels look right even if the layouts are wrong, so the tests don't notice. Vulk
 **Gate:** `scene` draws with a different wgpu version than the shell, next to `notes`, while tabs are dragged
 and resized. The validation of Metal and Vulkan reports nothing. The OpenGL shell still works.
 
-On Linux, all of this was checked on one computer except dragging and resizing tabs, which needs a person.
+On Linux, all of this was checked on one computer, except resizing tabs by hand. The project owner moved the tab of
+`scene` into a floating window and around in there, on Wayland.
 
 **Limits.** The GPU has no walls between modules: one that hangs it, or breaks the rules for the shared queue,
 affects the whole shell. `wgpu`'s functions for native handles are `unsafe` and change between versions. On
@@ -469,6 +470,25 @@ Vulkan, only one thread at a time may use the queue, so canvases are drawn on th
 the shell check them. It means defining and maintaining a graphics interface of our own, and modules
 couldn't use existing `wgpu` libraries. wgpu's `custom` feature could hide this behind its normal interface, but
 its traits change with each version.
+
+### Phase 9: a panel in a window of its own (optional)
+Floating panels stay inside the shell's window. Stretched across two monitors, that is probably good enough, so this
+is nice to have. It was not tried; what follows comes from reading the code of egui, winit and the shell.
+
+- [ ] A menu item opens a panel in a window of the operating system. Closing that window brings the panel back as a
+      tab.
+- [ ] `Panel::reuse` and `Drags::advance` go by the number of the frame. egui counts frames for each window, so both have
+      to change, with tests that a panel shows nothing old after it moved. Focus and F6 work across windows.
+- [ ] The layout keeps which panels have their own window. On Wayland it can't keep where the window was.
+- [ ] Frame times with two windows. The simpler kind of window in egui (`show_viewport_immediate`) draws all windows
+      whenever one needs it.
+
+Modules only hand over meshes, so the contract should not change.
+
+**Gate:** `scene` runs in its own window on a second monitor, beside `notes` in the main one. A person tries it.
+
+**Left out:** dragging tabs or items from one window to another. `egui_dock` can't do it, and winit 0.30 does not say on
+Wayland where windows are.
 
 ## 8. Tests
 

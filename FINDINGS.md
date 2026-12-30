@@ -4,7 +4,7 @@ What the prototype showed, as of 2026-12-30, against the success criteria in `PL
 
 ## Verdict
 
-**Go on macOS. Promising on Linux**, where the tests pass and the window opens, but nobody has tried it by hand.
+**Go on macOS. Promising on Linux**, where the tests pass, but only a little was tried by hand.
 **Open for Windows**, where nothing has been built or run.
 
 The main idea holds: separately compiled modules, each with its own egui version, can share one window at
@@ -99,12 +99,14 @@ was not built, and other systems were not measured.
 ## Linux
 
 One computer, on 2026-12-30: Ubuntu 26.04.1, KDE on Wayland, AMD Radeon AI PRO R9700 with Mesa 26.2.4 (Vulkan 1.4),
-rustc 1.101. No person has tried it yet.
+rustc 1.101. The project owner tried a few things by hand on Wayland, listed below.
 
 - The workspace and the modules build, and all tests pass. Modules on egui 0.35 and 0.38 load as `.so` files.
 - `scene` draws with wgpu 31 in the shell on wgpu 30, through Vulkan. Tests check the pixels, also while the panel
   is resized in every frame. In the window it was seen in a screenshot on X11. On Wayland it ran without errors in the
-  log, but nobody looked.
+  log.
+- By hand, on Wayland: the shell's window was stretched across two monitors, both 1920 x 1200 at 100% scaling. The tab
+  of `scene` was moved into a floating window and around in there, and kept showing its cubes.
 - Vulkan's validation layers, with checks of synchronization, report nothing about canvases: in the tests with the
   graphics card and with `llvmpipe`, and in the window on X11 and Wayland. To see whether they would, the step that
   restores the layout was taken out for one run. They reported 20 errors, while all tests still passed.
