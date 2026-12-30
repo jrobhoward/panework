@@ -11,6 +11,7 @@
 mod bundle;
 mod catalogue;
 mod error;
+mod frame_times;
 mod host_api;
 mod input;
 mod module;
@@ -23,5 +24,5 @@ pub use bundle::Trust;
 pub use catalogue::{Catalogue, Problem};
 pub use error::HostError;
 pub use module::Module;
-pub use panel::Panel;
+pub use panel::{Panel, SLOW_FRAME};
 pub use state::StateDir;

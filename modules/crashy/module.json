@@ -4,8 +4,14 @@
   "version": "0.1.0",
   "abi": 1,
   "contributes": {
-    "commands": [{ "id": "crashy.panic", "title": "Crash", "panel": "crashy.main" }],
-    "menus": [{ "path": "Tools/Crash the test module", "command": "crashy.panic" }],
+    "commands": [
+      { "id": "crashy.panic", "title": "Crash", "panel": "crashy.main" },
+      { "id": "crashy.slow", "title": "Slow down", "panel": "crashy.main" }
+    ],
+    "menus": [
+      { "path": "Tools/Crash the test module", "command": "crashy.panic" },
+      { "path": "Tools/Slow down the test module, or stop that", "command": "crashy.slow" }
+    ],
     "panels": [{ "id": "crashy.main", "title": "Crashy", "dock": "bottom" }]
   }
 }

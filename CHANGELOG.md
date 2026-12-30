@@ -29,6 +29,7 @@ Notable changes to modshell. The format follows
 - Commands can need a selected item, and their menu items are disabled without one. `notes` has the first,
   `File/Delete note`. The last note can be deleted too.
 - A panel is drawn again only if something can have changed in it. Otherwise the shell shows its last frame.
+- The Problems menu names panels that are often slow.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.
 - `cargo xtask measure` measures frame times, memory and startup. `FINDINGS.md` has the results, and what
   the prototype showed.

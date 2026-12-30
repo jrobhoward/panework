@@ -6,6 +6,7 @@
 - Two modules that both set the selection in response to a change take turns without end. The shell stays
   usable, but never goes idle.
 - Deleting a note can't be undone, and the shell does not ask first.
+- A panel that is slow because it waits for a service of another module is named as the slow one itself.
 - What a service returns can be one frame out of date in the modules that use it.
 - A panel shows old content if something other than input changes it, such as a thread or a file, and its
   module does not call `Host::request_repaint`.

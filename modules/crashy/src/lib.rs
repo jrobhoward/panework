@@ -6,6 +6,7 @@
 //! - `panic` panics.
 //! - `cycle` asks the service `peer.relay` to run the same command, which this module is still busy with.
 //! - `animate` makes the panels ask for a new frame all the time.
+//! - `slow` makes each frame take 20 ms longer, until it is run again.
 //! - `later` starts a thread that asks for a redraw after a moment.
 //! - `picture` shows a picture for a single frame.
 //! - `announce` reports that the service `peer.relay` changed.
@@ -37,6 +38,7 @@ struct Crashy {
     /// How often a service or the selection has changed.
     changes: u32,
     animate: bool,
+    slow: bool,
     show_picture: bool,
 }
 
@@ -52,6 +54,9 @@ impl UiModule for Crashy {
             }
             if self.animate {
                 ui.ctx().request_repaint();
+            }
+            if self.slow {
+                thread::sleep(Duration::from_millis(20));
             }
             if mem::take(&mut self.show_picture) {
                 let image = ColorImage::filled([8, 8], Color32::RED);
@@ -72,6 +77,7 @@ impl UiModule for Crashy {
             Some("panic") => panic!("the command {command_id} was run"),
             Some("cycle") => host.call_service(PEER, "run_command", command_id.as_bytes()),
             Some("animate") => return self.animate = true,
+            Some("slow") => return self.slow = !self.slow,
             Some("picture") => return self.show_picture = true,
             Some("later") => {
                 let host = host.clone();

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::time::Duration;
 
@@ -7,7 +7,7 @@ use eframe::{App, Frame};
 use egui::epaint::MarginF32;
 use egui::{CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabPath, TabViewer};
-use modshell_host::{Catalogue, HostError, Panel, StateDir};
+use modshell_host::{Catalogue, HostError, Panel, SLOW_FRAME, StateDir};
 use modshell_manifest::Dock;
 use tracing::error;
 
@@ -33,6 +33,10 @@ pub(crate) struct Shell {
     /// Where the restored windows belong, until the first frame was drawn.
     positions: Option<Positions>,
     panels: Panels,
+    /// The open panels that are often slow, by ID.
+    slow: BTreeSet<String>,
+    /// The time from which a frame of a panel is slow.
+    slow_frame: Duration,
     /// Where everything is saved, unless nothing should be.
     state: Option<StateDir>,
     /// When to save, in egui's time. `None` if nothing has changed.
@@ -79,6 +83,12 @@ impl Panels {
             .is_some_and(|panel| panel.as_ref().map_or(true, |panel| panel.error().is_some()))
     }
 
+    /// See [`Panel::frame_time`]. `None` also for a panel that does not work.
+    fn frame_time(&self, panel_id: &str) -> Option<Duration> {
+        let panel = self.created.get(panel_id)?.as_ref().ok()?;
+        panel.frame_time().filter(|_| panel.error().is_none())
+    }
+
     fn has_focus(&self, panel_id: &str, ctx: &Context) -> bool {
         let panel = self.created.get(panel_id);
         panel.is_some_and(|panel| panel.as_ref().is_ok_and(|panel| panel.has_focus(ctx)))
@@ -109,6 +119,8 @@ impl Shell {
                 catalogue,
                 created: HashMap::new(),
             },
+            slow: BTreeSet::new(),
+            slow_frame: SLOW_FRAME,
             state,
             save_at: None,
             window_frame: MarginF32::ZERO,
@@ -174,7 +186,7 @@ impl Shell {
         if f6 || shift_f6 {
             self.move_focus(ui.ctx(), shift_f6);
         }
-        let problems = self.panels.catalogue.problems();
+        let problems = self.problems();
         let bar = egui::Panel::top("menu bar");
         let can_run = |command_id: &str| self.panels.catalogue.can_run_command(command_id);
         let chosen = bar.show(ui, |ui| self.menus.show(ui, &problems, &can_run));
@@ -197,7 +209,45 @@ impl Shell {
         for panel_id in self.panels.catalogue.take_panels_to_show() {
             self.show_panel(ui.ctx(), &panel_id);
         }
+        self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx());
+    }
+
+    /// What the user should know, as text.
+    fn problems(&self) -> Vec<String> {
+        let problems = self.panels.catalogue.problems();
+        let mut problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        for panel_id in &self.slow {
+            let title = self.panels.catalogue.panel_info(panel_id);
+            let title = title.map_or(panel_id.as_str(), |panel| &panel.title);
+            let time = self.panels.frame_time(panel_id).unwrap_or_default();
+            problems.push(format!(
+                "The panel \"{title}\" ({panel_id}) is often slow, which holds up the whole window. One in \
+                 four of its last frames took {:.0} ms or more.",
+                time.as_secs_f64() * 1000.0
+            ));
+        }
+        problems
+    }
+
+    /// Updates the list of slow panels.
+    fn find_slow_panels(&mut self, ctx: &Context) {
+        let is_slow = |id: &String| {
+            // A panel stays on the list until it is clearly faster, so that the menu does not flicker.
+            let limit = if self.slow.contains(id) {
+                self.slow_frame / 2
+            } else {
+                self.slow_frame
+            };
+            self.panels.frame_time(id).is_some_and(|time| time > limit)
+        };
+        let tabs = self.dock.iter_all_tabs().map(|(_, id)| id);
+        let slow: BTreeSet<String> = tabs.filter(|id| is_slow(id)).cloned().collect();
+        if slow != self.slow {
+            self.slow = slow;
+            // The menu bar was drawn already.
+            ctx.request_repaint();
+        }
     }
 
     fn draw_panels(&mut self, ui: &mut Ui) {

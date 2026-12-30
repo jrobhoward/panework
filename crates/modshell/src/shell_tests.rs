@@ -43,8 +43,11 @@ impl Window {
         // So that tests fail when the shell shows a character that the font lacks.
         ctx.set_missing_glyph_policy(MissingGlyphPolicy::Panic);
         let catalogue = Catalogue::scan(&ctx, modules.path(), Trust::Anyone, state.clone());
+        let mut shell = Shell::new(&ctx, catalogue, state);
+        // Tests must not depend on how busy the computer is.
+        shell.slow_frame = Duration::MAX;
         Self {
-            shell: Shell::new(&ctx, catalogue, state),
+            shell,
             ctx,
             time: 0.0,
             modules,
@@ -692,6 +695,74 @@ fn delete_note____other_module_selects_and_runs_it____deletes_that_note() {
     window.click(FIRST_NOTE);
     window.click(EDITOR);
     assert_eq!(window.text().as_deref(), Some("pears"));
+}
+
+#[test]
+fn problems____panel_is_often_slow____names_it_until_it_is_faster() {
+    let mut window = Window::with_both_modules();
+    for _ in 0..20 {
+        // Only frames that a module draws count.
+        window.click(EDITOR);
+    }
+    assert!(!window.shows("Problems"));
+    let time = |window: &Window| window.shell.panels.frame_time("notes.main").unwrap();
+    // The search panel was hardly drawn, so nothing is known about it.
+    assert_eq!(window.shell.panels.frame_time("search.results"), None);
+
+    window.shell.slow_frame = time(&window) / 2;
+    window.frame(vec![]);
+    assert!(window.shows("Problems (1)"));
+    window.click_text("Problems (1)");
+    assert!(window.shows("The panel \"Notes\" (notes.main) is often slow"));
+    // A little faster than the limit is not enough.
+    window.shell.slow_frame = time(&window) * 3 / 2;
+    window.frame(vec![]);
+    assert!(window.shows("Problems (1)"));
+    window.shell.slow_frame = time(&window) * 3;
+    window.frame(vec![]);
+
+    assert!(!window.shows("Problems"));
+}
+
+#[test]
+fn problems____slow_panel_closed____is_not_named() {
+    let mut window = Window::with_both_modules();
+    for _ in 0..20 {
+        window.click(EDITOR);
+    }
+    for _ in 0..10 {
+        window.frame(vec![]);
+    }
+    let delay = |output: &FullOutput| output.viewport_output[&ViewportId::ROOT].repaint_delay;
+    assert_ne!(delay(&window.frame(vec![])), Duration::ZERO);
+    window.shell.slow_frame = Duration::ZERO;
+    // The menu bar of this frame was drawn before that is known, so another one has to follow.
+    assert_eq!(delay(&window.frame(vec![])), Duration::ZERO);
+    assert!(window.shows("Problems (1)"));
+
+    window.shell.dock.retain_tabs(|id| id != "notes.main");
+    window.frame(vec![]);
+
+    assert!(!window.shows("Problems"));
+}
+
+#[test]
+fn problems____slow_panel_fails____is_not_named_as_slow() {
+    let modules = ModulesDir::new().with_module("notes").with_module("crashy");
+    let mut window = Window::new(modules);
+    window.shell.open_tab("crashy.main".to_owned());
+    for _ in 0..20 {
+        window.click(SEARCH);
+    }
+    window.shell.slow_frame = Duration::ZERO;
+    window.frame(vec![]);
+    assert!(window.shell.slow.contains("crashy.main"));
+
+    window.click_text("Tools");
+    window.click_text("Crash the test module");
+
+    assert!(window.shows("This panel stopped working"));
+    assert!(!window.shell.slow.contains("crashy.main"));
 }
 
 #[test]

@@ -272,7 +272,7 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
 | **Popups cut off** at the panel edge | Accept and document. A later overlay layer could fix it |
 | **Accessibility.** Module widgets are invisible to screen readers | Known gap. Investigate in phase 5; **treat it as a blocker for a real product** |
 | **Panics** | Show an error page in the tab. Build with `panic = "unwind"`: `abort` removes all isolation |
-| **Hangs.** A slow module freezes the shell | Log frames over 8 ms with the module's name. In-process code can't be interrupted safely |
+| **Hangs.** A slow module freezes the shell | Log frames over 8 ms with the module's name. Name panels that are often slow in the Problems menu. In-process code can't be interrupted safely |
 | **Tokio threads per module** | Set `worker_threads` to 1 |
 | **macOS signing** | A hardened, signed app may refuse libraries signed by another team. Check before distributing |
 
@@ -378,7 +378,8 @@ asking in every frame.
       repaint, was hidden, or changed its size, place, scaling, theme or focus. Input for another panel of
       the same module, a changed service, a command and a service call count too. The risk is a panel that
       shows old content because its module forgot to ask for a repaint.
-- [ ] The Problems menu names panels whose frames are often slow. Today, this is only in the log.
+- [x] The Problems menu names open panels whose frames are often slow: one in four of the last 64 took more
+      than 8 ms. The name goes when that time is below 4 ms.
 
 **Gate:** a panel in one module follows the selection in another without linking to it. A menu item is
 enabled only while a note is selected. While one panel animates, an idle one beside it is not asked for

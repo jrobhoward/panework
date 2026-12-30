@@ -40,11 +40,17 @@ fn all(bundles: &Path) -> Result<()> {
     );
     println!("| Panel | Panel p50 | Panel p99 | Panel max | Whole frame p99 |");
     println!("|---|---|---|---|---|");
-    frames(bundles, "notes, 20 notes", "notes.main", 20, false)?;
-    frames(bundles, "notes, 20 notes, typing", "notes.main", 20, true)?;
-    for notes in [10, 100, 1000] {
-        let name = format!("search, {notes} notes of 500 characters");
-        frames(bundles, &name, "search.results", notes, false)?;
+    frames(bundles, "notes, 20 notes", "notes.main", (20, 500), false)?;
+    frames(
+        bundles,
+        "notes, 20 notes, typing",
+        "notes.main",
+        (20, 500),
+        true,
+    )?;
+    for (notes, length) in [(10, 500), (100, 500), (1000, 500), (1000, 5000)] {
+        let name = format!("search, {notes} notes of {length} characters");
+        frames(bundles, &name, "search.results", (notes, length), false)?;
     }
 
     println!(
@@ -80,12 +86,23 @@ fn all(bundles: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Measures one panel that fills the window.
-fn frames(bundles: &Path, name: &str, panel_id: &str, notes: usize, typing: bool) -> Result<()> {
+/// Measures one panel that fills the window. `notes` is their number and length.
+fn frames(
+    bundles: &Path,
+    name: &str,
+    panel_id: &str,
+    (notes, length): (usize, usize),
+    typing: bool,
+) -> Result<()> {
     let state = TempDir::new()?;
-    let text = "Some words to fill a note with. ".repeat(16);
+    let text = "Some words to fill a note with. ".repeat(length / 32 + 1);
     let notes: Vec<String> = (1..=notes)
-        .map(|id| format!(r#"{{"id":{id},"text":"Note {id}\n{}"}}"#, &text[..490]))
+        .map(|id| {
+            format!(
+                r#"{{"id":{id},"text":"Note {id}\n{}"}}"#,
+                &text[..length - 10]
+            )
+        })
         .collect();
     let notes = format!(
         r#"{{"version":1,"selected":1,"notes":[{}]}}"#,

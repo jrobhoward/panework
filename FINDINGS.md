@@ -59,7 +59,8 @@ frame. The contract has no such message yet.
 
 **Update, phase 6:** that message exists now, and `search` keeps the notes until they change. With 1000 notes,
 its p99 went from 1.55 ms to 0.93 ms (one run, same machine). Drawing only the visible rows brought it to at
-most 0.14 ms in two runs, and the number of notes hardly matters any more. The tables are from before this.
+most 0.17 ms in four runs. The number and length of the notes hardly matter any more: with 5000 characters
+each instead of 500, it is no slower. The tables are from before this.
 
 ### Startup and memory
 

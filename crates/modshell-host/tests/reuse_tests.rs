@@ -17,6 +17,7 @@ const ONE: &str = r#"{ "manifest_version": 1, "id": "one", "version": "1.0.0", "
     "contributes": {
         "commands": [
             { "id": "one.animate", "title": "A" },
+            { "id": "one.slow", "title": "S" },
             { "id": "one.later", "title": "L" },
             { "id": "one.picture", "title": "P" },
             { "id": "one.panic", "title": "X" }
@@ -194,6 +195,21 @@ fn show____command_panics____panels_say_so() {
     window.frame(vec![]);
 
     assert!(window.panels[0].error().is_some());
+}
+
+#[test]
+fn frame_time____module_is_slow____says_so_for_its_panels() {
+    let mut window = Window::new();
+    window.catalogue.run_command("one.animate").unwrap();
+    window.catalogue.run_command("one.slow").unwrap();
+
+    for _ in 0..16 {
+        window.frame(vec![]);
+    }
+
+    for panel in &window.panels[..2] {
+        assert!(panel.frame_time().unwrap() >= Duration::from_millis(20));
+    }
 }
 
 #[test]

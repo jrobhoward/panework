@@ -1,6 +1,6 @@
 use egui::containers::menu::{MenuBar, SubMenuButton};
 use egui::{Button, RichText, Ui};
-use modshell_host::{Catalogue, Problem};
+use modshell_host::Catalogue;
 
 /// The menu that lists all panels, along with what modules add to it.
 const VIEW: &str = "View";
@@ -64,7 +64,7 @@ impl Menus {
     pub(crate) fn show(
         &self,
         ui: &mut Ui,
-        problems: &[Problem],
+        problems: &[String],
         can_run: &dyn Fn(&str) -> bool,
     ) -> Option<Action> {
         let mut chosen = None;
@@ -76,7 +76,7 @@ impl Menus {
                 ui.menu_button(title, |ui| {
                     ui.set_width(PROBLEMS_WIDTH);
                     for problem in problems {
-                        ui.label(problem.to_string());
+                        ui.label(problem);
                     }
                 });
             }

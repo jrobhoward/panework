@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use egui::Context;
 use modshell_abi::message::{CommandRequest, ServiceChange};
@@ -15,9 +15,6 @@ use tracing::{debug, error, info, trace, warn};
 
 use crate::host_api::{Caller, HostContext};
 use crate::{HostError, Trust};
-
-/// A frame that takes longer than this is logged, since it holds up the whole shell.
-const SLOW_FRAME: Duration = Duration::from_millis(8);
 
 /// A loaded module. Clones refer to the same one.
 ///
@@ -133,13 +130,8 @@ impl Module {
 
     pub(crate) fn frame(&self, input: &FrameIn) -> Result<FrameOut, HostError> {
         let request = encode(input).map_err(|error| self.error(error))?;
-        let start = Instant::now();
-        let response = self.call(message::FRAME, &request);
-        let elapsed = start.elapsed();
-        if elapsed > SLOW_FRAME {
-            warn!(module = %self.name, panel = %input.panel_id, ?elapsed, "slow frame");
-        }
-        decode(&response?).map_err(|error| self.error(error))
+        let response = self.call(message::FRAME, &request)?;
+        decode(&response).map_err(|error| self.error(error))
     }
 
     pub(crate) fn command(&self, command_id: &str) -> Result<(), HostError> {

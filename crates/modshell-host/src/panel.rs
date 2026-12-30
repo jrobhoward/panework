@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{fmt, mem};
 
 use egui::emath::GuiRounding as _;
@@ -11,9 +11,13 @@ use egui::{
 use modshell_abi::{FrameIn, FrameOut, ImeArea};
 use tracing::{error, warn};
 
+use crate::frame_times::FrameTimes;
 use crate::input::{InputTracker, PanelView, modifier_bits};
 use crate::paint::{Textures, cursor_icon};
 use crate::{HostError, Module};
+
+/// A frame of a panel that takes longer than this is slow. It is logged, since it holds up the whole shell.
+pub const SLOW_FRAME: Duration = Duration::from_millis(8);
 
 /// One panel of a module, shown as an egui widget.
 pub struct Panel {
@@ -27,6 +31,7 @@ pub struct Panel {
     unused: Vec<u64>,
     /// How many frames the module has drawn.
     frames: u64,
+    times: FrameTimes,
     error: Option<HostError>,
 }
 
@@ -70,6 +75,7 @@ impl Panel {
             drawn: None,
             unused: Vec::new(),
             frames: 0,
+            times: FrameTimes::default(),
             error: None,
         }
     }
@@ -85,6 +91,13 @@ impl Panel {
     #[must_use]
     pub fn frames(&self) -> u64 {
         self.frames
+    }
+
+    /// The time that one in four of the last frames took, or more. Only frames that the module drew count,
+    /// with the calls that it made to other modules meanwhile. `None` until there were some.
+    #[must_use]
+    pub fn frame_time(&self) -> Option<Duration> {
+        self.times.upper_quarter()
     }
 
     /// Gives the panel the keyboard focus. It has to be shown in this frame or the next one.
@@ -222,6 +235,7 @@ impl Panel {
         frame_nr: u64,
         mut input: FrameIn,
     ) -> Result<(), HostError> {
+        let start = Instant::now();
         // Before the call, since the module can ask for a redraw meanwhile.
         let mut redraws = self.module.redraws();
         let frame = self.module.frame(&input)?;
@@ -236,6 +250,11 @@ impl Panel {
         }
         input.events.clear();
         self.drawn = Some(self.prepare(ctx, rect, frame_nr, redraws, input, frame)?);
+        let elapsed = start.elapsed();
+        self.times.add(elapsed);
+        if elapsed > SLOW_FRAME {
+            warn!(module = self.module.name(), panel = %self.panel_id, ?elapsed, "slow frame");
+        }
         Ok(())
     }
 
