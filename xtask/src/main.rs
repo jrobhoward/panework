@@ -60,6 +60,17 @@ const SDK_CHECKS: &[&[&str]] = &[
         "--features=egui-035",
         "--locked",
     ],
+    &[
+        "clippy",
+        "-p",
+        "modshell-sdk",
+        "--features=wgpu",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-Dwarnings",
+    ],
+    &["test", "-p", "modshell-sdk", "--features=wgpu", "--locked"],
 ];
 
 fn main() -> Result<()> {

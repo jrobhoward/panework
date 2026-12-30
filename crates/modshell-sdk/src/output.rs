@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use modshell_abi::{
-    FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions, TexturePatch, TextureWrap,
-    VERTEX_SIZE, Vertex, cursor,
+    CANVAS_BIT, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions, TexturePatch,
+    TextureWrap, VERTEX_SIZE, Vertex, cursor,
 };
 
 use crate::egui::epaint::{ImageDelta, Mesh, Primitive as EguiPrimitive, textures};
@@ -38,7 +38,7 @@ pub(crate) fn convert(ctx: &Context, output: FullOutput) -> FrameOut {
             _ => {}
         }
     }
-    // Modules have no renderer of their own, so all their textures are managed by egui.
+    // The others are canvases, which belong to the shell.
     let (set, free) = version::take_textures(textures_delta);
     for (id, delta) in set {
         if let TextureId::Managed(id) = id {
@@ -51,17 +51,18 @@ pub(crate) fn convert(ctx: &Context, output: FullOutput) -> FrameOut {
         }
     }
     for clipped in ctx.tessellate(shapes, pixels_per_point) {
-        // Paint callbacks need a GPU context, which modules don't have.
+        // Paint callbacks are for a renderer, which modules don't have. They can use a canvas.
         if let EguiPrimitive::Mesh(mesh) = clipped.primitive {
-            frame.primitives.extend(primitive(clipped.clip_rect, mesh));
+            frame.primitives.push(primitive(clipped.clip_rect, mesh));
         }
     }
     frame
 }
 
-fn primitive(clip_rect: Rect, mesh: Mesh) -> Option<Primitive> {
-    let TextureId::Managed(texture_id) = mesh.texture_id else {
-        return None;
+fn primitive(clip_rect: Rect, mesh: Mesh) -> Primitive {
+    let texture_id = match mesh.texture_id {
+        TextureId::Managed(id) => id,
+        TextureId::User(id) => id | CANVAS_BIT,
     };
     let mut vertices = Vec::with_capacity(mesh.vertices.len() * VERTEX_SIZE);
     for vertex in &mesh.vertices {
@@ -72,12 +73,12 @@ fn primitive(clip_rect: Rect, mesh: Mesh) -> Option<Primitive> {
         };
         vertices.extend_from_slice(&vertex.to_le_bytes());
     }
-    Some(Primitive {
+    Primitive {
         clip_rect: rect(clip_rect),
         texture_id,
         indices: mesh.indices,
         vertices,
-    })
+    }
 }
 
 fn texture_patch(id: u64, delta: &ImageDelta) -> TexturePatch {

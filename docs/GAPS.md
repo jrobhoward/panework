@@ -11,6 +11,11 @@
   dragged to other programs.
 - Files can be dropped only on macOS. On other systems the shell does not find out which panel they are
   dropped on, and ignores them. Files whose path is not Unicode are ignored too.
+- Modules can draw with the GPU only on macOS, and only if the shell runs on wgpu. There is no replacement drawn
+  by the CPU, and the manifest can't say that a module needs it. The panel says so itself.
+- The GPU has no walls between modules. One that hangs it, or changes a texture that is not its own, affects
+  the whole shell. What happens if the GPU is lost was not tried.
+- The first frame of a panel that uses the GPU holds up the window while it sets that up.
 - What a service returns can be one frame out of date in the modules that use it.
 - A panel shows old content if something other than input changes it, such as a thread or a file, and its
   module does not call `Host::request_repaint`.

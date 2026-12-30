@@ -6,10 +6,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, ThreadId};
 
 use egui::Context;
-use modshell_abi::{ABI_VERSION, HostApi, Sink, status};
+use modshell_abi::{ABI_VERSION, Canvas, HostApi, Sink, status};
 use tracing::debug;
 
 use crate::HostError;
+use crate::canvas::SIZE as CANVAS_SIZE;
 use crate::registry::{self, Registry};
 
 /// What `HostApi::ctx` points to. One for each module.
@@ -77,6 +78,7 @@ impl HostContext {
             set_selection,
             start_drag,
             accept_drop,
+            canvas,
         }
     }
 }
@@ -250,6 +252,37 @@ unsafe extern "C" fn start_drag(ctx: *mut c_void, drag: *const u8, len: usize) -
 unsafe extern "C" fn accept_drop(ctx: *mut c_void) -> i32 {
     let body = |context: &HostContext| {
         with_registry(context, |registry, module| registry.drags.accept(module))
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `canvas` is null or points to a `Canvas` that nothing else uses,
+/// at least as large as its `size` says.
+unsafe extern "C" fn canvas(
+    ctx: *mut c_void,
+    id: u64,
+    width: u32,
+    height: u32,
+    canvas: *mut Canvas,
+) -> i32 {
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| {
+            // SAFETY: `size` comes first in all versions of the struct.
+            if canvas.is_null() || unsafe { canvas.cast::<u32>().read() } < CANVAS_SIZE {
+                return status::INTERNAL;
+            }
+            match registry.canvas(module, id, [width, height]) {
+                Ok(found) => {
+                    // SAFETY: it is not null and large enough, checked above. The caller guarantees the rest.
+                    unsafe { canvas.write(found) };
+                    status::OK
+                }
+                Err(code) => code,
+            }
+        })
     };
     // SAFETY: passed on from the caller.
     unsafe { with_context(ctx, body) }

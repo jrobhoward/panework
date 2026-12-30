@@ -97,6 +97,21 @@ fn mesh____bad_primitive____is_rejected(#[case] primitive: Primitive) {
 }
 
 #[test]
+fn mesh____canvas____is_found_only_if_it_exists() {
+    let mut textures = textures(&Context::default());
+    textures.set_canvases([(1, TextureId::User(7))].into());
+    let on_canvas = |id: u64| Primitive {
+        texture_id: id | CANVAS_BIT,
+        ..triangle()
+    };
+
+    let (_, mesh) = textures.mesh(&on_canvas(1), Vec2::ZERO).unwrap().unwrap();
+
+    assert_eq!(mesh.texture_id, TextureId::User(7));
+    assert!(textures.mesh(&on_canvas(2), Vec2::ZERO).is_err());
+}
+
+#[test]
 fn mesh____not_a_number____is_skipped() {
     let textures = textures(&Context::default());
     let mut bad_vertex = triangle();

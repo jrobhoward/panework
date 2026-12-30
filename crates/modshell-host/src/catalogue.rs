@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use egui::Context;
+use egui_wgpu::RenderState;
 use modshell_manifest::{ModuleManifest, PanelInfo, Resolution, resolve};
 use rustbridge_bundle::BUNDLE_EXTENSION;
 use tracing::{info, warn};
@@ -93,6 +94,11 @@ impl Catalogue {
         Self {
             registry: Registry::new(ctx.clone(), trust, state, entries, problems),
         }
+    }
+
+    /// Lets modules draw with the GPU that the shell uses. Without it, they get no canvases.
+    pub fn set_renderer(&self, state: &RenderState) {
+        self.registry.canvases.set_renderer(state);
     }
 
     /// The manifests of all usable modules, loaded or not.

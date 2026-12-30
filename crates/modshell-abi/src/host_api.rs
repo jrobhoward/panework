@@ -19,6 +19,8 @@ pub mod status {
     pub const INTERNAL: i32 = 5;
     /// The command needs a kind of item that is not selected.
     pub const NOT_SELECTED: i32 = 6;
+    /// The shell runs on a system or renderer that can't do this.
+    pub const UNAVAILABLE: i32 = 7;
 }
 
 /// Receives data from a host function.
@@ -26,6 +28,42 @@ pub mod status {
 /// The host calls it with the `sink_ctx` it was given. `data` points to `len` bytes that belong to the
 /// host and are valid only during the call, so the sink copies them. A sink must not unwind.
 pub type Sink = unsafe extern "C" fn(sink_ctx: *mut c_void, data: *const u8, len: usize);
+
+/// Values of [`Canvas::backend`].
+pub mod backend {
+    /// The handles are an `id<MTLDevice>`, an `id<MTLCommandQueue>` and an `id<MTLTexture>`.
+    pub const METAL: u32 = 1;
+}
+
+/// A texture of the host that a module draws into, and what it needs for that.
+///
+/// The texture has the format RGBA with 8 bits each, not sRGB, with premultiplied alpha. It has one mipmap
+/// level and one sample, and can be drawn to and sampled. It has defined contents from the start, and keeps
+/// them for as long as the canvas exists.
+///
+/// The handles are valid until the module returns to the host. To use them for longer, it retains them.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct Canvas {
+    /// Size of this struct in bytes. The module sets it before the call.
+    pub size: u32,
+    /// A value from [`backend`], which says what the handles are.
+    pub backend: u32,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// The device that the host draws with.
+    pub device: *mut c_void,
+    /// The host's queue. Work that is submitted before the module returns is done before the host uses the
+    /// texture.
+    pub queue: *mut c_void,
+    /// The texture.
+    pub texture: *mut c_void,
+}
+
+/// Set in [`Primitive::texture_id`](crate::Primitive::texture_id) if the rest of it is the ID of a canvas.
+pub const CANVAS_BIT: u64 = 1 << 63;
 
 /// Functions a module can call in the host.
 ///
@@ -74,11 +112,23 @@ pub struct HostApi {
     /// Accepts what the last [`DRAG`](crate::message::DRAG) offered, or takes what it dropped. Called while
     /// the panel is drawn.
     pub accept_drop: unsafe extern "C" fn(ctx: *mut c_void) -> i32,
+    /// Gets a canvas for the panel that is being drawn, and fills in `canvas`. The module picks the `id`,
+    /// which is unique within the panel and leaves [`CANVAS_BIT`] free. The size is in pixels.
+    ///
+    /// The same ID and size give the same texture as in the last frame. A canvas that is not asked for while
+    /// its panel is drawn is dropped.
+    pub canvas: unsafe extern "C" fn(
+        ctx: *mut c_void,
+        id: u64,
+        width: u32,
+        height: u32,
+        canvas: *mut Canvas,
+    ) -> i32,
     // Only ever append new functions here.
 }
 
-// `as_bytes` relies on this: two `u32` and eight pointers leave no room for padding.
-const _: () = assert!(size_of::<HostApi>() == 8 + size_of::<[usize; 8]>());
+// `as_bytes` relies on this: two `u32` and nine pointers leave no room for padding.
+const _: () = assert!(size_of::<HostApi>() == 8 + size_of::<[usize; 9]>());
 
 impl HostApi {
     /// Size of this version's table in bytes, for the `size` field.

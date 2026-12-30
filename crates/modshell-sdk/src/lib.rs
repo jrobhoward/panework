@@ -21,8 +21,12 @@
 //! The module uses egui 0.38 by default. For egui 0.35, turn off the default features and turn on
 //! `egui-035`. The shell and other modules can use other versions.
 //!
+//! With the feature `wgpu`, a module can draw with the GPU into a part of its panel: see `Host::canvas`.
+//!
 //! Never build a module with `panic = "abort"`: a panic would then end the whole shell.
 
+#[cfg(feature = "wgpu")]
+mod canvas;
 mod drag;
 mod error;
 mod host;
@@ -42,6 +46,8 @@ compile_error!("turn on only one egui version; `egui-038` is a default feature")
 #[cfg(not(any(feature = "egui-035", feature = "egui-038")))]
 compile_error!("turn on the feature of one egui version");
 
+#[cfg(feature = "wgpu")]
+pub use canvas::Canvas;
 pub use drag::DropZone;
 #[cfg(feature = "egui-035")]
 pub use egui_035 as egui;
@@ -51,6 +57,8 @@ pub use error::{CallError, ServiceError, StateError};
 pub use host::Host;
 pub use modshell_abi::message::{SelectionItem, kind};
 pub use plugin::ModulePlugin;
+#[cfg(feature = "wgpu")]
+pub use wgpu_31 as wgpu;
 
 /// A module that draws panels.
 ///

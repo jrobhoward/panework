@@ -22,7 +22,7 @@ pub use frame::{
     FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions, TexturePatch,
     TextureWrap, UiEvent, VERTEX_SIZE, Vertex, button, modifier, scroll_unit,
 };
-pub use host_api::{HostApi, Sink, status};
+pub use host_api::{CANVAS_BIT, Canvas, HostApi, Sink, backend, status};
 
 /// Number of the current contract. It changes only when a change breaks existing modules.
 pub const ABI_VERSION: u32 = 1;

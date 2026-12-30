@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
 
 use modshell_abi::message::{
     CommandRequest, Drag, DragEnd, Selection, SelectionItem, ServiceChange, ServiceRequest,
@@ -127,7 +128,10 @@ struct Runtime {
 thread_local! {
     /// The state lives here because rustbridge's binary handlers are plain functions. It belongs to
     /// the shell's UI thread, the only one that sends these messages.
-    static RUNTIME: RefCell<Option<Runtime>> = const { RefCell::new(None) };
+    ///
+    /// It is never dropped. When a thread ends, libraries that the module uses may have dropped their own
+    /// thread-local state already. wgpu then panics, which would abort the shell while it closes.
+    static RUNTIME: RefCell<Option<ManuallyDrop<Runtime>>> = const { RefCell::new(None) };
 }
 
 fn handler_error(message: impl fmt::Display) -> PluginError {
@@ -143,11 +147,11 @@ fn attach<M: UiModule>(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>
             // The system maps a library once per process, so a second load shares this state.
             return Err(handler_error("this module library is already in use"));
         }
-        *runtime = Some(Runtime {
+        *runtime = Some(ManuallyDrop::new(Runtime {
             module: Box::new(M::default()),
             host: Host::new(api),
             panels: HashMap::new(),
-        });
+        }));
         Ok(Vec::new())
     })
 }

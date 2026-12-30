@@ -113,6 +113,7 @@ modshell/
   modules/                    each excluded from the workspace, with its own Cargo.lock
     notes/                    egui 0.38
     search/                   egui 0.35
+    scene/                    draws in 3D, with another wgpu version than the shell
     crashy/                   panics on demand
   xtask/                      builds and bundles modules, runs the shell
   spike/                      headless proof of concept; its own workspace, excluded here
@@ -197,6 +198,9 @@ pub struct HostApi {
     pub set_selection: unsafe extern "C" fn(ctx: *mut c_void, selection: *const u8, len: usize) -> i32,
     pub start_drag: unsafe extern "C" fn(ctx: *mut c_void, drag: *const u8, len: usize) -> i32,
     pub accept_drop: unsafe extern "C" fn(ctx: *mut c_void) -> i32,
+    pub canvas: unsafe extern "C" fn(
+        ctx: *mut c_void, id: u64, width: u32, height: u32, canvas: *mut Canvas,
+    ) -> i32,
     // Only ever append new functions here.
 }
 ```
@@ -206,7 +210,8 @@ pub struct HostApi {
 - Every host function wraps its body in `catch_unwind`. A panic that reaches an `extern "C"`
   boundary aborts the process.
 - Return codes: `0` ok, `1` not found, `2` busy (re-entrant), `3` wrong thread, `4` provider failed,
-  `5` internal error, `6` not selected (the command needs something else to be selected).
+  `5` internal error, `6` not selected (the command needs something else to be selected), `7` unavailable
+  on this system or renderer.
 
 ### 5.4 Frame types
 
@@ -417,21 +422,25 @@ handles, which are C pointers or numbers, so no Rust type crosses the boundary a
 
 | The shell runs on | It hands over | A `wgpu` module | A module using OpenGL directly |
 |---|---|---|---|
-| wgpu on Metal | device, queue, texture | **Works in a test**, wgpu 31 in a shell on 30 | No |
+| wgpu on Metal | device, queue, texture | **Works**, wgpu 31 in a shell on 30 | No |
 | wgpu on Vulkan | instance, device, queue, image, enabled extensions | wgpu has the functions; not tried | No |
 | wgpu on DX12 | device, queue, texture | Needs wgpu 31 or later in the module; not tried | No |
 | OpenGL | function loader, texture | wgpu has the functions, except perhaps on macOS; not tried | **Works in a test**, but drawing directly to the window |
 
-- [ ] The shell can run on wgpu or OpenGL, chosen when it starts. wgpu is the default, as in eframe.
+- [x] The shell can run on wgpu or OpenGL, chosen when it starts (`--renderer`). wgpu is the default, as in eframe.
 - [ ] The manifest says which of these a module can use. A panel that can't draw says why, and other panels
       are not affected.
-- [ ] A message to draw the canvas, with the handles, size and format. It is sent only when the module asks.
-- [ ] An SDK feature, off by default, that turns the handles into a `wgpu::Device`, `Queue` and `Texture`. Only
-      this part differs by platform. Module authors write ordinary wgpu code.
+- [x] A way to get the handles. A message was planned. A function of the host, `canvas`, is simpler: the module
+      asks for a canvas while it draws its panel, and draws into it at once. So a canvas is drawn only when its
+      panel is, and `abi` stays 1. The format is always the one that egui's renderer needs.
+- [x] An SDK feature, off by default, that turns the handles into a `wgpu::Device`, `Queue` and `Texture`. Only
+      this part and the one that reads the handles differ by platform. Module authors write ordinary wgpu
+      code. Done for Metal.
 - [ ] A canvas drawn by the CPU, which works everywhere and in tests.
 - [ ] Keep OpenGL state apart: save and restore what egui relies on.
 - [ ] A lost device, resizing, a change of scaling, and a module that panics while drawing.
-- [ ] A test module `scene`, and frame times with it in `cargo xtask measure`.
+- [x] A test module `scene`.
+- [ ] Frame times with it in `cargo xtask measure`.
 
 Do Metal first, then stop and report before starting on Vulkan and DX12, which need Linux and Windows
 machines.

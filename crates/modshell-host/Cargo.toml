@@ -9,12 +9,17 @@ publish.workspace = true
 
 [dependencies]
 egui.workspace = true
+egui-wgpu.workspace = true
 modshell-abi.workspace = true
 modshell-manifest.workspace = true
 rustbridge-bundle.workspace = true
 rustbridge-consumer.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+# Only for the feature. The code uses the one that egui-wgpu exports.
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { workspace = true, features = ["metal"] }
 
 [dev-dependencies]
 modshell-fonts.workspace = true

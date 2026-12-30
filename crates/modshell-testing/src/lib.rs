@@ -12,10 +12,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+#[cfg(target_os = "macos")]
+use egui::mutex::RwLock;
 use egui::{
     DroppedFile, DroppedFileHandle, Event, FullOutput, HoveredFile, Key, Modifiers,
     MouseWheelSource, MouseWheelUnit, OutputCommand, PointerButton, Pos2, Shape, TouchPhase, vec2,
 };
+#[cfg(target_os = "macos")]
+use egui_wgpu::{RenderState, Renderer, RendererOptions, wgpu};
+#[cfg(target_os = "macos")]
+use pollster::block_on;
 use rustbridge_bundle::{BundleBuilder, Manifest, Platform};
 #[cfg(unix)]
 use rustix::process::{Resource, getrlimit, setrlimit};
@@ -261,6 +267,35 @@ impl DroppedFile for TestFile {
 
     fn bytes(&self) -> Result<Vec<u8>, String> {
         fs::read(&self.0).map_err(|error| error.to_string())
+    }
+}
+
+/// What the shell has when it draws with wgpu, but without a window. Every Mac has a GPU.
+///
+/// # Panics
+///
+/// If the GPU can't be used.
+#[cfg(target_os = "macos")]
+#[must_use]
+pub fn gpu() -> RenderState {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::METAL,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()));
+    let adapter = adapter.unwrap();
+    let (device, queue) =
+        block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+    let target_format = wgpu::TextureFormat::Rgba8Unorm;
+    let renderer = Renderer::new(&device, target_format, RendererOptions::default());
+    RenderState {
+        adapter,
+        available_adapters: Vec::new(),
+        instance,
+        device,
+        queue,
+        target_format,
+        renderer: Arc::new(RwLock::new(renderer)),
     }
 }
 

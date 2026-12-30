@@ -15,18 +15,21 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use eframe::NativeOptions;
+use eframe::{NativeOptions, Renderer};
 use egui::ViewportBuilder;
 use modshell_host::{Catalogue, StateDir, Trust};
 use tracing::Level;
 
 use crate::shell::Shell;
 
-const USAGE: &str = "usage: modshell [--trusted-key <public key file>] [--state <directory>] [<modules directory>]
+const USAGE: &str = "usage: modshell [--trusted-key <public key file>] [--state <directory>]
+                [--renderer wgpu|opengl] [<modules directory>]
 
 Without a trusted key, the signatures of modules are not checked. Without a directory, the modules are
 taken from the directory `modules` beside the program. The layout and the modules' data are kept in the
-state directory, which is by default the usual place for the user's application data.";
+state directory, which is by default the usual place for the user's application data.
+
+The window is drawn with wgpu by default. Modules can only draw with the GPU if it is, and on macOS.";
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt().with_max_level(Level::INFO).init();
@@ -39,6 +42,7 @@ fn main() -> Result<()> {
             .with_inner_size([1024.0, 700.0]),
         // It needs eframe's `system_fonts` feature, which is off.
         system_font_fallback: false,
+        renderer: args.renderer.unwrap_or(Renderer::Wgpu),
         ..NativeOptions::default()
     };
     eframe::run_native(
@@ -47,6 +51,9 @@ fn main() -> Result<()> {
         Box::new(move |cc| {
             let state = Some(state);
             let catalogue = Catalogue::scan(&cc.egui_ctx, &modules, trust, state.clone());
+            if let Some(gpu) = &cc.wgpu_render_state {
+                catalogue.set_renderer(gpu);
+            }
             Ok(Box::new(Shell::new(&cc.egui_ctx, catalogue, state)))
         }),
     )
@@ -62,6 +69,7 @@ struct Args {
     trusted_key: Option<PathBuf>,
     /// `None` stands for the usual place on this system.
     state: Option<PathBuf>,
+    renderer: Option<Renderer>,
 }
 
 impl Args {
@@ -73,6 +81,12 @@ impl Args {
                 parsed.trusted_key = Some(args.next().context(USAGE)?.into());
             } else if arg == "--state" && parsed.state.is_none() {
                 parsed.state = Some(args.next().context(USAGE)?.into());
+            } else if arg == "--renderer" && parsed.renderer.is_none() {
+                parsed.renderer = Some(match args.next().context(USAGE)?.to_str() {
+                    Some("wgpu") => Renderer::Wgpu,
+                    Some("opengl") => Renderer::Glow,
+                    _ => bail!("{USAGE}"),
+                });
             } else if !arg.to_string_lossy().starts_with('-') && parsed.modules.is_none() {
                 parsed.modules = Some(arg.into());
             } else {

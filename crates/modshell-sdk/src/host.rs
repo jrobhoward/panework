@@ -154,6 +154,32 @@ impl Host {
         })
     }
 
+    /// A part of the panel to draw into with the GPU. Call it from [`UiModule::ui`](crate::UiModule::ui) each
+    /// time, draw, and submit that to [`Canvas::queue`](crate::Canvas::queue). Then show it with
+    /// [`Canvas::texture_id`](crate::Canvas::texture_id), for example with `ui.image((id, size))`.
+    ///
+    /// `name` is unique within the panel. `size` is in points, as for a widget. The canvas keeps what was
+    /// drawn until its size changes, or the panel is drawn without asking for it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError::Unavailable`] if the shell can't share its GPU, which is so on all systems but
+    /// macOS, and if it was started with OpenGL. The panel should then say so. [`CallError::NotFound`] means
+    /// that no panel of this module is being drawn.
+    #[cfg(feature = "wgpu")]
+    pub fn canvas(
+        &self,
+        ui: &crate::egui::Ui,
+        name: impl std::hash::Hash,
+        size: crate::egui::Vec2,
+    ) -> Result<crate::Canvas, CallError> {
+        crate::canvas::get(ui, name, size, |id, [width, height], canvas| {
+            // SAFETY: the table is valid until the process exits, and `canvas` until the call returns. Its
+            // `size` is set.
+            check(unsafe { (self.api.canvas)(self.api.ctx, id, width, height, canvas) })
+        })
+    }
+
     /// Asks the shell to draw the module's panels again soon. Can be called on any thread.
     pub fn request_repaint(&self) {
         // SAFETY: the table came from the host through `ATTACH`, so the function and `ctx` are valid
@@ -170,6 +196,7 @@ fn check(code: i32) -> Result<(), CallError> {
         status::WRONG_THREAD => Err(CallError::WrongThread),
         status::PROVIDER_FAILED => Err(CallError::ProviderFailed),
         status::NOT_SELECTED => Err(CallError::NotSelected),
+        status::UNAVAILABLE => Err(CallError::Unavailable),
         _ => Err(CallError::Internal),
     }
 }

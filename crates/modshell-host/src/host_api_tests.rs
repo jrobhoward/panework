@@ -3,6 +3,7 @@
 use std::ptr;
 
 use super::*;
+use crate::Trust;
 
 fn table() -> HostApi {
     Box::leak(Box::new(HostContext::new(Context::default(), None))).table()
@@ -38,6 +39,31 @@ fn run_command____null_context____is_an_error() {
     let code = unsafe { run_command(ptr::null_mut(), ptr::null(), 0) };
 
     assert_eq!(code, status::INTERNAL);
+}
+
+#[test]
+fn canvas____nowhere_to_put_it____is_an_error() {
+    let registry = Registry::new(Context::default(), Trust::Anyone, None, vec![], vec![]);
+    let caller = Caller {
+        registry: registry.id,
+        module: 0,
+    };
+    let context: &'static HostContext =
+        Box::leak(Box::new(HostContext::new(Context::default(), Some(caller))));
+    let api = context.table();
+    // From a module that knows a smaller struct.
+    let mut older = [CANVAS_SIZE - 1, 7];
+
+    // SAFETY: the context is valid. Null is allowed, and of `older` only the size is read.
+    let codes = unsafe {
+        [
+            (api.canvas)(api.ctx, 1, 10, 10, ptr::null_mut()),
+            (api.canvas)(api.ctx, 1, 10, 10, older.as_mut_ptr().cast()),
+        ]
+    };
+
+    assert_eq!(codes, [status::INTERNAL; 2]);
+    assert_eq!(older[1], 7);
 }
 
 #[test]

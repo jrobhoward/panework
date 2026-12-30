@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::{fmt, mem};
@@ -5,8 +6,8 @@ use std::{fmt, mem};
 use egui::emath::GuiRounding as _;
 use egui::output::IMEOutput;
 use egui::{
-    Context, CursorIcon, Event, EventFilter, Id, Mesh, OpenUrl, Rect, RichText, Sense, Shape, Ui,
-    Vec2, pos2,
+    Context, CursorIcon, Event, EventFilter, Id, Mesh, OpenUrl, Rect, RichText, Sense, Shape,
+    TextureId, Ui, Vec2, pos2,
 };
 use modshell_abi::message::Drag;
 use modshell_abi::{FrameIn, FrameOut, ImeArea};
@@ -262,7 +263,7 @@ impl Panel {
         let start = Instant::now();
         // Before the call, since the module can ask for a redraw meanwhile.
         let mut redraws = self.module.redraws();
-        let (frame, accepts) = self.call_module(&input, &drag)?;
+        let (frame, accepts, canvases) = self.call_module(&input, &drag)?;
         self.frames += 1;
         // Panels of a module share its state, so the others may look different after this input.
         let has_input = !input.events.is_empty() || drag.is_some();
@@ -274,6 +275,7 @@ impl Panel {
             }
         }
         input.events.clear();
+        self.textures.set_canvases(canvases);
         let mut drawn = self.prepare(ctx, rect, frame_nr, redraws, input, frame)?;
         drawn.drag = drag;
         drawn.accepts = accepts;
@@ -286,14 +288,15 @@ impl Panel {
         Ok(())
     }
 
-    /// Has the module draw. Also returns whether it accepts what is dragged over the panel.
+    /// Has the module draw. Also returns whether it accepts what is dragged over the panel, and the canvases
+    /// that it drew into.
     fn call_module(
         &self,
         input: &FrameIn,
         drag: &Option<Drag>,
-    ) -> Result<(FrameOut, bool), HostError> {
+    ) -> Result<(FrameOut, bool, HashMap<u64, TextureId>), HostError> {
         let Some((registry, index)) = self.module.registry() else {
-            return Ok((self.module.frame(input)?, false));
+            return Ok((self.module.frame(input)?, false, HashMap::new()));
         };
         if let Some(drag) = drag
             && let Err(error) = self.module.drag(drag)
@@ -305,7 +308,10 @@ impl Panel {
         let frame = self.module.frame(input);
         let accepts = registry.drags.accepts();
         registry.drags.set_drawing(None);
-        Ok((frame?, accepts))
+        let canvases = registry
+            .canvases
+            .finish(index, &self.panel_id, frame.is_err());
+        Ok((frame?, accepts, canvases))
     }
 
     fn frame_in(

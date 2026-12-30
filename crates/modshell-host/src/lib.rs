@@ -9,6 +9,7 @@
 //! are native code.
 
 mod bundle;
+mod canvas;
 mod catalogue;
 mod drag;
 mod error;

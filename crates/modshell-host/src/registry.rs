@@ -5,10 +5,11 @@ use std::rc::{Rc, Weak};
 
 use egui::Context;
 use modshell_abi::message::{DragStart, Selection, ServiceRequest};
-use modshell_abi::{decode, encode, status};
+use modshell_abi::{Canvas, decode, encode, status};
 use modshell_manifest::{Command, ModuleManifest};
 use tracing::{debug, warn};
 
+use crate::canvas::Canvases;
 use crate::drag::Drags;
 use crate::host_api::Caller;
 use crate::{HostError, Module, Problem, StateDir, Trust};
@@ -21,7 +22,7 @@ const MAX_SELECTION_SIZE: usize = 1024 * 1024;
 /// Modules call into it while the shell is calling them. So nothing here stays borrowed while a module
 /// is called or something is logged.
 pub(crate) struct Registry {
-    id: u64,
+    pub(crate) id: u64,
     pub(crate) ctx: Context,
     pub(crate) trust: Trust,
     pub(crate) state: Option<StateDir>,
@@ -36,6 +37,7 @@ pub(crate) struct Registry {
     /// Whether the modules don't know the selection yet.
     selection_changed: Cell<bool>,
     pub(crate) drags: Drags,
+    pub(crate) canvases: Canvases,
 }
 
 /// A usable module.
@@ -121,6 +123,7 @@ impl Registry {
             selection: RefCell::default(),
             selection_changed: Cell::new(false),
             drags: Drags::default(),
+            canvases: Canvases::default(),
         });
         REGISTRIES.with(|registries| {
             registries.borrow_mut().insert(id, Rc::downgrade(&registry));
@@ -317,6 +320,12 @@ impl Registry {
         self.selection_changed.set(true);
         self.ctx.request_repaint();
         status::OK
+    }
+
+    /// A canvas for the panel that is being drawn. The error is a code from [`status`].
+    pub(crate) fn canvas(&self, caller: usize, id: u64, size: [u32; 2]) -> Result<Canvas, i32> {
+        let panel_id = self.drags.drawing(caller).ok_or(status::NOT_FOUND)?;
+        self.canvases.get(caller, &panel_id, id, size)
     }
 
     /// Starts to drag something from the panel that is being drawn. Returns a code from [`status`].

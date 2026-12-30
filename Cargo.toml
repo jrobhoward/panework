@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*", "xtask"]
 # Separate workspaces, each with its own lock file. Add each directory in `modules/` here.
-exclude = ["spike", "modules/crashy", "modules/notes", "modules/search"]
+exclude = ["spike", "modules/crashy", "modules/notes", "modules/scene", "modules/search"]
 
 [workspace.package]
 version = "0.1.0"
@@ -41,15 +41,21 @@ eframe = { version = "0.38", default-features = false, features = [
     "glow",
     "links",
     "wayland",
+    "wgpu",
     "x11",
 ] }
 egui = { version = "0.38", default-features = false }
 # The versions that the SDK supports.
 egui-035 = { package = "egui", version = "0.35", default-features = false }
 egui-038 = { package = "egui", version = "0.38", default-features = false }
+egui-wgpu = { version = "0.38", default-features = false }
 egui_dock = "0.23"
 # For the place of the pointer. egui needs it on macOS too.
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }
+# For canvases on macOS, at the version that wgpu uses.
+objc2 = "0.6"
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandQueue", "MTLTexture", "MTLResource", "MTLAllocation"] }
+pollster = "1"
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 rustbridge = "3.2"
 rustbridge-bundle = "3.2"
@@ -60,6 +66,10 @@ serde_bytes = "0.11"
 serde_json = "1"
 thiserror = "2"
 tracing = "0.1"
+# The shell's, as egui-wgpu wants it.
+wgpu = { version = "30", default-features = false }
+# The one that the SDK gives to modules.
+wgpu-31 = { package = "wgpu", version = "31", default-features = false, features = ["std", "wgsl"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "tracing-log"] }
 
 # Tests

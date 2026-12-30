@@ -203,7 +203,7 @@ pub enum TextureWrap {
 pub struct Primitive {
     /// Nothing is painted outside this rectangle.
     pub clip_rect: [f32; 4],
-    /// ID of the texture.
+    /// ID of the texture, or of a canvas with [`CANVAS_BIT`](crate::CANVAS_BIT).
     pub texture_id: u64,
     /// Three vertex numbers per triangle.
     pub indices: Vec<u32>,

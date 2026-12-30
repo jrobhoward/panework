@@ -32,6 +32,16 @@ unsafe extern "C" fn accept_drop(_ctx: *mut c_void) -> i32 {
     status::OK
 }
 
+unsafe extern "C" fn canvas(
+    _ctx: *mut c_void,
+    _id: u64,
+    _width: u32,
+    _height: u32,
+    _canvas: *mut Canvas,
+) -> i32 {
+    status::UNAVAILABLE
+}
+
 fn table() -> HostApi {
     HostApi {
         size: HostApi::SIZE,
@@ -44,6 +54,7 @@ fn table() -> HostApi {
         set_selection,
         start_drag: set_selection,
         accept_drop,
+        canvas,
     }
 }
 

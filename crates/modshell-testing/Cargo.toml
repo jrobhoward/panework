@@ -15,5 +15,10 @@ tempfile.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+egui-wgpu.workspace = true
+pollster.workspace = true
+wgpu = { workspace = true, features = ["metal"] }
+
 [lints]
 workspace = true

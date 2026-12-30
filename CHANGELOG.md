@@ -33,6 +33,9 @@ Notable changes to modshell. The format follows
 - Items can be dragged from one panel to another, also between modules. A note dragged from `search` to the
   editor of `notes` adds its text there.
 - On macOS, files can be dragged from the desktop to panels. `notes` adds the contents of text files.
+- On macOS, modules can draw with the GPU in a part of their panel, with a wgpu version of their own. This is
+  the feature `wgpu` of `modshell-sdk`. `scene` is a module that draws in 3D.
+- The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.
 - `cargo xtask measure` measures frame times, memory and startup. `FINDINGS.md` has the results, and what
   the prototype showed.

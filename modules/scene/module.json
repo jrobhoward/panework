@@ -1,0 +1,11 @@
+{
+  "manifest_version": 1,
+  "id": "modshell.scene",
+  "version": "0.1.0",
+  "abi": 1,
+  "contributes": {
+    "commands": [{ "id": "scene.show", "title": "Show the 3D scene", "panel": "scene.main" }],
+    "menus": [{ "path": "Tools/3D scene", "command": "scene.show" }],
+    "panels": [{ "id": "scene.main", "title": "Scene", "dock": "right" }]
+  }
+}

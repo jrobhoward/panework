@@ -1,8 +1,8 @@
 #![allow(non_snake_case)]
 
-use modshell_abi::{UiEvent, cursor, modifier};
+use modshell_abi::{CANVAS_BIT, UiEvent, cursor, modifier};
 
-use crate::egui::{CentralPanel, Key};
+use crate::egui::{CentralPanel, Key, TextureId, vec2};
 
 use super::*;
 
@@ -43,6 +43,21 @@ fn run____first_frame____sends_whole_font_texture_before_using_it() {
             .iter()
             .all(|primitive| whole.contains(&primitive.texture_id))
     );
+}
+
+#[test]
+fn run____image_of_a_canvas____is_marked_as_one() {
+    let mut panel = PanelContext::new();
+
+    let frame = panel.run(input(vec![]), |ui| {
+        ui.image((TextureId::User(5), vec2(10.0, 10.0)));
+    });
+
+    let mut ids = frame
+        .primitives
+        .iter()
+        .map(|primitive| primitive.texture_id);
+    assert!(ids.any(|id| id == 5 | CANVAS_BIT));
 }
 
 #[test]

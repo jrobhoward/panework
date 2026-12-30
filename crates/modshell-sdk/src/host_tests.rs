@@ -40,6 +40,16 @@ unsafe extern "C" fn no_drop(ctx: *mut c_void) -> i32 {
 
 unsafe extern "C" fn no_repaint(_ctx: *mut c_void) {}
 
+unsafe extern "C" fn no_canvas(
+    _ctx: *mut c_void,
+    _id: u64,
+    _width: u32,
+    _height: u32,
+    _canvas: *mut modshell_abi::Canvas,
+) -> i32 {
+    status::UNAVAILABLE
+}
+
 fn host(code: &mut i32) -> Host {
     Host::new(HostApi {
         size: HostApi::SIZE,
@@ -52,6 +62,7 @@ fn host(code: &mut i32) -> Host {
         set_selection: no_change,
         start_drag: no_change,
         accept_drop: no_drop,
+        canvas: no_canvas,
     })
 }
 

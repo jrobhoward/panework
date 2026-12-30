@@ -22,6 +22,9 @@ pub enum CallError {
     /// The command needs a kind of item that is not selected.
     #[error("nothing suitable is selected")]
     NotSelected,
+    /// The shell runs on a system or renderer that can't do this.
+    #[error("not available on this system or renderer")]
+    Unavailable,
 }
 
 /// Why a service refused a request.

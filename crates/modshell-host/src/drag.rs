@@ -69,6 +69,13 @@ impl Drags {
         self.accepts.set(false);
     }
 
+    /// The panel that this module is drawing.
+    pub(crate) fn drawing(&self, module: usize) -> Option<String> {
+        let drawing = self.drawing.borrow();
+        let drawing = drawing.as_ref().filter(|(index, _)| *index == module);
+        drawing.map(|(_, panel_id)| panel_id.clone())
+    }
+
     /// Starts a drag from the panel that is being drawn. Returns a code from [`status`].
     pub(crate) fn start(&self, module: usize, start: DragStart) -> i32 {
         let drawing = self.drawing.borrow();

@@ -2,10 +2,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui::epaint::{Vertex as EguiVertex, textures};
-use egui::{Color32, ColorImage, Context, CursorIcon, Mesh, Rect, TextureHandle, Vec2, pos2};
+use egui::{
+    Color32, ColorImage, Context, CursorIcon, Mesh, Rect, TextureHandle, TextureId, Vec2, pos2,
+};
 use modshell_abi::{
-    Primitive, TextureFilter, TextureOptions, TexturePatch, TextureWrap, VERTEX_SIZE, Vertex,
-    cursor,
+    CANVAS_BIT, Primitive, TextureFilter, TextureOptions, TexturePatch, TextureWrap, VERTEX_SIZE,
+    Vertex, cursor,
 };
 use thiserror::Error;
 
@@ -34,9 +36,17 @@ pub(crate) enum PaintError {
 
 /// The textures of one panel, by the module's IDs.
 #[derive(Default)]
-pub(crate) struct Textures(HashMap<u64, TextureHandle>);
+pub(crate) struct Textures {
+    images: HashMap<u64, TextureHandle>,
+    /// The canvases of the last frame.
+    canvases: HashMap<u64, TextureId>,
+}
 
 impl Textures {
+    pub(crate) fn set_canvases(&mut self, canvases: HashMap<u64, TextureId>) {
+        self.canvases = canvases;
+    }
+
     pub(crate) fn apply(&mut self, ctx: &Context, patch: &TexturePatch) -> Result<(), PaintError> {
         let id = patch.id;
         let max = ctx.input(|input| input.max_texture_side);
@@ -62,11 +72,11 @@ impl Textures {
         }
         let image = || ColorImage::from_rgba_premultiplied(size, &patch.rgba);
         let options = texture_options(patch.options);
-        match (patch.pos, self.0.get_mut(&id)) {
+        match (patch.pos, self.images.get_mut(&id)) {
             (None, Some(texture)) => texture.set(image(), options),
             (None, None) => {
                 let texture = ctx.load_texture("module texture", image(), options);
-                self.0.insert(id, texture);
+                self.images.insert(id, texture);
             }
             (Some(_), None) => return Err(PaintError::UnknownTexture { id }),
             (Some(pos), Some(texture)) => {
@@ -90,7 +100,7 @@ impl Textures {
     /// Drops textures that no mesh uses any more, not even one that is shown again.
     pub(crate) fn free(&mut self, ids: &[u64]) {
         for id in ids {
-            self.0.remove(id);
+            self.images.remove(id);
         }
     }
 
@@ -103,7 +113,12 @@ impl Textures {
         offset: Vec2,
     ) -> Result<Option<(Rect, Arc<Mesh>)>, PaintError> {
         let id = primitive.texture_id;
-        let texture = self.0.get(&id).ok_or(PaintError::UnknownTexture { id })?;
+        let texture = if id & CANVAS_BIT == 0 {
+            self.images.get(&id).map(TextureHandle::id)
+        } else {
+            self.canvases.get(&(id & !CANVAS_BIT)).copied()
+        };
+        let texture = texture.ok_or(PaintError::UnknownTexture { id })?;
         let (vertices, rest) = primitive.vertices.as_chunks::<VERTEX_SIZE>();
         if !rest.is_empty() {
             return Err(PaintError::VertexBytes {
@@ -131,7 +146,7 @@ impl Textures {
             return Ok(None);
         }
         let clip_rect = Rect::from_min_max(pos2(min_x, min_y), pos2(max_x, max_y));
-        let mut mesh = Mesh::with_texture(texture.id());
+        let mut mesh = Mesh::with_texture(texture);
         mesh.indices.clone_from(indices);
         mesh.vertices.reserve(vertices.len());
         for bytes in vertices {

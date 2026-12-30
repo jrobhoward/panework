@@ -21,10 +21,21 @@ fn parse____key_and_directory____returns_both() {
 #[rstest]
 #[case::no_key(&["--trusted-key"])]
 #[case::no_state(&["--state"])]
+#[case::no_renderer(&["--renderer"])]
+#[case::unknown_renderer(&["--renderer", "metal"])]
 #[case::two_directories(&["a", "b"])]
 #[case::unknown_option(&["--trusted-keys", "a.pub"])]
 fn parse____wrong_arguments____is_an_error(#[case] args: &[&str]) {
     assert!(parse(args).is_err());
+}
+
+#[rstest]
+#[case("wgpu", Renderer::Wgpu)]
+#[case("opengl", Renderer::Glow)]
+fn parse____renderer____is_returned(#[case] name: &str, #[case] expected: Renderer) {
+    let args = parse(&["--renderer", name]).unwrap();
+
+    assert_eq!(args.renderer, Some(expected));
 }
 
 #[test]

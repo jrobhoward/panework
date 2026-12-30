@@ -15,7 +15,7 @@ questions. This file holds the rules for working on it.
 system: Japanese input, several monitors, and everything on Linux and Windows, where nothing has been
 built. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
 macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window yet. Phase 8
-is proposed in `PLAN.md`. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
+(GPU canvas) has been started: modules can draw with wgpu on macOS. The other tasks in `PLAN.md` are open. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
 
@@ -158,7 +158,8 @@ The shell saves the notes and layout in the user's application data (on macOS
 
 `modshell-sdk` supports two egui versions through Cargo features that exclude each other, so
 `--all-features` can't be used. The default is `egui-038`. The other one needs its own runs of clippy and
-the tests: `-p modshell-sdk --no-default-features --features egui-035`.
+the tests: `-p modshell-sdk --no-default-features --features egui-035`. The feature `wgpu` is off by default, and
+needs its own runs too: `-p modshell-sdk --features wgpu`.
 
 Linux build packages for egui: `sudo apt-get install -y libxkbcommon-dev libgtk-3-dev` (from allocmap).
 
