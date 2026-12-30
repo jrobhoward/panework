@@ -11,10 +11,12 @@ use egui::{
 };
 use egui_dock::tab_viewer::OnCloseResponse;
 use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabPath, TabViewer};
-use modshell_host::{Catalogue, HostError, Panel, SLOW_FRAME, StateDir};
+use modshell_host::{Catalogue, Dialog, DialogContent, HostError, Panel, SLOW_FRAME, StateDir};
 use modshell_manifest::Dock;
 use tracing::error;
 
+use crate::dialogs::Asked;
+use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
 use crate::layout::{Layout, Positions};
 use crate::menu::{Action, Menus};
@@ -53,7 +55,11 @@ pub(crate) struct Shell {
     window_frame: MarginF32,
     /// What the user is asked before something closes.
     question: Option<Question>,
-    /// The panel to show after a question was cancelled. egui lets no panel have the focus in the frame that
+    /// The questions of modules that are shown, by the ID of the dialog.
+    asked: HashMap<u64, Asked>,
+    /// The system's dialogs that are open, by the ID of the dialog.
+    file_dialogs: HashMap<u64, FileDialog>,
+    /// The panel to show after a question was answered or cancelled. egui lets no panel have the focus in the frame that
     /// follows a question, so this waits for one frame.
     return_to: Option<String>,
     /// Tabs that can close now. They wait for the start of a frame, since closing one frees its textures, and
@@ -159,6 +165,8 @@ impl Shell {
             save_at: None,
             window_frame: MarginF32::ZERO,
             question: None,
+            asked: HashMap::new(),
+            file_dialogs: HashMap::new(),
             return_to: None,
             closing: Vec::new(),
             may_close: false,
@@ -259,6 +267,7 @@ impl Shell {
             }
         }
         self.ask(ui.ctx());
+        self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx());
     }
@@ -387,6 +396,57 @@ impl Shell {
                 });
                 self.question = Some(question);
                 ctx.request_repaint();
+            }
+        }
+    }
+
+    /// Shows what modules ask. Unlike with [`Shell::ask`], everything else can be used meanwhile.
+    fn show_questions(&mut self, ctx: &Context) {
+        let dialogs = self.panels.catalogue.dialogs();
+        let focused = self.focused(ctx);
+        let is_open = |id: &u64| dialogs.iter().any(|dialog| dialog.id == *id);
+        // Those of modules that failed.
+        for (_, asked) in self.asked.extract_if(|id, _| !is_open(id)) {
+            self.return_to = asked.return_to().or(self.return_to.take());
+        }
+        for (place, dialog) in dialogs.iter().enumerate() {
+            let DialogContent::Question { text, buttons } = &dialog.content else {
+                continue;
+            };
+            // Someone who types into a panel of another module should not click a button by accident.
+            let is_free = focused.as_ref().is_none_or(|id| {
+                let mut manifests = self.panels.catalogue.manifests();
+                let module = manifests.find(|manifest| manifest.id == dialog.module);
+                let mut panels = module.into_iter().flat_map(|m| &m.contributes.panels);
+                panels.any(|panel| panel.describes(id))
+            });
+            let asked = self.asked.entry(dialog.id).or_default();
+            asked.follow_focus(focused.as_ref(), is_free && self.question.is_none());
+            if let Some(choice) = asked.show(ctx, dialog, text, buttons, place) {
+                let asked = self.asked.remove(&dialog.id);
+                self.return_to = asked.and_then(|asked| asked.return_to());
+                self.panels.catalogue.answer_dialog(dialog.id, choice);
+            }
+        }
+    }
+
+    /// Opens the system's dialogs that modules want, closes those of modules that failed, and passes on what the
+    /// user chose. Call it before every frame, also when nothing is drawn.
+    fn follow_file_dialogs(&mut self, open: impl Fn(&Dialog) -> FileDialog) {
+        let catalogue = &self.panels.catalogue;
+        let answered = self.file_dialogs.iter();
+        let answered = answered.filter_map(|(id, dialog)| Some((*id, dialog.choice()?)));
+        for (id, choice) in answered.collect::<Vec<_>>() {
+            self.file_dialogs.remove(&id);
+            catalogue.answer_dialog(id, choice);
+        }
+        let dialogs = catalogue.dialogs();
+        self.file_dialogs
+            .retain(|id, _| dialogs.iter().any(|dialog| dialog.id == *id));
+        for dialog in dialogs {
+            if !matches!(dialog.content, DialogContent::Question { .. }) {
+                let open = || open(&dialog);
+                self.file_dialogs.entry(dialog.id).or_insert_with(open);
             }
         }
     }
@@ -542,7 +602,7 @@ impl Shell {
         main.split_tabs(NodeIndex::root(), split, fraction, vec![panel_id]);
     }
 
-    /// Moves the keyboard focus to the next panel, or after the last one back to the shell. A panel
+    /// Moves the keyboard focus to the next panel, or after the last one back to the shell and what modules ask. A panel
     /// keeps Tab for itself, so this is the way out of it without a mouse.
     fn move_focus(&mut self, ctx: &Context, backwards: bool) {
         let tabs = self.dock.iter_all_tabs();
@@ -557,6 +617,11 @@ impl Shell {
         if let Some((_, panel_id)) = tabs.get(next) {
             self.show_panel(ctx, panel_id);
         } else {
+            // The oldest question, if there is one.
+            let asked = self.asked.iter_mut().min_by_key(|(id, _)| **id);
+            if let Some((_, asked)) = asked {
+                asked.request_focus();
+            }
             ctx.memory_mut(|memory| {
                 if let Some(id) = memory.focused() {
                     memory.surrender_focus(id);
@@ -578,7 +643,8 @@ pub(crate) fn dock_style(ui: &Ui) -> Style {
 }
 
 impl App for Shell {
-    fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+    fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
+        self.follow_file_dialogs(|dialog| file_dialog::open(dialog, ctx, frame));
         self.before_frame(ctx);
     }
 
@@ -591,6 +657,8 @@ impl App for Shell {
     }
 
     fn on_exit(&mut self, _gl: Option<&Glow>) {
+        // While the window that they belong to is still there.
+        self.file_dialogs.clear();
         self.save();
         self.panels.catalogue.close();
     }

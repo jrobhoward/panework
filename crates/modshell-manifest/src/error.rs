@@ -30,8 +30,10 @@ pub enum Rejection {
         /// The module that keeps it.
         owner: String,
     },
-    /// No usable module provides a service that it needs.
-    #[error("it needs the service {service}, which no usable module provides")]
+    /// Neither the shell nor a usable module provides a service that it needs.
+    #[error(
+        "it needs the service {service}, which neither this shell nor a usable module provides"
+    )]
     MissingService {
         /// Name of the service.
         service: String,
@@ -45,7 +47,7 @@ pub enum Rejection {
         required: VersionReq,
         /// The version there is.
         found: Version,
-        /// The module that provides it.
+        /// Who provides it: the ID of a module, or "the shell".
         provider: String,
     },
     /// It needs a service that in the end needs one of its own.

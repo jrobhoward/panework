@@ -11,8 +11,8 @@ use rustbridge_bundle::BUNDLE_EXTENSION;
 use tracing::{info, warn};
 
 use crate::bundle::read_manifest;
-use crate::registry::{Entry, Registry};
-use crate::{HostError, Panel, StateDir, Trust};
+use crate::registry::{Entry, Registry, shell_services};
+use crate::{Dialog, DialogChoice, HostError, Panel, StateDir, Trust};
 
 /// The modules that were found, and the ones of them that are loaded.
 ///
@@ -82,7 +82,7 @@ impl Catalogue {
         }
         let Resolution {
             accepted, rejected, ..
-        } = resolve(found);
+        } = resolve(found, &shell_services());
         for module in rejected {
             report(file_name(&module.tag), module.reason.to_string());
         }
@@ -235,6 +235,18 @@ impl Catalogue {
     /// when nothing is drawn since the window can't be seen: modules may be waiting for each other.
     pub fn deliver_changes(&self) {
         self.registry.deliver_changes();
+    }
+
+    /// The dialogs that modules want, at most one of each module. Ask after [`Catalogue::deliver_changes`]. One
+    /// that is no longer listed has to vanish, since its module has failed.
+    #[must_use]
+    pub fn dialogs(&self) -> Vec<Rc<Dialog>> {
+        self.registry.dialogs.shown()
+    }
+
+    /// Closes a dialog, and passes on what the user did. Does nothing if the dialog is gone.
+    pub fn answer_dialog(&self, id: u64, choice: DialogChoice) {
+        self.registry.answer_dialog(id, choice);
     }
 
     /// Saves the state of all loaded modules. A failure is listed as a problem.

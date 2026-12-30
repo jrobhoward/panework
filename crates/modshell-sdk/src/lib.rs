@@ -27,6 +27,7 @@
 
 #[cfg(feature = "wgpu")]
 mod canvas;
+pub mod dialogs;
 mod drag;
 mod error;
 mod host;
@@ -116,6 +117,8 @@ pub trait UiModule: Default + 'static {
 
     /// The answer to a request that this module made with [`Host::request_service`]. It is an error if the
     /// service refused the request, or if its module failed. By default, nothing happens.
+    ///
+    /// The answers of the shell's dialogs come here too. The module [`dialogs`] reads them.
     fn answered(&mut self, _id: RequestId, _answer: Result<Vec<u8>, ServiceError>, _host: &Host) {}
 
     /// Something in this module has called [`Host::request_repaint`], for example a thread that is done. This

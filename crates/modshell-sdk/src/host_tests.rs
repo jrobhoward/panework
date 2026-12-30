@@ -54,6 +54,8 @@ unsafe extern "C" fn no_canvas(
 thread_local! {
     /// The answers that the shell got on this thread.
     pub(crate) static ANSWERS: RefCell<Vec<Answer>> = RefCell::default();
+    /// The requests that the shell got on this thread.
+    pub(crate) static REQUESTS: RefCell<Vec<ServiceRequest>> = RefCell::default();
 }
 
 unsafe extern "C" fn keep_answer(ctx: *mut c_void, answer: *const u8, len: usize) -> i32 {
@@ -67,10 +69,14 @@ unsafe extern "C" fn keep_answer(ctx: *mut c_void, answer: *const u8, len: usize
 
 unsafe extern "C" fn number_7(
     ctx: *mut c_void,
-    _request: *const u8,
-    _len: usize,
+    request: *const u8,
+    len: usize,
     id: *mut u64,
 ) -> i32 {
+    // SAFETY: the SDK passes a valid slice.
+    let request = unsafe { slice::from_raw_parts(request, len) };
+    let request = modshell_abi::decode(request).unwrap();
+    REQUESTS.with_borrow_mut(|requests| requests.push(request));
     // SAFETY: the tests pass a pointer to a number, and the SDK one that can be written to.
     unsafe {
         *id = 7;

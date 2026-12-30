@@ -11,6 +11,7 @@
 
 mod codec;
 pub mod cursor;
+pub mod dialogs;
 mod error;
 mod frame;
 mod host_api;

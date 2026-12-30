@@ -14,8 +14,8 @@ pub(crate) struct Requests {
     last_id: Cell<u64>,
     /// Requests without an answer, by ID.
     waiting: RefCell<BTreeMap<u64, Waiting>>,
-    /// Requests that their providers don't know yet, with the provider.
-    new: RefCell<Vec<(usize, Request)>>,
+    /// Requests that their providers don't know yet.
+    new: RefCell<Vec<NewRequest>>,
     /// Answers that the callers don't have yet, with the caller.
     answers: RefCell<Vec<(usize, Answer)>>,
 }
@@ -23,12 +23,31 @@ pub(crate) struct Requests {
 #[derive(Debug)]
 struct Waiting {
     caller: usize,
-    provider: usize,
+    provider: Provider,
+}
+
+/// Who provides a service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Provider {
+    Shell,
+    Module(usize),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct NewRequest {
+    pub(crate) caller: usize,
+    pub(crate) provider: Provider,
+    pub(crate) request: Request,
 }
 
 impl Requests {
     /// Returns the ID of the request, or `None` if the caller has too many already.
-    pub(crate) fn add(&self, caller: usize, provider: usize, call: ServiceRequest) -> Option<u64> {
+    pub(crate) fn add(
+        &self,
+        caller: usize,
+        provider: Provider,
+        call: ServiceRequest,
+    ) -> Option<u64> {
         let mut waiting = self.waiting.borrow_mut();
         let own = waiting.values().filter(|other| other.caller == caller);
         if own.count() >= MAX_WAITING {
@@ -37,25 +56,28 @@ impl Requests {
         let id = self.last_id.get() + 1;
         self.last_id.set(id);
         waiting.insert(id, Waiting { caller, provider });
-        let request = Request { id, call };
-        self.new.borrow_mut().push((provider, request));
+        self.new.borrow_mut().push(NewRequest {
+            caller,
+            provider,
+            request: Request { id, call },
+        });
         Some(id)
     }
 
-    /// The requests that are new since the last time, with their providers.
-    pub(crate) fn take_new(&self) -> Vec<(usize, Request)> {
+    /// The requests that are new since the last time.
+    pub(crate) fn take_new(&self) -> Vec<NewRequest> {
         let mut new = self.new.take();
         // The caller can have failed meanwhile.
         let waiting = self.waiting.borrow();
-        new.retain(|(_, request)| waiting.contains_key(&request.id));
+        new.retain(|new| waiting.contains_key(&new.request.id));
         new
     }
 
-    /// Takes an answer from a provider. Returns whether it was asked for that.
+    /// Takes an answer from a module. Returns whether it was asked for that.
     pub(crate) fn answer(&self, provider: usize, answer: Answer) -> bool {
         let waiting = self.waiting.borrow();
         let is_own = waiting.get(&answer.id);
-        let is_own = is_own.is_some_and(|waiting| waiting.provider == provider);
+        let is_own = is_own.is_some_and(|waiting| waiting.provider == Provider::Module(provider));
         drop(waiting);
         if is_own {
             self.finish(answer);
@@ -63,7 +85,8 @@ impl Requests {
         is_own
     }
 
-    fn finish(&self, answer: Answer) {
+    /// Takes an answer from whoever was asked.
+    pub(crate) fn finish(&self, answer: Answer) {
         let waiting = self.waiting.borrow_mut().remove(&answer.id);
         if let Some(Waiting { caller, .. }) = waiting {
             self.answers.borrow_mut().push((caller, answer));
@@ -82,7 +105,8 @@ impl Requests {
     pub(crate) fn module_failed(&self, module: usize, reason: &str) {
         let mut waiting = self.waiting.borrow_mut();
         waiting.retain(|_, request| request.caller != module);
-        let asked = waiting.iter().filter(|(_, other)| other.provider == module);
+        let is_asked = |waiting: &Waiting| waiting.provider == Provider::Module(module);
+        let asked = waiting.iter().filter(|(_, waiting)| is_asked(waiting));
         let asked: Vec<u64> = asked.map(|(id, _)| *id).collect();
         drop(waiting);
         for id in asked {

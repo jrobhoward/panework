@@ -40,6 +40,9 @@ Notable changes to modshell. The format follows
   cancel. Copies are open again after a restart. Modules are told when a copy or the shell closes.
 - `File/Open note in a tab`, or a double click on a note, opens it in a tab of its own.
 - A service can answer later, for example when a thread is done. The caller gets an error if the other module fails.
+- The shell provides the service `shell.dialogs`. Modules can show a message, ask a question, and let the user choose a
+  file in the system's dialog. Everything else goes on meanwhile. The dialogs of a module that fails vanish.
+- `File/Save note as text file…`. `notes` and `crashy` need a shell with `shell.dialogs` now.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.

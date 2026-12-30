@@ -3,6 +3,8 @@
 //! The modules are bundles in a directory. Their manifests say what the menus and panels are.
 #![forbid(unsafe_code)]
 
+mod dialogs;
+mod file_dialog;
 mod fonts;
 mod layout;
 mod menu;

@@ -57,7 +57,7 @@ phase 10 on.
 
 | Capability | Apps | modshell today | Verdict |
 |---|---|---|---|
-| **File open and save dialogs** | 8 | No | **Do**, with the crate `rfd` |
+| **File open and save dialogs** | 8 | No | **Do**, with the crate `rfd`, and `ashpd` on Linux |
 | **Messages and questions** | 8 | No. A module can only draw inside its panel | **Do** |
 | **Progress** of long tasks, with a cancel button | 8 | No | **Do** |
 | Status line | 6 | No | **Do**, with progress |
@@ -233,7 +233,7 @@ Licences were checked with `cargo deny` against `deny.toml`, including what each
 | `fluent-bundle` 0.16 | Localization | Accepted |
 | `muda` 0.22 | The system's menu bar on macOS | Accepted. On Linux it brings in GTK |
 | `krilla` 0.8 | Writing PDF files | Accepted |
-| `ashpd` 0.14 | The desktop portal on Linux, which can print | Accepted |
+| `ashpd` 0.14 | The desktop portal on Linux: file dialogs that can be closed, and printing | Accepted |
 | `mlua` 0.11, with Lua 5.4 included | Scripting | Accepted |
 | `ureq` 3.6 | HTTP | Accepted without encryption. With it **refused**: root certificates under CDLA-Permissive-2.0, which is permissive but not in the list |
 | `tray-icon` 0.29 | Tray icon, optional in phase 5 | **Refused**: it brings in `option-ext`, under MPL-2.0 |

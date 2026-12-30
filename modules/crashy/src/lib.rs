@@ -20,6 +20,8 @@
 //! - `request-later`, `request-never`, `request-forget`, `request-refuse` and `request-panic` ask the service for
 //!   something that can be answered later. It answers when a thread is done, never, with an error since it drops the
 //!   request, with an error, or panics.
+//! - `ask` asks a question with two buttons. If the second one is clicked, it panics. `open-file` and `save-file` open
+//!   the system's dialogs. `call-dialogs` asks for a question in a way that is refused.
 //! - `open-copy` opens a copy of the panel whose ID is the first part of the command ID and `copies`. The
 //!   commands that follow are for the copy that was opened last. After a restart, that is the first one.
 //! - `show-copy` shows it. `show-other` tries to show the panel `peer.main`.
@@ -41,7 +43,7 @@ use std::{mem, thread};
 use modshell_sdk::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
 use modshell_sdk::{
     CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
-    StateError, UiModule, export_module, kind,
+    StateError, UiModule, dialogs, export_module, kind,
 };
 
 /// Provided by another instance of this module in tests.
@@ -67,6 +69,10 @@ struct Crashy {
     working: Vec<(Receiver<Vec<u8>>, Reply)>,
     /// Requests that are never answered.
     ignored: Vec<Reply>,
+    /// Questions that the user has not answered yet.
+    questions: Vec<RequestId>,
+    /// Dialogs for files that are open.
+    files: Vec<RequestId>,
 }
 
 impl UiModule for Crashy {
@@ -158,6 +164,20 @@ impl UiModule for Crashy {
                 let requested = host.request_service(PEER, method, b"a request");
                 requested.map(|_| b"requested".to_vec())
             }
+            Some("ask") => {
+                let buttons = ["Go on", "Crash too"];
+                let asked = host.ask("Crashy asks", "What should the module do?", &buttons);
+                requested(asked, &mut self.questions)
+            }
+            Some("open-file") => {
+                let opened = host.open_file("Choose a file", &[("Text", &["txt", "md"])]);
+                requested(opened, &mut self.files)
+            }
+            Some("save-file") => {
+                let opened = host.save_file("Save a file", "a/b.txt", &[]);
+                requested(opened, &mut self.files)
+            }
+            Some("call-dialogs") => host.call_service("shell.dialogs", "ask", b""),
             Some("open-copy") => self.open_copy(command_id, host),
             Some("show-copy") => host.show_panel(&self.copy).map(|()| Vec::new()),
             Some("show-other") => host.show_panel("peer.main").map(|()| Vec::new()),
@@ -208,7 +228,17 @@ impl UiModule for Crashy {
         }
     }
 
-    fn answered(&mut self, _id: RequestId, answer: Result<Vec<u8>, ServiceError>, _host: &Host) {
+    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, _host: &Host) {
+        let answer = if remove(&mut self.questions, id) {
+            let button = dialogs::chosen_button(answer);
+            assert_ne!(button, Ok(Some(1)), "the second button was clicked");
+            button.map(|button| format!("the button {button:?}").into_bytes())
+        } else if remove(&mut self.files, id) {
+            let file = dialogs::chosen_file(answer);
+            file.map(|file| format!("the file {file:?}").into_bytes())
+        } else {
+            answer
+        };
         self.answer = match answer {
             Ok(answer) => String::from_utf8_lossy(&answer).into_owned(),
             Err(error) => format!("no answer: {error}"),
@@ -289,6 +319,20 @@ impl Crashy {
         host.set_panel(&self.copy, title, modified)
             .map(|()| Vec::new())
     }
+}
+
+fn requested(
+    id: Result<RequestId, CallError>,
+    waiting: &mut Vec<RequestId>,
+) -> Result<Vec<u8>, CallError> {
+    waiting.push(id?);
+    Ok(b"requested".to_vec())
+}
+
+/// Returns whether it was there.
+fn remove(waiting: &mut Vec<RequestId>, id: RequestId) -> bool {
+    let index = waiting.iter().position(|other| *other == id);
+    index.map(|index| waiting.remove(index)).is_some()
 }
 
 fn select(host: &Host, kind: &str, data: &str) -> Result<Vec<u8>, CallError> {

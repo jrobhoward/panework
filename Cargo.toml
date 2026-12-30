@@ -50,6 +50,12 @@ egui-035 = { package = "egui", version = "0.35", default-features = false }
 egui-038 = { package = "egui", version = "0.38", default-features = false }
 egui-wgpu = { version = "0.38", default-features = false }
 egui_dock = "0.23"
+# The system's dialogs for files. rfd can't close one that is open, so Linux has ashpd, which can.
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "file_chooser", "raw_handle", "wayland"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+raw-window-handle = "0.6"
+rfd = { version = "0.18", default-features = false }
+url = "2"
 # For the place of the pointer. egui needs it on macOS too.
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }
 # For canvases on Linux, at the version that wgpu uses.

@@ -111,6 +111,12 @@ rustc 1.101. The project owner tried a few things by hand on Wayland, listed bel
   graphics card and with `llvmpipe`, and in the window on X11 and Wayland. To see whether they would, the step that
   restores the layout was taken out for one run. They reported 20 errors, while all tests still passed.
 - With `--renderer opengl`, `scene` says why it can't draw, and `notes` works beside it.
+- Dialogs of modules, tried on Wayland and X11 with a throwaway module that needs nobody to click: a question and KDE's
+  dialog to save a file were open at the same time. When the module of the second one panicked, that dialog vanished,
+  and the other module went on. Closing the shell while the dialog was open ended without an error. No pause between two
+  frames of a panel reached 20 ms while the dialog opened.
+- `rfd` has no way to close a dialog that is open. `ashpd` closes it by ending the connection to the desktop, which took
+  less than 0.4 ms in three tries.
 
 - Bundles that were built before panels could be open several times work without a new build. This was tried once with
   all four, in a test without a window.

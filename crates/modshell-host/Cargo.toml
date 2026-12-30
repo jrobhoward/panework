@@ -14,6 +14,8 @@ modshell-abi.workspace = true
 modshell-manifest.workspace = true
 rustbridge-bundle.workspace = true
 rustbridge-consumer.workspace = true
+semver.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 

@@ -73,6 +73,16 @@ fn parse____later_format____names_the_version() {
 #[case::long_id("/id", json!("a".repeat(129)), "module ID")]
 #[case::blank_title("/contributes/panels/0/title", json!(" "), "title")]
 #[case::line_break("/contributes/commands/0/title", json!("a\nb"), "title")]
+#[case::service_of_the_shell(
+    "/provides/0/service",
+    json!("shell.dialogs"),
+    "for the shell itself"
+)]
+#[case::service_of_the_shell_in_capitals(
+    "/provides/0/service",
+    json!("Shell.other"),
+    "for the shell itself"
+)]
 #[case::unknown_command("/contributes/menus/0/command", json!("x"), "does not have")]
 #[case::unknown_panel("/contributes/commands/0/panel", json!("x"), "does not have")]
 #[case::needs_nothing("/contributes/commands/0/needs", json!(""), "needed item")]

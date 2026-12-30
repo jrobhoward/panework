@@ -1,7 +1,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
-use crate::{ModuleManifest, Rejection, Requirement};
+use crate::{ModuleManifest, Provided, Rejection, Requirement};
 
 /// Which modules can be used. `T` is whatever the caller wants to keep with each manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,13 +28,14 @@ pub struct Rejected<T> {
 
 /// Decides which modules can be used together. When two want the same ID, the first one gets it.
 ///
-/// Rejecting one module can leave others without a service, which are then rejected too.
+/// Rejecting one module can leave others without a service, which are then rejected too. `shell` are the
+/// services that the shell provides itself.
 #[must_use]
-pub fn resolve<T>(modules: Vec<(ModuleManifest, T)>) -> Resolution<T> {
+pub fn resolve<T>(modules: Vec<(ModuleManifest, T)>, shell: &[Provided]) -> Resolution<T> {
     let mut rejected = Vec::new();
     let mut remaining = reject_duplicates(modules, &mut rejected);
     loop {
-        let reasons = problems(&remaining);
+        let reasons = problems(&remaining, shell);
         if reasons.iter().all(Option::is_none) {
             break;
         }
@@ -114,11 +115,11 @@ fn providers<T>(modules: &[(ModuleManifest, T)]) -> HashMap<&str, usize> {
 }
 
 /// For each module, why it can't be used with the others, if there is a reason.
-fn problems<T>(modules: &[(ModuleManifest, T)]) -> Vec<Option<Rejection>> {
+fn problems<T>(modules: &[(ModuleManifest, T)], shell: &[Provided]) -> Vec<Option<Rejection>> {
     let providers = providers(modules);
     let unmet = modules.iter().map(|(module, _)| {
         let mut requires = module.requires.iter();
-        requires.find_map(|required| unmet(required, modules, &providers))
+        requires.find_map(|required| unmet(required, modules, &providers, shell))
     });
     let unmet: Vec<Option<Rejection>> = unmet.collect();
     if unmet.iter().any(Option::is_some) {
@@ -134,15 +135,18 @@ fn unmet<T>(
     required: &Requirement,
     modules: &[(ModuleManifest, T)],
     providers: &HashMap<&str, usize>,
+    shell: &[Provided],
 ) -> Option<Rejection> {
     let service = &required.service;
-    let provider = providers
+    let find = |provides: &[Provided]| {
+        let mut provides = provides.iter();
+        provides.find(|p| p.service == *service).cloned()
+    };
+    let module = providers
         .get(service.as_str())
         .map(|&index| &modules[index].0);
-    let provided = provider.and_then(|provider| {
-        let mut provides = provider.provides.iter();
-        Some((provider, provides.find(|p| p.service == *service)?))
-    });
+    let module = module.and_then(|module| Some((module.id.as_str(), find(&module.provides)?)));
+    let provided = module.or_else(|| Some(("the shell", find(shell)?)));
     let Some((provider, provided)) = provided else {
         return Some(Rejection::MissingService {
             service: service.clone(),
@@ -154,8 +158,8 @@ fn unmet<T>(
     Some(Rejection::WrongServiceVersion {
         service: service.clone(),
         required: required.version.clone(),
-        found: provided.version.clone(),
-        provider: provider.id.clone(),
+        found: provided.version,
+        provider: provider.to_owned(),
     })
 }
 

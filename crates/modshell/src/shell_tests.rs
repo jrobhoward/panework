@@ -1,7 +1,10 @@
 #![allow(non_snake_case)]
 
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::Path;
+use std::rc::Rc;
+use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
 use egui::epaint::text::MissingGlyphPolicy;
@@ -10,7 +13,7 @@ use egui::{
     ViewportId, pos2, vec2,
 };
 use egui_dock::{NodePath, TabInsert};
-use modshell_host::Trust;
+use modshell_host::{DialogChoice, Trust};
 use modshell_testing::{
     ModuleLibrary, ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
 };
@@ -1521,4 +1524,277 @@ fn before_frame____nothing_is_drawn____requests_are_answered() {
     window.shell.panels.catalogue.save();
     let answer = fs::read_to_string(state.path().join("module-caller.state")).unwrap();
     assert_eq!(answer, "no answer: refused on purpose");
+}
+
+/// The shell with `notes` and `crashy`, whose panel is open and may fail.
+fn window_with_crashy() -> Window {
+    let modules = ModulesDir::new().with_module("notes").with_module("crashy");
+    let mut window = Window::new(modules);
+    window.shell.open_tab("crashy.main".to_owned());
+    window.frame(vec![]);
+    window
+}
+
+/// Whether the question of `crashy` is shown.
+fn is_asked(window: &mut Window) -> bool {
+    window.shows("What should the module do?")
+}
+
+#[test]
+fn dialog____question_open____other_panels_go_on() {
+    let mut window = window_with_crashy();
+
+    window.command("crashy.ask");
+    // It fades in.
+    for _ in 0..30 {
+        window.frame(vec![]);
+    }
+    let output = window.frame(vec![]);
+    let repaint_delay = output.viewport_output[&ViewportId::ROOT].repaint_delay;
+    assert!(is_asked(&mut window) && window.shows("From the module modshell.crashy"));
+    window.click(EDITOR);
+    window.type_text("meanwhile");
+
+    assert_eq!(repaint_delay, Duration::MAX);
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert_eq!(window.text().as_deref(), Some("meanwhile"));
+    assert!(is_asked(&mut window));
+
+    window.click_text("Go on");
+
+    assert!(!is_asked(&mut window));
+    // The user goes on in the panel that they were busy with.
+    assert_eq!(window.focused(), ["notes.main"]);
+    window.type_text("!");
+    assert_eq!(window.text().as_deref(), Some("meanwhile!"));
+}
+
+#[rstest]
+#[case::button(Key::Enter)]
+#[case::escape(Key::Escape)]
+fn dialog____answered_with_a_key____returns_to_the_panel(#[case] pressed: Key) {
+    let mut window = window_with_crashy();
+    window.command("crashy.ask");
+    assert_eq!(window.focused(), Vec::<&str>::new());
+
+    window.key(pressed, Modifiers::NONE);
+    window.frame(vec![]);
+
+    assert!(!is_asked(&mut window));
+    assert_eq!(window.focused(), ["crashy.main"]);
+}
+
+#[test]
+fn dialog____closed_with_the_mouse____vanishes() {
+    let mut window = window_with_crashy();
+    window.command("crashy.ask");
+
+    // The cross is at the other end of the title bar.
+    let title = window.place("Crashy asks");
+    let text = window.place("What should the module do?");
+    let mut x = title.x;
+    while is_asked(&mut window) && x < 800.0 {
+        x += 8.0;
+        window.click(pos2(x, title.y));
+    }
+
+    assert!(x > text.x, "{x} should be right of the text");
+    assert!(!is_asked(&mut window));
+    assert!(window.shell.asked.is_empty());
+}
+
+#[test]
+fn dialog____user_types_in_another_module____waits_for_f6() {
+    let mut window = window_with_crashy();
+    window.click(EDITOR);
+    let catalogue = &window.shell.panels.catalogue;
+    catalogue.run_command("crashy.ask").unwrap();
+    // As if a thread of the module had led to the question.
+    let _ = catalogue.take_panels_to_show();
+
+    for _ in 0..4 {
+        window.type_text("a");
+    }
+    window.key(Key::Enter, Modifiers::NONE);
+    assert!(is_asked(&mut window));
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert_eq!(window.text().as_deref(), Some("aaaa\n"));
+
+    while !window.focused().is_empty() {
+        window.key(Key::F6, Modifiers::NONE);
+        window.frame(vec![]);
+    }
+    window.key(Key::Space, Modifiers::NONE);
+    window.frame(vec![]);
+
+    assert!(!is_asked(&mut window));
+}
+
+#[test]
+fn dialog____module_panics____its_question_vanishes() {
+    let mut window = window_with_crashy();
+    window.command("crashy.ask");
+    assert!(is_asked(&mut window));
+
+    let catalogue = &window.shell.panels.catalogue;
+    catalogue.run_command("crashy.panic").unwrap_err();
+    window.frame(vec![]);
+
+    assert!(!is_asked(&mut window));
+    assert!(window.shell.asked.is_empty());
+    assert!(window.shows("Problems (1)"));
+}
+
+#[test]
+fn dialog____answer_makes_the_module_fail____others_go_on() {
+    let mut window = window_with_crashy();
+    window.command("crashy.ask");
+
+    window.click_text("Crash too");
+
+    assert!(!is_asked(&mut window));
+    assert!(window.shows("Problems (1)"));
+    window.click(EDITOR);
+    window.type_text("still works");
+    assert_eq!(window.text().as_deref(), Some("still works"));
+}
+
+/// Takes the place of the system's dialogs.
+#[derive(Default)]
+struct Desktop {
+    /// What was asked for, and where to send the choice.
+    opened: RefCell<Vec<(DialogContent, Sender<DialogChoice>)>>,
+    closed: Rc<Cell<usize>>,
+}
+
+impl Desktop {
+    /// What eframe does before each frame.
+    fn follow(&self, window: &mut Window) {
+        window.shell.follow_file_dialogs(|dialog| {
+            let (sender, receiver) = mpsc::channel();
+            self.opened
+                .borrow_mut()
+                .push((dialog.content.clone(), sender));
+            let closed = Rc::clone(&self.closed);
+            let close = move || closed.set(closed.get() + 1);
+            FileDialog::new(receiver, Some(Box::new(close)))
+        });
+        window.frame(vec![]);
+    }
+
+    /// The user makes a choice in the dialog that was opened last.
+    fn choose(&self, window: &mut Window, choice: DialogChoice) {
+        let (_, sender) = self.opened.borrow_mut().pop().unwrap();
+        sender.send(choice).unwrap();
+        for _ in 0..3 {
+            self.follow(window);
+        }
+    }
+}
+
+/// The shell with a note, for which the user is choosing a file.
+fn window_saving_a_note(text: &str) -> (Window, Desktop) {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    window.type_text(text);
+    window.command("notes.save-as");
+    let desktop = Desktop::default();
+    for _ in 0..3 {
+        desktop.follow(&mut window);
+    }
+    (window, desktop)
+}
+
+#[test]
+fn save_note____file_chosen____has_the_text_of_that_moment() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("é.txt");
+    let (mut window, desktop) = window_saving_a_note("A/B: é");
+
+    // It was opened only once.
+    assert_eq!(desktop.opened.borrow().len(), 1);
+    let DialogContent::SaveFile { file_name, .. } = desktop.opened.borrow()[0].0.clone() else {
+        panic!("{:?} should be about saving a file", desktop.opened);
+    };
+    assert_eq!(file_name, "A_B_ é.txt");
+    window.type_text(" and more");
+    desktop.choose(&mut window, DialogChoice::File(path.clone()));
+
+    assert_eq!(fs::read_to_string(path).unwrap(), "A/B: é and more");
+    assert!(window.shell.file_dialogs.is_empty());
+    assert!(!window.shows("not saved"));
+}
+
+#[rstest]
+#[case::nothing_chosen(DialogChoice::Nothing, None)]
+#[case::no_desktop(DialogChoice::NotShown("no desktop".to_owned()), Some("no desktop."))]
+#[case::no_such_directory(DialogChoice::File("/none/a.txt".into()), Some("/none/a.txt: "))]
+fn save_note____not_saved____says_why_unless_the_user_wanted_that(
+    #[case] choice: DialogChoice,
+    #[case] reason: Option<&str>,
+) {
+    let (mut window, desktop) = window_saving_a_note("a");
+
+    desktop.choose(&mut window, choice);
+
+    assert_eq!(
+        window.shows("The note was not saved"),
+        reason.is_some_and(|reason| window.shows(reason))
+    );
+    if reason.is_some() {
+        window.click_text("OK");
+    }
+    assert!(!window.shows("The note was not saved"));
+}
+
+#[test]
+fn save_note____deleted_meanwhile____writes_nothing() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("a.txt");
+    let (mut window, desktop) = window_saving_a_note("a");
+
+    window.command("notes.delete");
+    desktop.choose(&mut window, DialogChoice::File(path.clone()));
+
+    assert!(window.shows("It was deleted while you were choosing a file."));
+    assert!(!path.exists());
+}
+
+#[test]
+fn file_dialog____module_panics____is_closed() {
+    let mut window = window_with_crashy();
+    let desktop = Desktop::default();
+    window.command("crashy.open-file");
+    desktop.follow(&mut window);
+    assert_eq!(desktop.opened.borrow().len(), 1);
+    assert_eq!(desktop.closed.get(), 0);
+
+    let catalogue = &window.shell.panels.catalogue;
+    catalogue.run_command("crashy.panic").unwrap_err();
+    window.frame(vec![]);
+    desktop.follow(&mut window);
+
+    assert_eq!(desktop.closed.get(), 1);
+    assert_eq!(desktop.opened.borrow().len(), 1);
+}
+
+#[test]
+fn file_dialog____shell_closes____is_closed_first() {
+    let (mut window, desktop) = window_saving_a_note("a");
+
+    window.shell.on_exit(None);
+
+    assert_eq!(desktop.closed.get(), 1);
+}
+
+#[test]
+fn file_dialog____thread_is_lost____module_hears_of_it() {
+    let (mut window, desktop) = window_saving_a_note("a");
+
+    drop(desktop.opened.take());
+    for _ in 0..3 {
+        desktop.follow(&mut window);
+    }
+
+    assert!(window.shows("the shell has lost the system's dialog."));
 }

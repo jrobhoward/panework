@@ -167,6 +167,9 @@ Rules:
   provider, in a version that fits. Commands need no entry: any module can run any command.
 - IDs that differ only in case count as the same, because of file names on macOS and Windows.
 - A service has one provider. A second module that provides it is a duplicate.
+- The shell provides services too. Their names start with `shell.`, and no module can provide one with such a name. A
+  module lists them in `requires` like any other. A shell without the service, or with an older version of it, refuses
+  the module and says why.
 - Ignore unknown fields, so the format can grow.
 
 ### 5.2 Messages (host to module, through `call_raw`)
@@ -308,12 +311,34 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
   over what it has done: it keeps the result, asks for a repaint, and the module picks it up on the UI thread. So
   `request_repaint` stays the only function for other threads.
 - Requests, answers and changes are passed on after each frame, and also while the window is minimized.
+- `shell.dialogs` is a service of the shell. Section 5.6 has its methods. It is called with `request_service`, since the
+  user needs time. `call_service` is refused.
 - `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
   the user did something, and when the shell closes. An empty state changes nothing.
 - State that a module refuses, or that makes it panic, is moved to another file name and reported. A
   module that failed keeps the state from before.
 - The layout is saved in a format of its own, not in that of `egui_dock`, which can panic on a damaged
   file.
+
+### 5.6 Services of the shell
+
+`shell.dialogs`, version 1.0. Requests and answers are encoded with `postcard`, like messages. `None` means that the user
+closed the dialog without a choice.
+
+| Method | Request | Answer |
+|---|---|---|
+| `ask` | `{ title, text, buttons }`, with 1 to 5 buttons | `Option<u32>`, the index of a button |
+| `open_file` | `{ title, filters: [{ name, extensions }] }` | `Option<String>`, an absolute path |
+| `save_file` | `{ title, file_name, filters }` | `Option<String>`, an absolute path |
+
+- The shell draws questions itself, as small windows that name the module. Dialogs for files are those of the system. The
+  module reads or writes the file.
+- Nothing waits for a dialog. All panels go on meanwhile, also that of the module.
+- A module has at most one dialog on the screen. Others wait until that is answered.
+- If a module fails, its dialogs vanish. The system's dialog can only be closed on Linux, with `ashpd`. On macOS and
+  Windows, `rfd` shows it, which has no way to close it. What the user chooses there is ignored then.
+- A question takes the keyboard focus only if no panel of another module has it, so that nobody clicks a button by
+  accident while typing. F6 leads to it after the last panel. Afterwards, the panel from before has the focus again.
 
 ## 6. Risks and how to handle them
 
@@ -582,11 +607,12 @@ Everything runs on one thread, so no call can wait for the user, a disk or a dat
 
 - [x] A service can answer later, with a new message to the caller. If the provider fails meanwhile, the caller gets an
       error. If the caller fails, the answer is dropped. Section 5.5 has the rules.
-- [ ] The shell provides services of its own. Modules list them in `requires` like any other, so an older shell refuses
+- [x] The shell provides services of its own. Modules list them in `requires` like any other, so an older shell refuses
       the module with a clear reason, and `HostApi` does not grow with each of them.
-- [ ] `shell.dialogs`: messages, questions, and the system's dialogs to open and save files, with `rfd`.
+- [x] `shell.dialogs`: messages, questions, and the system's dialogs to open and save files. The plan was to use `rfd`
+      everywhere. It can't close an open dialog, so Linux has `ashpd` instead. Section 5.6 has the rules.
 - [ ] `shell.status`: a status line, progress with a cancel button, and notifications.
-- [ ] `notes` saves a note as a text file. `crashy` can fail while its dialog is open.
+- [x] `notes` saves a note as a text file. `crashy` can fail while its dialog is open.
 
 **Gate:** a person saves a note through the system's dialog. Other panels keep working while a dialog is open and while
 a long task runs, and the task can be cancelled. A module that fails leaves no dialog and no progress behind.

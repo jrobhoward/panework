@@ -22,6 +22,9 @@ sudo apt-get install -y libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libw
     libegl1 libgl1 libx11-6 libx11-xcb1 libxcursor1 libxi6 libxrandr2 libvulkan1 mesa-vulkan-drivers
 ```
 
+The dialogs for files come from the desktop, by way of `xdg-desktop-portal`. Desktops bring it along, with a part of
+their own such as `xdg-desktop-portal-kde`, `-gnome` or `-gtk`.
+
 Rust from <https://rustup.rs>, then the older version and the tools that the checks use:
 
 ```bash
@@ -92,6 +95,10 @@ apart from saved notes.
 | 15 | A change in one marks its tab with `*`. Closing that tab asks. Cancel, Discard and Save do what they say, also with Tab, Enter and Escape | | |
 | 16 | Closing the window with a changed note asks too, and names the note. So does closing it from the taskbar | | |
 | 17 | After a restart, both tabs are there, with their titles and saved texts | | |
+| 18 | `File/Save note as text file…` opens the desktop's dialog, above the window, with a name. The file has the note's text. The dialog asks before it replaces a file | | |
+| 19 | While that dialog is open, other notes can be edited. Cancel leaves everything as it was | | |
+| 20 | `Tools/Let the test module ask something` shows a question. It can be moved, answered with the mouse, with Tab and Enter, and closed with Escape. Other panels go on | | |
+| 21 | `Tools/Let the test module choose a file…`, then `Tools/Crash the test module`: the dialog vanishes. The same with the question | | |
 
 ## What is known not to work
 

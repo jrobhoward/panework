@@ -2,9 +2,16 @@
 
 use proptest::collection::vec;
 use proptest::prelude::*;
+use rstest::rstest;
+use semver::Version;
 use serde_json::json;
 
 use super::*;
+
+/// With a shell that provides nothing itself.
+fn resolve<T>(modules: Vec<(ModuleManifest, T)>) -> Resolution<T> {
+    super::resolve(modules, &[])
+}
 
 /// A module that provides a service with its own name.
 fn module(id: &str, requires: &[(&str, &str)]) -> (ModuleManifest, ()) {
@@ -96,13 +103,44 @@ fn resolve____missing_service____rejects_all_that_depend_on_it() {
 
     let resolution = resolve(modules);
 
-    let reason =
-        |service| format!("it needs the service {service}, which no usable module provides");
+    let reason = |service| {
+        format!(
+            "it needs the service {service}, which neither this shell nor a usable module provides"
+        )
+    };
     assert_eq!(accepted(&resolution), ["a"]);
     assert_eq!(
         rejected(&resolution),
         [("b", reason("none")), ("c", reason("b"))]
     );
+}
+
+#[rstest]
+#[case::fits("^1.2", None)]
+#[case::newer_shell_needed(
+    "^1.3",
+    Some("it needs the service shell.a in version ^1.3, but the shell has 1.2.0")
+)]
+fn resolve____service_of_the_shell____counts_like_any_other(
+    #[case] version: &str,
+    #[case] expected: Option<&str>,
+) {
+    let shell = [Provided::new("shell.a", Version::new(1, 2, 0))];
+    let modules = vec![
+        module("a", &[("shell.a", version)]),
+        module("b", &[("a", "^1")]),
+    ];
+
+    let resolution = super::resolve(modules, &shell);
+
+    let rejected = rejected(&resolution);
+    if let Some(expected) = expected {
+        assert_eq!(rejected[0], ("a", expected.to_owned()));
+        assert_eq!(rejected[1].0, "b");
+    } else {
+        assert_eq!(accepted(&resolution), ["a", "b"]);
+        assert_eq!(rejected, []);
+    }
 }
 
 #[test]
@@ -131,7 +169,7 @@ fn resolve____cycle____rejects_its_members_and_their_users() {
     let reason = "it depends on itself: a needs b needs c needs a";
     assert_eq!(reasons[0], ("a", reason.to_owned()));
     assert_eq!(reasons[3].0, "user");
-    assert!(reasons[3].1.contains("no usable module"));
+    assert!(reasons[3].1.contains("nor a usable module"));
 }
 
 #[test]

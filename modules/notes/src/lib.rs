@@ -18,6 +18,11 @@
 //! The command `notes.open`, or a double click, opens the selected note in a tab of its own: a copy of the panel
 //! `notes.note`. Changes in there count only once they are saved.
 //!
+//! # Text files
+//!
+//! The command `notes.save-as` saves the selected note as a text file. The user chooses the place in the system's
+//! dialog. The file gets the text that the note has at that time, without changes in a tab that are not saved.
+//!
 //! # Drag and drop
 //!
 //! Text that is dropped on the editor of the panel `notes.main` is added to the end of the note, and so is what text files contain.
@@ -26,13 +31,14 @@ mod file;
 mod store;
 mod tabs;
 
-use std::mem;
+use std::collections::HashMap;
 use std::path::Path;
+use std::{fs, mem};
 
 use modshell_sdk::egui::{Button, CentralPanel, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
 use modshell_sdk::{
-    DropZone, Host, SaveError, SelectionItem, ServiceError, StateError, UiModule, export_module,
-    kind,
+    DropZone, Host, RequestId, SaveError, SelectionItem, ServiceError, StateError, UiModule,
+    dialogs, export_module, kind,
 };
 
 use crate::store::Store;
@@ -51,6 +57,8 @@ struct Notes {
     announced: Option<u64>,
     /// Why the last file could not be added.
     problem: Option<String>,
+    /// The notes for which the user is choosing a file.
+    saving: HashMap<RequestId, u64>,
 }
 
 impl UiModule for Notes {
@@ -73,6 +81,7 @@ impl UiModule for Notes {
             "notes.show" => self.focus_editor = true,
             "notes.delete" => self.delete(host),
             "notes.open" => self.open(host),
+            "notes.save-as" => self.ask_for_file(host),
             _ => {}
         }
         self.announce(host);
@@ -113,6 +122,21 @@ impl UiModule for Notes {
             self.store.select_none();
         }
         self.announced = self.store.selected();
+    }
+
+    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
+        // Otherwise it is the answer to a message, which means nothing.
+        let Some(note) = self.saving.remove(&id) else {
+            return;
+        };
+        let saved = match dialogs::chosen_file(answer) {
+            Ok(None) => return,
+            Ok(Some(path)) => self.save_as(note, &path),
+            Err(error) => Err(format!("{error}.")),
+        };
+        if let Err(reason) = saved {
+            self.tell("The note was not saved", &reason, host);
+        }
     }
 
     fn save_panel(&mut self, panel_id: &str, host: &Host) -> Result<(), SaveError> {
@@ -189,6 +213,35 @@ impl Notes {
             Err(error) => {
                 self.problem = Some(format!("The note was not opened in a tab: {error}."));
             }
+        }
+    }
+
+    /// Lets the user choose where to save the selected note.
+    fn ask_for_file(&mut self, host: &Host) {
+        let Some(note) = self.store.selected() else {
+            return;
+        };
+        let title = self.store.title(note).unwrap_or_default();
+        let name = format!("{}.txt", title.trim_end_matches('…'));
+        match host.save_file("Save note as text file", &name, &[("Text", &["txt"])]) {
+            Ok(id) => {
+                self.saving.insert(id, note);
+            }
+            Err(error) => self.tell("The note can't be saved", &format!("{error}."), host),
+        }
+    }
+
+    /// Writes a note to a file. The shell waits meanwhile, which is short for a text. The error is for the user.
+    fn save_as(&self, note: u64, path: &Path) -> Result<(), String> {
+        let text = self.store.text(note);
+        let text = text.ok_or("It was deleted while you were choosing a file.")?;
+        fs::write(path, text).map_err(|error| format!("{}: {error}.", path.display()))
+    }
+
+    /// Shows the user a message.
+    fn tell(&mut self, title: &str, message: &str, host: &Host) {
+        if let Err(error) = host.ask(title, message, &["OK"]) {
+            self.problem = Some(format!("{title}. {message} ({error})"));
         }
     }
 

@@ -27,7 +27,16 @@
   module does not call `Host::request_repaint`.
 - A service call that hangs freezes the shell, like any other code of a module. Services that need time can answer later,
   but nothing makes them do so.
-- A request to a service can't be taken back. The answer comes all the same, and the caller has to ignore it.
+- A request to a service can't be taken back. The answer comes all the same, and the caller has to ignore it. This also
+  goes for dialogs: only the user can close one, unless the module fails.
+- A question of a module has only text and buttons. For anything more, such as a text field, the module needs a panel.
+- On macOS and Windows, the system's dialog for files stays open if its module fails. What the user chooses is ignored.
+  The rest of the window probably can't be used while it is open. This comes from reading the code of `rfd`, and was not
+  tried.
+- On Linux, the desktop shows the dialog for files, by way of the XDG desktop portal. Without a portal, the module gets
+  an error. Only the one of KDE Plasma was tried.
+- Files whose path is not Unicode can't be chosen in a dialog.
+- `notes` writes a text file while the shell waits. On a slow network drive, that holds up the window.
 - Any module can run any command of another one, and read what a service returns.
 - Data of modules is saved 30 seconds after a change and when the shell closes. A crash of the shell or of
   a module can lose the changes since then. If two shells run at once, the last one to save wins.

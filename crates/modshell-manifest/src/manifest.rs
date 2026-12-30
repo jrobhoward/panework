@@ -10,6 +10,8 @@ use crate::{MANIFEST_VERSION, ManifestError};
 const MAX_ID: usize = 128;
 /// Longest text shown to the user, in bytes.
 const MAX_TEXT: usize = 256;
+/// How the names of the shell's own services start.
+const SHELL_PREFIX: &str = "shell.";
 /// Most parts of a menu path. Deeper menus are hard to use and cost stack space.
 const MAX_MENU_DEPTH: usize = 5;
 
@@ -50,10 +52,21 @@ pub struct Requirement {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[non_exhaustive]
 pub struct Provided {
-    /// Name of the service.
+    /// Name of the service. Names that start with `shell.` are for the shell itself.
     pub service: String,
     /// Its version.
     pub version: Version,
+}
+
+impl Provided {
+    /// A service with this name and version.
+    #[must_use]
+    pub fn new(service: impl Into<String>, version: Version) -> Self {
+        Self {
+            service: service.into(),
+            version,
+        }
+    }
 }
 
 /// What a module adds to the shell.
@@ -193,6 +206,13 @@ impl ModuleManifest {
         check_ids("panel", panels.iter().map(|panel| &panel.id))?;
         check_ids("provided service", self.provides.iter().map(|p| &p.service))?;
         check_ids("required service", self.requires.iter().map(|r| &r.service))?;
+        // Otherwise a module could take the place of a service that a later shell has.
+        let mut provides = self.provides.iter().map(|p| &p.service);
+        if let Some(service) = provides.find(|service| is_reserved(service)) {
+            return invalid(format!(
+                "it provides the service {service}, but names with \"{SHELL_PREFIX}\" are for the shell itself"
+            ));
+        }
         for command in commands {
             check_text("title", &command.title)?;
             if let Some(kind) = &command.needs {
@@ -268,6 +288,11 @@ fn check_id(kind: impl fmt::Display, id: &str) -> Result<(), ManifestError> {
         ));
     }
     Ok(())
+}
+
+fn is_reserved(service: &str) -> bool {
+    let start = service.get(..SHELL_PREFIX.len());
+    start.is_some_and(|start| start.eq_ignore_ascii_case(SHELL_PREFIX))
 }
 
 /// Checks each ID, and that none is used twice.

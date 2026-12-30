@@ -71,6 +71,11 @@ impl Store {
     }
 
     /// Replaces the text of a note, if it exists.
+    /// The title that `list` shows for a note.
+    pub(crate) fn title(&self, id: u64) -> Option<String> {
+        self.text(id).map(title)
+    }
+
     pub(crate) fn set_text(&mut self, id: u64, text: String) {
         if let Some(note) = self.notes.iter_mut().find(|note| note.id == id) {
             note.text = text;

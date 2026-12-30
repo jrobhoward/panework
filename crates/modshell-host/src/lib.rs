@@ -11,6 +11,7 @@
 mod bundle;
 mod canvas;
 mod catalogue;
+mod dialogs;
 mod drag;
 mod error;
 mod frame_times;
@@ -28,7 +29,9 @@ mod vulkan;
 
 pub use bundle::Trust;
 pub use catalogue::{Catalogue, Problem};
+pub use dialogs::{Dialog, DialogChoice, DialogContent};
 pub use error::HostError;
+pub use modshell_abi::dialogs::FileFilter;
 pub use module::Module;
 pub use panel::{Panel, SLOW_FRAME};
 pub use state::StateDir;

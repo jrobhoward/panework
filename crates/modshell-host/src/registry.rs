@@ -5,19 +5,30 @@ use std::rc::{Rc, Weak};
 
 use egui::Context;
 use modshell_abi::message::{Answer, DragStart, PanelState, Request, Selection, ServiceRequest};
-use modshell_abi::{Canvas, decode, encode, status};
-use modshell_manifest::{Command, ModuleManifest, PanelInfo};
+use modshell_abi::{Canvas, decode, dialogs, encode, status};
+use modshell_manifest::{Command, ModuleManifest, PanelInfo, Provided};
+use semver::Version;
 use tracing::{debug, warn};
 
 use crate::canvas::Canvases;
+use crate::dialogs::{DialogChoice, Dialogs};
 use crate::drag::Drags;
 use crate::host_api::Caller;
 use crate::panel_states::PanelStates;
-use crate::requests::Requests;
+use crate::requests::{NewRequest, Provider, Requests};
 use crate::{HostError, Module, Problem, StateDir, Trust};
 
 /// Largest selection, in bytes, since it is copied to every loaded module. Also the limit for a drag.
 const MAX_SELECTION_SIZE: usize = 1024 * 1024;
+
+/// The services that the shell provides itself. They answer later, since most of them ask the user.
+pub(crate) fn shell_services() -> [Provided; 1] {
+    let [major, minor, patch] = dialogs::VERSION;
+    [Provided::new(
+        dialogs::SERVICE,
+        Version::new(major, minor, patch),
+    )]
+}
 
 /// The modules and what goes on between them.
 ///
@@ -42,6 +53,7 @@ pub(crate) struct Registry {
     pub(crate) canvases: Canvases,
     pub(crate) panel_states: PanelStates,
     requests: Requests,
+    pub(crate) dialogs: Dialogs,
 }
 
 /// A usable module.
@@ -136,6 +148,7 @@ impl Registry {
             canvases: Canvases::default(),
             panel_states: PanelStates::default(),
             requests: Requests::default(),
+            dialogs: Dialogs::default(),
         });
         REGISTRIES.with(|registries| {
             registries.borrow_mut().insert(id, Rc::downgrade(&registry));
@@ -516,6 +529,9 @@ impl Registry {
                 drop(selection);
                 let reason = failure(&entry.manifest.id);
                 self.requests.module_failed(index, &reason);
+                if self.dialogs.module_failed(index) {
+                    self.ctx.request_repaint();
+                }
             }
         }
         // Before the rest, since a module that was waiting for a thread can have something to tell others now.
@@ -546,14 +562,37 @@ impl Registry {
                 }
             }
         }
-        for (provider, request) in self.requests.take_new() {
-            self.send_request(provider, &request);
+        for new in self.requests.take_new() {
+            match new.provider {
+                Provider::Shell => self.ask_user(&new),
+                Provider::Module(provider) => self.send_request(provider, &new.request),
+            }
         }
         // Includes what was answered at once.
         for (caller, answer) in self.requests.take_answers() {
             if let Some(module) = self.entries[caller].loaded() {
                 self.tell(&module, |module| module.answer(&answer));
             }
+        }
+    }
+
+    /// Notes a dialog, which the shell then shows.
+    fn ask_user(&self, new: &NewRequest) {
+        let id = &self.entries[new.caller].manifest.id;
+        match self.dialogs.open(new.caller, id, &new.request) {
+            Ok(()) => self.ctx.request_repaint(),
+            Err(reason) => {
+                warn!(module = %id, "asked for a dialog that is not possible: {reason}");
+                self.requests.fail(new.request.id, reason);
+            }
+        }
+    }
+
+    /// Passes on what the user chose. The module gets it after the frame.
+    pub(crate) fn answer_dialog(&self, id: u64, choice: DialogChoice) {
+        if let Some(answer) = self.dialogs.answer(id, choice) {
+            self.requests.finish(answer);
+            self.ctx.request_repaint();
         }
     }
 
@@ -618,6 +657,10 @@ impl Registry {
         let (provider, header) = self.find_service(caller, request)?;
         let caller = &self.entries[caller].manifest;
         let service = &header.service;
+        let Provider::Module(provider) = provider else {
+            warn!(module = %caller.id, service, "called a service that only answers later");
+            return Err(status::PROVIDER_FAILED);
+        };
         let result = self
             .activate(provider)
             .and_then(|module| module.service(request));
@@ -669,8 +712,12 @@ impl Registry {
         status::OK
     }
 
-    /// Reads a request, and finds the module that provides the service. The error is a code from [`status`].
-    fn find_service(&self, caller: usize, request: &[u8]) -> Result<(usize, ServiceRequest), i32> {
+    /// Reads a request, and finds out who provides the service. The error is a code from [`status`].
+    fn find_service(
+        &self,
+        caller: usize,
+        request: &[u8],
+    ) -> Result<(Provider, ServiceRequest), i32> {
         let caller = &self.entries[caller].manifest;
         let header: ServiceRequest = decode(request).map_err(|error| {
             warn!(module = %caller.id, "sent a service request that can't be read: {error}");
@@ -682,11 +729,15 @@ impl Registry {
             warn!(module = %caller.id, service, "called a service that its manifest does not require");
             return Err(status::NOT_FOUND);
         }
+        if shell_services().iter().any(|own| own.service == *service) {
+            return Ok((Provider::Shell, header));
+        }
         let provider = self.entries.iter().position(|entry| {
             let mut provides = entry.manifest.provides.iter();
             provides.any(|provided| provided.service == *service)
         });
-        Ok((provider.ok_or(status::NOT_FOUND)?, header))
+        let provider = provider.ok_or(status::NOT_FOUND)?;
+        Ok((Provider::Module(provider), header))
     }
 }
 

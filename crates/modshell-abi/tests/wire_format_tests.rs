@@ -8,6 +8,7 @@
 use std::fmt::Debug;
 
 use modshell_abi::cursor;
+use modshell_abi::dialogs::{self, FileFilter, OpenFile, Question, SaveFile};
 use modshell_abi::message::{
     self, Answer, AnswerResult, CommandRequest, Drag, DragEnd, DragStart, PanelRequest, PanelState,
     Request, Selection, SelectionItem, ServiceChange, ServiceRequest,
@@ -366,9 +367,48 @@ fn request_messages____encoded____have_pinned_bytes() {
     );
 }
 
+#[test]
+fn dialogs____encoded____have_pinned_bytes() {
+    let question = Question {
+        title: "t".into(),
+        text: "é".into(),
+        buttons: vec!["a".into(), "b".into()],
+    };
+    let filters = vec![FileFilter {
+        name: "n".into(),
+        extensions: vec!["e".into()],
+    }];
+    let open = OpenFile {
+        title: "t".into(),
+        filters: filters.clone(),
+    };
+    let save = SaveFile {
+        title: "t".into(),
+        file_name: "f".into(),
+        filters,
+    };
+
+    assert_eq!(dialogs::SERVICE, "shell.dialogs");
+    assert_eq!(dialogs::VERSION, [1, 0, 0]);
+    assert_eq!(
+        [dialogs::ASK, dialogs::OPEN_FILE, dialogs::SAVE_FILE],
+        ["ask", "open_file", "save_file"]
+    );
+    assert_encoding(&question, b"\x01t\x02\xc3\xa9\x02\x01a\x01b");
+    assert_encoding(&open, b"\x01t\x01\x01n\x01\x01e");
+    assert_encoding(&save, b"\x01t\x01f\x01\x01n\x01\x01e");
+    // The answers.
+    assert_encoding(&Some(300_u32), b"\x01\xac\x02");
+    assert_encoding(&None::<u32>, b"\x00");
+    assert_encoding(&Some("/f".to_owned()), b"\x01\x02/f");
+}
+
 proptest! {
     #[test]
     fn decode____arbitrary_bytes____never_panics(bytes in vec(any::<u8>(), 0..512)) {
+        let _ = decode::<Question>(&bytes);
+        let _ = decode::<OpenFile>(&bytes);
+        let _ = decode::<SaveFile>(&bytes);
         let _ = decode::<FrameIn>(&bytes);
         let _ = decode::<FrameOut>(&bytes);
         let _ = decode::<ServiceRequest>(&bytes);
