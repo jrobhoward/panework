@@ -258,7 +258,8 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
 - A module can start a drag only while one of its panels is drawn. In each frame, the panel under the pointer
   is told the kinds, and its module calls `accept_drop` if it wants them. When the user lets go over a panel
   that accepts, it gets the items in the next frame, so a quick movement can't miss it.
-- Items of the kind `text` belong to no module. Any module can offer and accept them.
+- Items of the kinds `text` and `file` belong to no module. Any module can offer and accept them. A `file` is
+  a path, and the module reads it itself.
 - `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
   the user did something, and when the shell closes. An empty state changes nothing.
 - State that a module refuses, or that makes it panic, is moved to another file name and reported. A
@@ -401,7 +402,8 @@ frames, and a test proves that nothing stays out of date. The time for `search` 
       them. It gets the bytes only when they are dropped.
 - [x] Escape, leaving the window, and a panel that closes or fails all end the drag. The source learns
       whether the items were accepted.
-- [ ] Files dropped from the desktop arrive the same way, as paths.
+- [x] Files dropped from the desktop arrive the same way, as paths. winit 0.30 does not say where the pointer
+      is meanwhile. On macOS the shell asks the system. Elsewhere it refuses the files, until that is built.
 - [x] `abi` stays at 1. The plan was to add input events, which would change the wire format and break all
       modules. New messages and host functions do the same, and older modules just accept nothing.
 

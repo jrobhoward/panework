@@ -1,12 +1,16 @@
 #![allow(non_snake_case)]
 
+use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use egui::epaint::text::MissingGlyphPolicy;
 use egui::{Event, FullOutput, Pos2, RawInput, Rect, Shape, TextStyle, ViewportId, pos2, vec2};
 use egui_dock::{NodePath, TabInsert};
 use modshell_host::Trust;
-use modshell_testing::{ModulesDir, button, click, copied, key, meshes};
+use modshell_testing::{
+    ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
+};
 
 use tempfile::TempDir;
 
@@ -675,6 +679,81 @@ fn crashy____text_dragged_to_the_editor____is_added() {
 
     window.click(EDITOR);
     assert_eq!(window.text().as_deref(), Some("apples\na text"));
+}
+
+impl Window {
+    /// A frame in which files are held over this place, or dropped there.
+    fn frame_with_files(&mut self, pos: Pos2, held: &[&Path], dropped: &[&Path]) -> FullOutput {
+        self.time += 1.0 / 60.0;
+        let mut input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            time: Some(self.time),
+            focused: true,
+            hovered_files: held.iter().map(|path| hovered_file(path)).collect(),
+            dropped_files: dropped.iter().map(|path| dropped_file(path)).collect(),
+            ..RawInput::default()
+        };
+        // As the system does, `input` has no movements of the pointer.
+        self.shell
+            .follow_files(&self.ctx, &mut input, |_, _| Some(pos));
+        let mut output = self.ctx.run_ui(input, |ui| self.shell.draw(ui));
+        output.textures_delta.clear();
+        output
+    }
+}
+
+#[test]
+fn files____text_file_dropped_on_the_editor____adds_its_text_and_is_saved() {
+    let state = TempDir::new().unwrap();
+    let modules = ModulesDir::new().with_module("notes");
+    let mut window = Window::with_state(modules, Some(StateDir::new(state.path())));
+    window.click(EDITOR);
+    window.type_text("apples");
+    window.shell.save();
+    // The pointer was elsewhere before.
+    window.frame(vec![Event::PointerMoved(pos2(1.0, 1.0))]);
+    assert_eq!(window.shell.save_at, None);
+    let file = state.path().join("pears.txt");
+    fs::write(&file, "pears\r\n").unwrap();
+
+    window.frame_with_files(EDITOR, &[&file], &[]);
+    window.frame_with_files(EDITOR, &[], &[&file]);
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+
+    assert!(window.shell.save_at.is_some());
+    window.click(EDITOR);
+    assert_eq!(window.text().as_deref(), Some("apples\npears\n"));
+}
+
+#[test]
+fn files____not_a_text____leaves_the_note() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    window.type_text("apples");
+    let dir = TempDir::new().unwrap();
+
+    window.frame_with_files(EDITOR, &[], &[dir.path()]);
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+
+    window.click(EDITOR + vec2(0.0, 50.0));
+    assert_eq!(window.text().as_deref(), Some("apples"));
+}
+
+#[test]
+fn follow_files____held_then_gone____moves_the_pointer_and_takes_it_away() {
+    let mut window = Window::new(ModulesDir::new());
+    let path = Path::new("/a");
+
+    window.frame_with_files(EDITOR, &[path], &[]);
+    assert_eq!(window.ctx.pointer_latest_pos(), Some(EDITOR));
+    // Dragged out again, without a drop.
+    window.frame_with_files(EDITOR, &[], &[]);
+
+    assert_eq!(window.ctx.pointer_latest_pos(), None);
 }
 
 /// The first note in the list.

@@ -2123,6 +2123,7 @@ dependencies = [
  "modshell-host",
  "modshell-manifest",
  "modshell-testing",
+ "objc2-core-graphics",
  "proptest",
  "rstest",
  "serde",

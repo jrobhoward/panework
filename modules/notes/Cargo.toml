@@ -19,6 +19,9 @@ rustbridge = "3.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[dev-dependencies]
+tempfile = "3"
+
 # The same as in the shell's workspace.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "forbid"

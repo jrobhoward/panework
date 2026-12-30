@@ -15,11 +15,13 @@
 //!
 //! # Drag and drop
 //!
-//! Text that is dropped on the editor is added to the end of the note.
+//! Text that is dropped on the editor is added to the end of the note, and so is what text files contain.
 
+mod file;
 mod store;
 
 use std::mem;
+use std::path::Path;
 
 use modshell_sdk::egui::{Button, CentralPanel, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
 use modshell_sdk::{
@@ -38,6 +40,8 @@ struct Notes {
     focus_editor: bool,
     /// The note that the shell was told is selected.
     announced: Option<u64>,
+    /// Why the last file could not be added.
+    problem: Option<String>,
 }
 
 impl UiModule for Notes {
@@ -177,7 +181,7 @@ impl Notes {
             return;
         }
         let area = ui.max_rect();
-        match host.drop_zone(area, &[kind::TEXT]) {
+        match host.drop_zone(area, &[kind::TEXT, kind::FILE]) {
             DropZone::Hovered => {
                 let stroke = ui.visuals().selection.stroke;
                 ui.painter()
@@ -186,9 +190,9 @@ impl Notes {
             DropZone::Dropped(items) => {
                 if self.append(&items) {
                     changed(host);
-                    // The editor was drawn already.
-                    ui.ctx().request_repaint();
                 }
+                // The editor was drawn already.
+                ui.ctx().request_repaint();
             }
             _ => {}
         }
@@ -196,14 +200,27 @@ impl Notes {
 
     /// Adds dropped text to the selected note. Returns whether that changed it.
     fn append(&mut self, items: &[SelectionItem]) -> bool {
+        self.problem = None;
         // A note dropped on itself would double its text.
         let selected = self.store.selected().map(|id| id.to_string().into_bytes());
         let mut notes = items.iter().filter(|item| item.kind == NOTE);
         if notes.any(|item| Some(&item.data) == selected.as_ref()) {
             return false;
         }
-        let texts = items.iter().filter(|item| item.kind == kind::TEXT);
-        let texts: Vec<&str> = texts.filter_map(|t| str::from_utf8(&t.data).ok()).collect();
+        let mut texts = Vec::new();
+        for item in items {
+            let Ok(data) = str::from_utf8(&item.data) else {
+                continue;
+            };
+            if item.kind == kind::TEXT {
+                texts.push(data.to_owned());
+            } else if item.kind == kind::FILE {
+                match file::read_text(Path::new(data)) {
+                    Ok(text) => texts.push(text),
+                    Err(error) => self.problem = Some(format!("{data} was not added: {error}.")),
+                }
+            }
+        }
         let Some(note) = self.store.selected_text() else {
             return false;
         };
@@ -222,6 +239,9 @@ impl Notes {
             ui.weak("No note is selected.");
             return;
         };
+        if let Some(problem) = &self.problem {
+            ui.label(problem);
+        }
         ScrollArea::vertical().show(ui, |ui| {
             let size = ui.available_size();
             // The ID keeps undo and the cursor separate for each note.
@@ -231,6 +251,7 @@ impl Notes {
                 .desired_width(f32::INFINITY);
             let editor = ui.add_sized(size, editor);
             if editor.changed() {
+                self.problem = None;
                 changed(host);
             }
             if mem::take(&mut self.focus_editor) {

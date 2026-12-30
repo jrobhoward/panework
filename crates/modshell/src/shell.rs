@@ -1,11 +1,13 @@
 use std::collections::{BTreeSet, HashMap};
-use std::fmt;
 use std::time::Duration;
+use std::{fmt, mem};
 
 use eframe::glow::Context as Glow;
 use eframe::{App, Frame};
 use egui::epaint::MarginF32;
-use egui::{CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Ui, WidgetText};
+use egui::{
+    CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Pos2, RawInput, Ui, WidgetText,
+};
 use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabPath, TabViewer};
 use modshell_host::{Catalogue, HostError, Panel, SLOW_FRAME, StateDir};
 use modshell_manifest::Dock;
@@ -14,6 +16,7 @@ use tracing::error;
 use crate::fonts;
 use crate::layout::{Layout, Positions};
 use crate::menu::{Action, Menus};
+use crate::pointer;
 
 /// Share of the height for what is above a bottom panel.
 const ABOVE_BOTTOM: f32 = 0.65;
@@ -37,6 +40,8 @@ pub(crate) struct Shell {
     slow: BTreeSet<String>,
     /// The time from which a frame of a panel is slow.
     slow_frame: Duration,
+    /// Whether files were held over the window in the last frame.
+    files_held: bool,
     /// Where everything is saved, unless nothing should be.
     state: Option<StateDir>,
     /// When to save, in egui's time. `None` if nothing has changed.
@@ -121,6 +126,7 @@ impl Shell {
             },
             slow: BTreeSet::new(),
             slow_frame: SLOW_FRAME,
+            files_held: false,
             state,
             save_at: None,
             window_frame: MarginF32::ZERO,
@@ -163,7 +169,8 @@ impl Shell {
             // Moving the pointer changes nothing.
             let changes =
                 |event: &Event| !matches!(event, Event::PointerMoved(_) | Event::PointerGone);
-            (input.time, input.events.iter().any(changes))
+            let has_files = !input.raw.dropped_files.is_empty();
+            (input.time, has_files || input.events.iter().any(changes))
         });
         if changed && self.save_at.is_none() {
             self.save_at = Some(now + SAVE_DELAY);
@@ -191,6 +198,7 @@ impl Shell {
         let can_run = |command_id: &str| self.panels.catalogue.can_run_command(command_id);
         let chosen = bar.show(ui, |ui| self.menus.show(ui, &problems, &can_run));
         let chosen = chosen.inner;
+        self.panels.catalogue.find_dragged_files();
         self.draw_panels(ui);
         self.panels.catalogue.show_drag();
         // All of this comes last because egui takes the focus from a panel that is drawn in the same
@@ -248,6 +256,30 @@ impl Shell {
             self.slow = slow;
             // The menu bar was drawn already.
             ctx.request_repaint();
+        }
+    }
+
+    /// Tells egui where the pointer is while files are dragged to the window. The system does not, and egui
+    /// would go by an old position. `find` returns the place in the window.
+    fn follow_files(
+        &mut self,
+        ctx: &Context,
+        input: &mut RawInput,
+        find: impl Fn(&Context, &RawInput) -> Option<Pos2>,
+    ) {
+        let held = !input.hovered_files.is_empty();
+        let were_held = mem::replace(&mut self.files_held, held);
+        let pos = if held || !input.dropped_files.is_empty() {
+            find(ctx, input)
+        } else if were_held {
+            // They were dragged out of the window again.
+            None
+        } else {
+            return;
+        };
+        if pos != ctx.pointer_latest_pos() {
+            let event = pos.map_or(Event::PointerGone, Event::PointerMoved);
+            input.events.push(event);
         }
     }
 
@@ -365,6 +397,10 @@ pub(crate) fn dock_style(ui: &Ui) -> Style {
 impl App for Shell {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
         self.draw(ui);
+    }
+
+    fn raw_input_hook(&mut self, ctx: &Context, input: &mut RawInput) {
+        self.follow_files(ctx, input, pointer::find);
     }
 
     fn on_exit(&mut self, _gl: Option<&Glow>) {

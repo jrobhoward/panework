@@ -287,6 +287,7 @@ fn drag____encoded____has_pinned_bytes() {
         &[&ONE[..], &TWO, b"\x01\x01k\x01\x01\x04text\x01\x07"].concat(),
     );
     assert_encoding(&DragEnd { accepted: true }, &[1]);
+    assert_eq!(message::kind::FILE, "file");
 }
 
 #[test]

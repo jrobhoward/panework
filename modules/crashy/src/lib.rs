@@ -20,7 +20,7 @@
 //!
 //! When a service changes, it counts that. If the name of the service ends with `.fatal`, it panics.
 //!
-//! A text can be dragged out of the panel, to any module that takes text, and dropped on it. Notes can be dropped on it too.
+//! A text can be dragged out of the panel, to any module that takes text, and dropped on it. Notes and files can be dropped on it too.
 //!
 //! The answer to the last call is shown in the panel, and is also the module's saved state. A saved state
 //! that starts with `bad` is refused.
@@ -74,7 +74,7 @@ impl UiModule for Crashy {
                 let items: Vec<_> = kinds.iter().map(|kind| item(kind, "a text")).collect();
                 self.answer = answer(host.start_drag("a label", &items).map(|()| Vec::new()));
             }
-            match host.drop_zone(ui.max_rect(), &[TEXT, "notes.note"]) {
+            match host.drop_zone(ui.max_rect(), &[TEXT, "notes.note", kind::FILE]) {
                 DropZone::Hovered => drop(ui.label("It can be dropped here.")),
                 DropZone::Dropped(items) => {
                     assert!(!self.panic_on_drop, "something was dropped");

@@ -48,6 +48,8 @@ egui = { version = "0.38", default-features = false }
 egui-035 = { package = "egui", version = "0.35", default-features = false }
 egui-038 = { package = "egui", version = "0.38", default-features = false }
 egui_dock = "0.23"
+# For the place of the pointer. egui needs it on macOS too.
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 rustbridge = "3.2"
 rustbridge-bundle = "3.2"

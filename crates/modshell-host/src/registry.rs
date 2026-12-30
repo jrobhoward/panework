@@ -343,7 +343,9 @@ impl Registry {
         let Some(ended) = self.drags.advance(&self.ctx) else {
             return;
         };
-        if let Some(module) = self.entries[ended.module].loaded() {
+        // Nobody is told about files from the desktop.
+        let module = ended.module.and_then(|index| self.entries[index].loaded());
+        if let Some(module) = module {
             self.tell(&module, |module| module.drag_ended(ended.accepted));
         }
     }

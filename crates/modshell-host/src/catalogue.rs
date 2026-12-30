@@ -158,6 +158,12 @@ impl Catalogue {
         self.registry.take_panels_to_show()
     }
 
+    /// Finds out whether files are dragged to the window from outside. Call it in every frame, before the
+    /// panels. egui has to know where the pointer is, which the system may not say during such a drag.
+    pub fn find_dragged_files(&self) {
+        self.registry.drags.find_files(&self.registry.ctx);
+    }
+
     /// Shows what is dragged from one panel to another at the pointer, and finds out where it goes. Call it in
     /// every frame, after the panels.
     pub fn show_drag(&self) {

@@ -33,6 +33,8 @@ pub const DRAG_ENDED: u32 = 10;
 pub mod kind {
     /// Text, in UTF-8.
     pub const TEXT: &str = "text";
+    /// The absolute path of a file or directory, in UTF-8. The shell offers it for files from the desktop.
+    pub const FILE: &str = "file";
 }
 
 /// Request of [`SERVICE`], and of [`HostApi::call_service`](crate::HostApi::call_service).

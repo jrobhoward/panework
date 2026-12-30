@@ -1,13 +1,15 @@
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 
 use egui::{Context, CursorIcon, Id, Key, LayerId, Order, TextStyle, vec2};
-use modshell_abi::message::{Drag, DragStart, SelectionItem};
+use modshell_abi::message::{Drag, DragStart, SelectionItem, kind};
 use modshell_abi::status;
+use tracing::warn;
 
 /// Longest label that is shown, in characters.
 const MAX_LABEL: usize = 60;
 
-/// What is being dragged from one panel to another, if anything.
+/// What is being dragged to a panel, if anything. It comes from another panel, or from the desktop.
 ///
 /// Panels ask what is over them when they are shown, and report whether their module accepts it. After all
 /// panels, [`Drags::advance`] decides how it goes on.
@@ -22,14 +24,17 @@ pub(crate) struct Drags {
 
 #[derive(Debug)]
 struct Current {
-    label: String,
+    /// `None` for files, for which the system shows something.
+    label: Option<String>,
     items: Vec<SelectionItem>,
     /// The kinds of the items, each one once.
     kinds: Vec<String>,
-    /// The module and panel that it comes from.
-    from: (usize, String),
+    /// The module and panel that it comes from. `None` for files from the desktop.
+    from: Option<(usize, String)>,
     /// Whether that panel was shown in this frame.
     from_shown: bool,
+    /// Whether files are still held over the window.
+    files_held: bool,
     /// The panel under the pointer in this frame.
     over: Option<Over>,
     /// Whether the panel under the pointer accepted in the last frame.
@@ -51,8 +56,8 @@ struct Over {
 /// How a drag ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Ended {
-    /// The module that started it.
-    pub(crate) module: usize,
+    /// The module that started it, if one did.
+    pub(crate) module: Option<usize>,
     pub(crate) accepted: bool,
 }
 
@@ -78,17 +83,53 @@ impl Drags {
         kinds.sort_unstable();
         kinds.dedup();
         *current = Some(Current {
-            label: shorten(&start.label),
+            label: Some(shorten(&start.label)),
             items: start.items,
             kinds,
-            from: from.clone(),
+            from: Some(from.clone()),
             from_shown: true,
+            files_held: false,
             over: None,
             accepts: false,
             dropping: None,
             advanced_in: None,
         });
         status::OK
+    }
+
+    /// Looks for files that the user drags to the window from outside. Call it before all panels.
+    pub(crate) fn find_files(&self, ctx: &Context) {
+        // In a second pass of a frame, egui has no dropped files any more. They are in `dropping` by then.
+        let (hovering, dropped) = ctx.input(|input| {
+            let dropped = input.raw.dropped_files.iter();
+            let dropped: Vec<PathBuf> = dropped.map(|file| file.path().to_owned()).collect();
+            (!input.raw.hovered_files.is_empty(), dropped)
+        });
+        let is_new = hovering || !dropped.is_empty();
+        let files_held = hovering && dropped.is_empty();
+        let items = file_items(dropped);
+        let mut current = self.current.borrow_mut();
+        match &mut *current {
+            Some(current) if current.from.is_none() && current.dropping.is_none() => {
+                current.files_held = files_held;
+                current.items = items;
+            }
+            None if is_new => {
+                *current = Some(Current {
+                    label: None,
+                    items,
+                    kinds: vec![kind::FILE.to_owned()],
+                    from: None,
+                    from_shown: false,
+                    files_held,
+                    over: None,
+                    accepts: false,
+                    dropping: None,
+                    advanced_in: None,
+                });
+            }
+            _ => {}
+        }
     }
 
     /// The module that is being drawn accepts what is over its panel. Returns a code from [`status`].
@@ -111,7 +152,8 @@ impl Drags {
     pub(crate) fn at(&self, panel_id: &str, pos: Option<[f32; 2]>) -> Option<Drag> {
         let mut current = self.current.borrow_mut();
         let current = current.as_mut()?;
-        current.from_shown |= current.from.1 == panel_id;
+        let from = current.from.as_ref();
+        current.from_shown |= from.is_some_and(|(_, from)| from == panel_id);
         let (pos, dropped) = match &current.dropping {
             Some(target) if target.panel_id == panel_id => {
                 (target.pos, Some(current.items.clone()))
@@ -154,15 +196,20 @@ impl Drags {
             let over = current.over.take();
             let from_shown = std::mem::take(&mut current.from_shown);
             let accepts = over.as_ref().is_some_and(|over| over.accepts);
+            let is_file = current.from.is_none();
+            let held = if is_file { current.files_held } else { down };
             let goes_on = if current.dropping.is_some() {
                 // Whether it was dropped is known now.
                 false
+            } else if is_file {
+                // The system decides when it is cancelled. There are no paths then.
+                held || (accepts && !current.items.is_empty())
             } else {
-                from_shown && pointer.is_some() && !escape && (down || accepts)
+                from_shown && pointer.is_some() && !escape && (held || accepts)
             };
             if !goes_on {
                 let ended = Ended {
-                    module: current.from.0,
+                    module: current.from.as_ref().map(|(module, _)| *module),
                     accepted: current.dropping.is_some() && accepts,
                 };
                 *slot = None;
@@ -171,7 +218,7 @@ impl Drags {
                 ctx.request_repaint();
                 return Some(ended);
             }
-            if !down {
+            if !held {
                 // The module has not seen the items yet, only their kinds.
                 current.dropping = over;
                 ctx.request_repaint();
@@ -181,7 +228,9 @@ impl Drags {
         let label = current.label.clone();
         let accepts = current.accepts;
         drop(slot);
-        show_label(ctx, label, accepts);
+        if let Some(label) = label {
+            show_label(ctx, label, accepts);
+        }
         None
     }
 }
@@ -209,6 +258,20 @@ fn show_label(ctx: &Context, label: String, accepts: bool) {
         visuals.window_fill(),
     );
     painter.galley(place, galley, visuals.text_color());
+}
+
+fn file_items(paths: Vec<PathBuf>) -> Vec<SelectionItem> {
+    let items = paths.into_iter().filter_map(|path| {
+        let Some(name) = path.to_str() else {
+            warn!(path = %path.display(), "can't pass on a file whose name is not Unicode");
+            return None;
+        };
+        Some(SelectionItem {
+            kind: kind::FILE.to_owned(),
+            data: name.as_bytes().to_vec(),
+        })
+    });
+    items.collect()
 }
 
 /// The label comes from a module, so it can be anything.

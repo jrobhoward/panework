@@ -10,7 +10,7 @@ use std::fs;
 
 use egui::{Context, Event, Key, Modifiers, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
 use modshell_host::{Catalogue, Panel, StateDir, Trust};
-use modshell_testing::{ModulesDir, button, key};
+use modshell_testing::{ModulesDir, button, dropped_file, hovered_file, key};
 use tempfile::TempDir;
 
 const WIDTH: f32 = 300.0;
@@ -33,6 +33,9 @@ struct Window {
     shown: [bool; 2],
     /// Whether egui runs each frame twice.
     two_passes: bool,
+    /// Files that are held over the window, and those dropped in the next frame.
+    held: Vec<&'static str>,
+    dropped: Vec<&'static str>,
     time: f64,
     state: TempDir,
     _modules: ModulesDir,
@@ -66,6 +69,8 @@ impl Window {
             panels,
             shown: [true, true],
             two_passes: false,
+            held: Vec::new(),
+            dropped: Vec::new(),
             time: 0.0,
             state,
             _modules: modules,
@@ -87,12 +92,19 @@ impl Window {
             time: Some(self.time),
             focused: true,
             events,
+            hovered_files: self.held.iter().map(|f| hovered_file(f.as_ref())).collect(),
+            dropped_files: self
+                .dropped
+                .drain(..)
+                .map(|f| dropped_file(f.as_ref()))
+                .collect(),
             ..RawInput::default()
         };
         let output = self.ctx.run_ui(input, |ui| {
             if self.two_passes && ui.ctx().current_pass_index() == 0 {
                 ui.ctx().request_discard("test");
             }
+            self.catalogue.find_dragged_files();
             for (left, (panel, shown)) in [0.0, WIDTH]
                 .into_iter()
                 .zip(self.panels.iter_mut().zip(self.shown))
@@ -305,4 +317,109 @@ fn drag____leaves_a_panel____it_is_drawn_without_the_highlight() {
 
     assert_eq!(hovered, before + 1);
     assert_eq!(window.panels[1].frames(), settled + 1);
+}
+
+#[test]
+fn files____dropped_on_a_panel____arrive_as_paths_once() {
+    for two_passes in [false, true] {
+        let mut window = Window::new();
+        window.two_passes = two_passes;
+        window.held = vec!["/a/b.txt"];
+        window.move_to(TARGET);
+        window.settle();
+        // No path is known until they are dropped.
+        assert_eq!(window.answers(), ["", ""]);
+
+        window.held.clear();
+        window.dropped = vec!["/a/b.txt"];
+        window.settle();
+
+        assert_eq!(window.answers(), ["", r#"dropped "/a/b.txt""#]);
+    }
+}
+
+#[test]
+fn files____dropped_in_the_first_frame____arrive() {
+    let mut window = Window::new();
+
+    window.dropped = vec!["/a", "/b"];
+    window.move_to(TARGET);
+    window.settle();
+
+    assert_eq!(window.answers(), ["", r#"dropped "/a""#]);
+}
+
+#[test]
+fn files____dragged_out_again____are_not_dropped() {
+    let mut window = Window::new();
+    window.held = vec!["/a"];
+    window.move_to(TARGET);
+
+    window.held.clear();
+    window.settle();
+
+    assert_eq!(window.answers(), ["", ""]);
+    // Nothing is left that would be in the way.
+    window.drag();
+    window.move_to(TARGET);
+    window.release(TARGET);
+    assert_eq!(window.answers(), [ACCEPTED, DROPPED]);
+}
+
+#[test]
+fn files____pointer_not_in_a_panel____are_ignored() {
+    for event in [Event::PointerMoved(OUTSIDE), Event::PointerGone] {
+        let mut window = Window::new();
+        window.move_to(TARGET);
+
+        window.dropped = vec!["/a"];
+        window.frame(vec![event]);
+        window.settle();
+
+        assert_eq!(window.answers(), ["", ""]);
+    }
+}
+
+#[test]
+fn files____target_panics____others_go_on() {
+    let mut window = Window::new();
+    window.catalogue.run_command("to.panic-on-drop").unwrap();
+
+    window.dropped = vec!["/a"];
+    window.move_to(TARGET);
+    window.settle();
+
+    assert!(window.panels[1].error().is_some());
+    assert!(window.panels[0].error().is_none());
+}
+
+#[test]
+fn files____held____egui_draws_on_so_the_pointer_can_be_followed() {
+    let asks_for_frames = |held| {
+        let mut window = Window::new();
+        window.held = held;
+        // A panel that accepts them may ask for frames itself.
+        window.move_to(OUTSIDE);
+        for _ in 0..5 {
+            window.settle();
+        }
+        window.ctx.has_requested_repaint()
+    };
+
+    assert!(!asks_for_frames(vec![]));
+    assert!(asks_for_frames(vec!["/a"]));
+}
+
+#[test]
+fn files____held_and_dropped_in_one_frame____arrive() {
+    let mut window = Window::new();
+    window.move_to(TARGET);
+
+    window.held = vec!["/a"];
+    window.dropped = vec!["/a"];
+    window.frame(vec![]);
+    window.held.clear();
+    window.settle();
+
+    assert_eq!(window.answers(), ["", r#"dropped "/a""#]);
 }

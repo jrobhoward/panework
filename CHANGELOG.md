@@ -32,6 +32,7 @@ Notable changes to modshell. The format follows
 - The Problems menu names panels that are often slow.
 - Items can be dragged from one panel to another, also between modules. A note dragged from `search` to the
   editor of `notes` adds its text there.
+- On macOS, files can be dragged from the desktop to panels. `notes` adds the contents of text files.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.
 - `cargo xtask measure` measures frame times, memory and startup. `FINDINGS.md` has the results, and what
   the prototype showed.

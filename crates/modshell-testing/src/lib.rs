@@ -10,10 +10,11 @@ use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use egui::{
-    Event, FullOutput, Key, Modifiers, MouseWheelSource, MouseWheelUnit, OutputCommand,
-    PointerButton, Pos2, Shape, TouchPhase, vec2,
+    DroppedFile, DroppedFileHandle, Event, FullOutput, HoveredFile, Key, Modifiers,
+    MouseWheelSource, MouseWheelUnit, OutputCommand, PointerButton, Pos2, Shape, TouchPhase, vec2,
 };
 use rustbridge_bundle::{BundleBuilder, Manifest, Platform};
 #[cfg(unix)]
@@ -248,4 +249,32 @@ pub fn meshes(output: &FullOutput) -> Vec<Shape> {
         .filter(|shape| matches!(shape, Shape::Mesh(_)))
         .cloned()
         .collect()
+}
+
+#[derive(Debug)]
+struct TestFile(PathBuf);
+
+impl DroppedFile for TestFile {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        fs::read(&self.0).map_err(|error| error.to_string())
+    }
+}
+
+/// A file that the user holds over the window.
+#[must_use]
+pub fn hovered_file(path: &Path) -> HoveredFile {
+    HoveredFile {
+        path: Some(path.to_owned()),
+        ..HoveredFile::default()
+    }
+}
+
+/// A file that the user drops on the window.
+#[must_use]
+pub fn dropped_file(path: &Path) -> DroppedFileHandle {
+    Arc::new(TestFile(path.to_owned()))
 }

@@ -9,6 +9,8 @@
 - A panel that is slow because it waits for a service of another module is named as the slow one itself.
 - A drag can't scroll a panel or bring a tab to the front, so both panels have to be visible. Nothing can be
   dragged to other programs.
+- Files can be dropped only on macOS. On other systems the shell does not find out which panel they are
+  dropped on, and ignores them. Files whose path is not Unicode are ignored too.
 - What a service returns can be one frame out of date in the modules that use it.
 - A panel shows old content if something other than input changes it, such as a thread or a file, and its
   module does not call `Host::request_repaint`.
@@ -34,7 +36,7 @@
 - A module with one small panel takes about 11 MB, and each further panel about 4 MB. A closed panel keeps
   its memory, and its module stays loaded.
 - Popups and menus of a module are cut off at the edge of its panel.
-- Not passed on to modules: pinch zoom, touch, dropped files, pasted images, middle-click paste, and
+- Not passed on to modules: pinch zoom, touch, pasted images, middle-click paste, and
   the part of an input method's text being converted. Not passed on to the shell: copied images and
   the selection for middle-click paste.
 - Moving the text cursor within a panel does not interrupt an input method's unfinished text.
