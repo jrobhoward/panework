@@ -28,6 +28,10 @@ unsafe extern "C" fn set_selection(_ctx: *mut c_void, _selection: *const u8, _le
     status::OK
 }
 
+unsafe extern "C" fn accept_drop(_ctx: *mut c_void) -> i32 {
+    status::OK
+}
+
 fn table() -> HostApi {
     HostApi {
         size: HostApi::SIZE,
@@ -38,6 +42,8 @@ fn table() -> HostApi {
         request_repaint,
         service_changed,
         set_selection,
+        start_drag: set_selection,
+        accept_drop,
     }
 }
 

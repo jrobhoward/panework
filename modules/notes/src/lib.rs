@@ -12,13 +12,19 @@
 //!
 //! The selected note is an item of the kind `notes.note`. Its data is the ID of the note, as JSON. If
 //! another module selects such an item, the panel follows. The command `notes.delete` deletes that note.
+//!
+//! # Drag and drop
+//!
+//! Text that is dropped on the editor is added to the end of the note.
 
 mod store;
 
 use std::mem;
 
-use modshell_sdk::egui::{Button, CentralPanel, Panel, ScrollArea, TextEdit, Ui};
-use modshell_sdk::{Host, SelectionItem, ServiceError, StateError, UiModule, export_module};
+use modshell_sdk::egui::{Button, CentralPanel, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
+use modshell_sdk::{
+    DropZone, Host, SelectionItem, ServiceError, StateError, UiModule, export_module, kind,
+};
 
 use crate::store::Store;
 
@@ -41,7 +47,10 @@ impl UiModule for Notes {
             return;
         }
         Panel::left("list").show(ui, |ui| self.list(ui, host));
-        CentralPanel::default().show(ui, |ui| self.editor(ui, host));
+        CentralPanel::default().show(ui, |ui| {
+            self.editor(ui, host);
+            self.drop_zone(ui, host);
+        });
         self.announce(host);
     }
 
@@ -160,6 +169,51 @@ impl Notes {
                 self.announced = None;
             }
         });
+    }
+
+    /// Takes text that the user drags to the editor.
+    fn drop_zone(&mut self, ui: &Ui, host: &Host) {
+        if self.store.selected().is_none() {
+            return;
+        }
+        let area = ui.max_rect();
+        match host.drop_zone(area, &[kind::TEXT]) {
+            DropZone::Hovered => {
+                let stroke = ui.visuals().selection.stroke;
+                ui.painter()
+                    .rect_stroke(area, 2.0, stroke, StrokeKind::Inside);
+            }
+            DropZone::Dropped(items) => {
+                if self.append(&items) {
+                    changed(host);
+                    // The editor was drawn already.
+                    ui.ctx().request_repaint();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Adds dropped text to the selected note. Returns whether that changed it.
+    fn append(&mut self, items: &[SelectionItem]) -> bool {
+        // A note dropped on itself would double its text.
+        let selected = self.store.selected().map(|id| id.to_string().into_bytes());
+        let mut notes = items.iter().filter(|item| item.kind == NOTE);
+        if notes.any(|item| Some(&item.data) == selected.as_ref()) {
+            return false;
+        }
+        let texts = items.iter().filter(|item| item.kind == kind::TEXT);
+        let texts: Vec<&str> = texts.filter_map(|t| str::from_utf8(&t.data).ok()).collect();
+        let Some(note) = self.store.selected_text() else {
+            return false;
+        };
+        for text in &texts {
+            if !note.is_empty() && !note.ends_with('\n') {
+                note.push('\n');
+            }
+            note.push_str(text);
+        }
+        !texts.is_empty()
     }
 
     fn editor(&mut self, ui: &mut Ui, host: &Host) {

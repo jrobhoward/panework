@@ -67,11 +67,18 @@ pub struct HostApi {
     /// not make the current one changes nothing.
     pub set_selection:
         unsafe extern "C" fn(ctx: *mut c_void, selection: *const u8, len: usize) -> i32,
+    /// Starts to drag something out of the panel that is being drawn. `drag` points to `len` bytes holding
+    /// an encoded [`DragStart`](crate::message::DragStart). [`DRAG_ENDED`](crate::message::DRAG_ENDED)
+    /// tells how it ended.
+    pub start_drag: unsafe extern "C" fn(ctx: *mut c_void, drag: *const u8, len: usize) -> i32,
+    /// Accepts what the last [`DRAG`](crate::message::DRAG) offered, or takes what it dropped. Called while
+    /// the panel is drawn.
+    pub accept_drop: unsafe extern "C" fn(ctx: *mut c_void) -> i32,
     // Only ever append new functions here.
 }
 
-// `as_bytes` relies on this: two `u32` and six pointers leave no room for padding.
-const _: () = assert!(size_of::<HostApi>() == 8 + 6 * size_of::<usize>());
+// `as_bytes` relies on this: two `u32` and eight pointers leave no room for padding.
+const _: () = assert!(size_of::<HostApi>() == 8 + size_of::<[usize; 8]>());
 
 impl HostApi {
     /// Size of this version's table in bytes, for the `size` field.

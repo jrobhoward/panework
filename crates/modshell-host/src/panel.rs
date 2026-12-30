@@ -8,8 +8,9 @@ use egui::{
     Context, CursorIcon, Event, EventFilter, Id, Mesh, OpenUrl, Rect, RichText, Sense, Shape, Ui,
     Vec2, pos2,
 };
+use modshell_abi::message::Drag;
 use modshell_abi::{FrameIn, FrameOut, ImeArea};
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 use crate::frame_times::FrameTimes;
 use crate::input::{InputTracker, PanelView, modifier_bits};
@@ -42,6 +43,9 @@ struct Drawn {
     rect: Rect,
     /// What the module was told, without the events.
     input: FrameIn,
+    /// What was dragged over it, and whether the module accepts that.
+    drag: Option<Drag>,
+    accepts: bool,
     /// [`Module::redraws`] from before it was drawn.
     redraws: u64,
     /// When the module wants to draw again, in egui's time.
@@ -163,8 +167,19 @@ impl Panel {
                 focused = true;
             }
             let frame_in = self.frame_in(ui, rect, focused, input.events);
-            if !self.reuse(ui.ctx(), rect, frame_nr, &frame_in) {
-                self.draw(ui.ctx(), rect, frame_nr, frame_in)?;
+            // Also true while the pointer drags something out of another panel.
+            let pointer = ui.input(|input| input.pointer.latest_pos());
+            let pointer = pointer.filter(|_| response.contains_pointer());
+            let pointer = pointer.map(|pos| (pos - rect.min).into());
+            let registry = self.module.registry().map(|(registry, _)| registry);
+            let drags = registry.as_ref().map(|registry| &registry.drags);
+            let drag = drags.and_then(|drags| drags.at(&self.panel_id, pointer));
+            let drag_pos = drag.as_ref().map(|drag| drag.pos);
+            if !self.reuse(ui.ctx(), rect, frame_nr, &frame_in, &drag) {
+                self.draw(ui.ctx(), rect, frame_nr, frame_in, drag)?;
+            }
+            if let (Some(drags), Some(pos), Some(drawn)) = (drags, drag_pos, &self.drawn) {
+                drags.report(&self.panel_id, pos, drawn.accepts);
             }
         }
 
@@ -199,7 +214,14 @@ impl Panel {
 
     /// Shows what the module drew last once more, if it would not draw anything else now. A reason that is
     /// missing here leaves old content on the screen.
-    fn reuse(&mut self, ctx: &Context, rect: Rect, frame_nr: u64, now: &FrameIn) -> bool {
+    fn reuse(
+        &mut self,
+        ctx: &Context,
+        rect: Rect,
+        frame_nr: u64,
+        now: &FrameIn,
+        drag: &Option<Drag>,
+    ) -> bool {
         let Some(drawn) = &mut self.drawn else {
             return false;
         };
@@ -211,6 +233,7 @@ impl Panel {
                 ..now.clone()
             };
         let reuse = same_input
+            && drawn.drag == *drag
             && drawn.rect == rect
             // Otherwise it was hidden, and has missed what the pointer did.
             && frame_nr == drawn.shown_in + 1
@@ -234,14 +257,16 @@ impl Panel {
         rect: Rect,
         frame_nr: u64,
         mut input: FrameIn,
+        drag: Option<Drag>,
     ) -> Result<(), HostError> {
         let start = Instant::now();
         // Before the call, since the module can ask for a redraw meanwhile.
         let mut redraws = self.module.redraws();
-        let frame = self.module.frame(&input)?;
+        let (frame, accepts) = self.call_module(&input, &drag)?;
         self.frames += 1;
         // Panels of a module share its state, so the others may look different after this input.
-        if !input.events.is_empty() && self.module.has_other_panels() {
+        let has_input = !input.events.is_empty() || drag.is_some();
+        if has_input && self.module.has_other_panels() {
             let before = self.module.request_redraw();
             if before == redraws {
                 // Not meant for this panel.
@@ -249,13 +274,38 @@ impl Panel {
             }
         }
         input.events.clear();
-        self.drawn = Some(self.prepare(ctx, rect, frame_nr, redraws, input, frame)?);
+        let mut drawn = self.prepare(ctx, rect, frame_nr, redraws, input, frame)?;
+        drawn.drag = drag;
+        drawn.accepts = accepts;
+        self.drawn = Some(drawn);
         let elapsed = start.elapsed();
         self.times.add(elapsed);
         if elapsed > SLOW_FRAME {
             warn!(module = self.module.name(), panel = %self.panel_id, ?elapsed, "slow frame");
         }
         Ok(())
+    }
+
+    /// Has the module draw. Also returns whether it accepts what is dragged over the panel.
+    fn call_module(
+        &self,
+        input: &FrameIn,
+        drag: &Option<Drag>,
+    ) -> Result<(FrameOut, bool), HostError> {
+        let Some((registry, index)) = self.module.registry() else {
+            return Ok((self.module.frame(input)?, false));
+        };
+        if let Some(drag) = drag
+            && let Err(error) = self.module.drag(drag)
+        {
+            // If it failed, the frame says so too.
+            debug!(panel = %self.panel_id, "was not told about a drag: {error}");
+        }
+        registry.drags.set_drawing(Some((index, &self.panel_id)));
+        let frame = self.module.frame(input);
+        let accepts = registry.drags.accepts();
+        registry.drags.set_drawing(None);
+        Ok((frame?, accepts))
     }
 
     fn frame_in(
@@ -327,6 +377,8 @@ impl Panel {
             redraws,
             repaint_at: repaint_after.map(|delay| input.time + delay.as_secs_f64()),
             input,
+            drag: None,
+            accepts: false,
             meshes,
             cursor: cursor_icon(frame.cursor),
             ime: frame.ime.and_then(|area| ime_output(area, offset)),

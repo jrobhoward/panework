@@ -174,6 +174,8 @@ Rules:
 | 6 | `RESTORE_STATE` | bytes | empty |
 | 7 | `SERVICE_CHANGED` | `{ service }` | empty. Older modules may not know it |
 | 8 | `SELECTION_CHANGED` | `{ items: [{ kind, data }] }` | empty. Older modules may not know it |
+| 9 | `DRAG` | `{ pos, kinds, dropped }`, right before the `FRAME` of the panel under the pointer | empty. Older modules may not know it |
+| 10 | `DRAG_ENDED` | `{ accepted }` | empty |
 
 ### 5.3 Host function table (module to host)
 
@@ -193,6 +195,8 @@ pub struct HostApi {
     pub request_repaint: unsafe extern "C" fn(ctx: *mut c_void), // any thread
     pub service_changed: unsafe extern "C" fn(ctx: *mut c_void, service: *const u8, len: usize) -> i32,
     pub set_selection: unsafe extern "C" fn(ctx: *mut c_void, selection: *const u8, len: usize) -> i32,
+    pub start_drag: unsafe extern "C" fn(ctx: *mut c_void, drag: *const u8, len: usize) -> i32,
+    pub accept_drop: unsafe extern "C" fn(ctx: *mut c_void) -> i32,
     // Only ever append new functions here.
 }
 ```
@@ -251,6 +255,10 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
   The module is told again after the frame.
 - Selecting the same again does nothing. A module can clear only its own selection, so one with nothing
   selected does not undo that of another. The selection is cleared if its module fails.
+- A module can start a drag only while one of its panels is drawn. In each frame, the panel under the pointer
+  is told the kinds, and its module calls `accept_drop` if it wants them. When the user lets go over a panel
+  that accepts, it gets the items in the next frame, so a quick movement can't miss it.
+- Items of the kind `text` belong to no module. Any module can offer and accept them.
 - `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
   the user did something, and when the shell closes. An empty state changes nothing.
 - State that a module refuses, or that makes it panic, is moved to another file name and reported. A
@@ -387,15 +395,15 @@ frames, and a test proves that nothing stays out of date. The time for `search` 
 `cargo xtask measure`, no longer grows with the length of the notes when nothing changes.
 
 ### Phase 7: drag and drop between modules
-- [ ] A module starts a drag with items like those of the selection, and a label. The host draws the label at
+- [x] A module starts a drag with items like those of the selection, and a label. The host draws the label at
       the pointer, across panels.
-- [ ] The panel under the pointer hears the position and the types on offer, and answers whether it accepts
-      them. It gets the bytes only when they are dropped. Today, only the panel where a drag began sees the
-      pointer.
-- [ ] Escape, leaving the window, and a panel that closes or fails all end the drag. The source learns
+- [x] The panel under the pointer hears the position and the types on offer, and answers whether it accepts
+      them. It gets the bytes only when they are dropped.
+- [x] Escape, leaving the window, and a panel that closes or fails all end the drag. The source learns
       whether the items were accepted.
 - [ ] Files dropped from the desktop arrive the same way, as paths.
-- [ ] New input events change the wire format, so `abi` goes up.
+- [x] `abi` stays at 1. The plan was to add input events, which would change the wire format and break all
+      modules. New messages and host functions do the same, and older modules just accept nothing.
 
 **Gate:** a note can be dragged from `search` into a panel of another module, on another egui version. A
 target that panics during a drop does not stop the shell. A person tries it, including dropping a file.

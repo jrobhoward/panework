@@ -158,6 +158,12 @@ impl Catalogue {
         self.registry.take_panels_to_show()
     }
 
+    /// Shows what is dragged from one panel to another at the pointer, and finds out where it goes. Call it in
+    /// every frame, after the panels.
+    pub fn show_drag(&self) {
+        self.registry.show_drag();
+    }
+
     /// Tells modules which of the services they use have changed since the last time, and what is selected
     /// if that changed. A module that fails in response is listed as a problem. Call it after every frame,
     /// before [`Catalogue::take_panels_to_show`].

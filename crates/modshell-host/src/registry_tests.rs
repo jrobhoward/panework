@@ -59,4 +59,15 @@ proptest! {
         }
         registry.deliver_changes();
     }
+
+    #[test]
+    fn start_drag____arbitrary_bytes____is_taken_or_refused(bytes: Vec<u8>) {
+        let registry = registry();
+        registry.drags.set_drawing(Some((0, "p")));
+
+        let code = registry.start_drag(0, &bytes);
+
+        let is_valid = decode::<DragStart>(&bytes).is_ok();
+        prop_assert_eq!(code == status::OK, is_valid);
+    }
 }

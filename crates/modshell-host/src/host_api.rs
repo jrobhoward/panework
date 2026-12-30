@@ -1,5 +1,6 @@
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, ThreadId};
@@ -51,6 +52,13 @@ impl HostContext {
         before
     }
 
+    /// The registry and the index of the module in it. `None` on other threads, since registries are kept
+    /// for each thread.
+    pub(crate) fn registry(&self) -> Option<(Rc<Registry>, usize)> {
+        let caller = self.caller?;
+        Some((registry::find(caller.registry)?, caller.module))
+    }
+
     pub(crate) fn redraws(&self) -> u64 {
         self.redraws.load(Ordering::Acquire)
     }
@@ -67,6 +75,8 @@ impl HostContext {
             request_repaint,
             service_changed,
             set_selection,
+            start_drag,
+            accept_drop,
         }
     }
 }
@@ -94,9 +104,7 @@ fn with_registry(context: &HostContext, body: impl FnOnce(&Registry, usize) -> i
     if thread::current().id() != context.ui_thread {
         return status::WRONG_THREAD;
     }
-    let caller = context.caller;
-    let found = caller.and_then(|caller| Some((registry::find(caller.registry)?, caller.module)));
-    match found {
+    match context.registry() {
         Some((registry, module)) => body(&registry, module),
         None => status::NOT_FOUND,
     }
@@ -215,6 +223,33 @@ unsafe extern "C" fn set_selection(ctx: *mut c_void, selection: *const u8, len: 
             Some(selection) => registry.set_selection(module, selection),
             None => status::INTERNAL,
         })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `drag` is null or points to `len` bytes.
+unsafe extern "C" fn start_drag(ctx: *mut c_void, drag: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the bytes unchanged until this function returns.
+    let drag = unsafe { bytes(drag, len) };
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| match drag {
+            Some(drag) => registry.start_drag(module, drag),
+            None => status::INTERNAL,
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table.
+unsafe extern "C" fn accept_drop(ctx: *mut c_void) -> i32 {
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| registry.drags.accept(module))
     };
     // SAFETY: passed on from the caller.
     unsafe { with_context(ctx, body) }

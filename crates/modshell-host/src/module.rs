@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use egui::Context;
-use modshell_abi::message::{CommandRequest, ServiceChange};
+use modshell_abi::message::{CommandRequest, Drag, DragEnd, ServiceChange};
 use modshell_abi::{FrameIn, FrameOut, decode, encode, message};
 use rustbridge_consumer::{
     ConsumerResult, LifecycleState, LogCallbackFn, LogLevel, NativePlugin, NativePluginLoader,
@@ -14,6 +14,7 @@ use rustbridge_consumer::{
 use tracing::{debug, error, info, trace, warn};
 
 use crate::host_api::{Caller, HostContext};
+use crate::registry::Registry;
 use crate::{HostError, Trust};
 
 /// A loaded module. Clones refer to the same one.
@@ -114,6 +115,11 @@ impl Module {
         self.panels.set(self.panels.get() + 1);
     }
 
+    /// The registry and the index of the module in it, unless it was loaded without a catalogue.
+    pub(crate) fn registry(&self) -> Option<(Rc<Registry>, usize)> {
+        self.context.registry()
+    }
+
     pub(crate) fn has_other_panels(&self) -> bool {
         self.panels.get() > 1
     }
@@ -158,6 +164,18 @@ impl Module {
     /// `selection` is an encoded `Selection`.
     pub(crate) fn selection_changed(&self, selection: &[u8]) -> Result<(), HostError> {
         self.change(message::SELECTION_CHANGED, selection).map(drop)
+    }
+
+    /// Tells the module what is over the panel that it draws next. One that doesn't know this message accepts
+    /// nothing.
+    pub(crate) fn drag(&self, drag: &Drag) -> Result<(), HostError> {
+        let request = encode(drag).map_err(|error| self.error(error))?;
+        self.call(message::DRAG, &request).map(drop)
+    }
+
+    pub(crate) fn drag_ended(&self, accepted: bool) -> Result<(), HostError> {
+        let request = encode(&DragEnd { accepted }).map_err(|error| self.error(error))?;
+        self.change(message::DRAG_ENDED, &request).map(drop)
     }
 
     pub(crate) fn save_state(&self) -> Result<Vec<u8>, HostError> {

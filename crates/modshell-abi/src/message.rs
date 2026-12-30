@@ -22,6 +22,18 @@ pub const SERVICE_CHANGED: u32 = 7;
 /// Tells a module what is selected now, unless it selected that itself. Request: [`Selection`].
 /// Response: empty. A module may not know this message.
 pub const SELECTION_CHANGED: u32 = 8;
+/// Tells a module that something is dragged over the panel, or dropped on it, whose [`FRAME`] comes right
+/// after this. It counts for that frame only. Request: [`Drag`]. Response: empty. A module may not know
+/// this message, and then accepts nothing.
+pub const DRAG: u32 = 9;
+/// Tells a module that the drag it started has ended. Request: [`DragEnd`]. Response: empty.
+pub const DRAG_ENDED: u32 = 10;
+
+/// Kinds of items that don't belong to a module. Any module can offer and accept them.
+pub mod kind {
+    /// Text, in UTF-8.
+    pub const TEXT: &str = "text";
+}
 
 /// Request of [`SERVICE`], and of [`HostApi::call_service`](crate::HostApi::call_service).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,4 +76,31 @@ pub struct SelectionItem {
     /// The item, in a format that belongs to the kind.
     #[serde(with = "serde_bytes")]
     pub data: Vec<u8>,
+}
+
+/// Request of [`HostApi::start_drag`](crate::HostApi::start_drag).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DragStart {
+    /// What to show at the pointer.
+    pub label: String,
+    /// What is dragged. Several items can be the same thing in different forms.
+    pub items: Vec<SelectionItem>,
+}
+
+/// Request of [`DRAG`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Drag {
+    /// Where the pointer is, in logical points from the panel's top-left corner.
+    pub pos: [f32; 2],
+    /// The kinds of the items.
+    pub kinds: Vec<String>,
+    /// The items, once they are dropped here.
+    pub dropped: Option<Vec<SelectionItem>>,
+}
+
+/// Request of [`DRAG_ENDED`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DragEnd {
+    /// Whether a panel took the items.
+    pub accepted: bool,
 }

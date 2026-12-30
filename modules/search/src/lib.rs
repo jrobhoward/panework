@@ -4,8 +4,10 @@
 
 use std::mem;
 
-use modshell_sdk::egui::{CentralPanel, ScrollArea, TextEdit, TextStyle, TextWrapMode, Ui};
-use modshell_sdk::{CallError, Host, SelectionItem, UiModule, export_module};
+use modshell_sdk::egui::{
+    Button, CentralPanel, ScrollArea, Sense, TextEdit, TextStyle, TextWrapMode, Ui,
+};
+use modshell_sdk::{CallError, Host, SelectionItem, UiModule, export_module, kind};
 use serde::Deserialize;
 
 const STORE: &str = "notes.store";
@@ -104,8 +106,15 @@ impl Search {
             for note in shown.iter().filter_map(|index| cache.notes.get(*index)) {
                 let selected = self.selected == Some(note.id);
                 // Two notes can have the same title.
-                let clicked = ui.push_id(note.id, |ui| ui.selectable_label(selected, &note.title));
-                if clicked.inner.clicked() {
+                let row = Button::selectable(selected, &note.title).sense(Sense::click_and_drag());
+                let row = ui.push_id(note.id, |ui| ui.add(row)).inner;
+                if row.drag_started() {
+                    let result = drag(host, note);
+                    self.error = result
+                        .err()
+                        .map(|error| format!("The note can't be dragged: {error}."));
+                }
+                if row.clicked() {
                     let result = open(host, note.id);
                     self.error = result
                         .err()
@@ -126,6 +135,19 @@ fn list(host: &Host) -> Result<Vec<Note>, String> {
 fn open(host: &Host, id: u64) -> Result<(), CallError> {
     host.call_service(STORE, "select", id.to_string().as_bytes())?;
     host.run_command("notes.show")
+}
+
+/// Lets the user drag a note to another panel, as a note and as text.
+fn drag(host: &Host, note: &Note) -> Result<(), CallError> {
+    let item = |kind: &str, data: &str| SelectionItem {
+        kind: kind.to_owned(),
+        data: data.as_bytes().to_vec(),
+    };
+    let items = [
+        item("notes.note", &note.id.to_string()),
+        item(kind::TEXT, &note.text),
+    ];
+    host.start_drag(&note.title, &items)
 }
 
 impl Cache {

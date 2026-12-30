@@ -4,7 +4,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use modshell_abi::message::{
-    CommandRequest, Selection, SelectionItem, ServiceChange, ServiceRequest,
+    CommandRequest, Drag, DragEnd, Selection, SelectionItem, ServiceChange, ServiceRequest,
 };
 use modshell_abi::{FrameIn, HostApi, decode, encode, message};
 use rustbridge::{
@@ -13,7 +13,7 @@ use rustbridge::{
 };
 
 use crate::panel::PanelContext;
-use crate::{Host, ServiceError, StateError, UiModule, egui};
+use crate::{Host, ServiceError, StateError, UiModule, drag, egui};
 
 /// Connects a [`UiModule`] to rustbridge. Used by [`export_module!`](crate::export_module).
 pub struct ModulePlugin<M>(PhantomData<fn() -> M>);
@@ -41,6 +41,8 @@ impl<M: UiModule> Plugin for ModulePlugin<M> {
         register_binary_handler(message::RESTORE_STATE, restore_state);
         register_binary_handler(message::SERVICE_CHANGED, service_changed);
         register_binary_handler(message::SELECTION_CHANGED, selection_changed);
+        register_binary_handler(message::DRAG, drag_over);
+        register_binary_handler(message::DRAG_ENDED, drag_ended);
         Ok(())
     }
 
@@ -71,6 +73,7 @@ trait DynModule {
     ) -> Result<Vec<u8>, ServiceError>;
     fn service_changed(&mut self, service: &str, host: &Host);
     fn selection_changed(&mut self, items: &[SelectionItem], host: &Host);
+    fn drag_ended(&mut self, accepted: bool, host: &Host);
     fn save_state(&mut self) -> Vec<u8>;
     fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError>;
 }
@@ -100,6 +103,10 @@ impl<M: UiModule> DynModule for M {
 
     fn selection_changed(&mut self, items: &[SelectionItem], host: &Host) {
         UiModule::selection_changed(self, items, host);
+    }
+
+    fn drag_ended(&mut self, accepted: bool, host: &Host) {
+        UiModule::drag_ended(self, accepted, host);
     }
 
     fn save_state(&mut self) -> Vec<u8> {
@@ -171,6 +178,8 @@ fn frame(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError>
             .entry(panel_id.clone())
             .or_insert_with(PanelContext::new);
         let output = panel.run(input, |ui| module.ui(&panel_id, ui, host));
+        // It was for this frame only.
+        drag::set(None);
         encode(&output).map_err(handler_error)
     })
 }
@@ -208,6 +217,20 @@ fn selection_changed(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, 
     let Selection { items } = decode(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         runtime.module.selection_changed(&items, &runtime.host);
+        Ok(Vec::new())
+    })
+}
+
+fn drag_over(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let drag: Drag = decode(request).map_err(handler_error)?;
+    drag::set(Some(drag));
+    Ok(Vec::new())
+}
+
+fn drag_ended(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let DragEnd { accepted } = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        runtime.module.drag_ended(accepted, &runtime.host);
         Ok(Vec::new())
     })
 }

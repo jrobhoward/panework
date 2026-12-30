@@ -608,6 +608,75 @@ fn start____notes_missing____search_is_a_problem() {
     assert!(!window.shows("Edit"));
 }
 
+#[test]
+fn search____open_note_dragged_to_the_editor____stays_as_it_is() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    window.type_text("apples");
+
+    window.frame(vec![Event::PointerMoved(RESULT)]);
+    window.frame(vec![button(RESULT, true)]);
+    window.frame(vec![Event::PointerMoved(RESULT + vec2(20.0, 0.0))]);
+    window.frame(vec![Event::PointerMoved(EDITOR)]);
+    window.frame(vec![button(EDITOR, false)]);
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+
+    window.click(EDITOR);
+    assert_eq!(window.text().as_deref(), Some("apples"));
+}
+
+/// From the module on egui 0.35 to the one on egui 0.38.
+#[test]
+fn search____result_dragged_to_the_editor____adds_its_text() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    window.type_text("apples");
+    window.click_text("File");
+    window.click_text("New note");
+    window.type_text("pears");
+
+    window.frame(vec![Event::PointerMoved(RESULT)]);
+    window.frame(vec![button(RESULT, true)]);
+    window.frame(vec![Event::PointerMoved(RESULT + vec2(20.0, 0.0))]);
+    window.frame(vec![Event::PointerMoved(EDITOR)]);
+    // The label at the pointer, which the shell draws.
+    assert!(window.shows("apples"));
+    window.frame(vec![button(EDITOR, false)]);
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+
+    assert!(!window.shows("apples"));
+    window.click(EDITOR);
+    assert_eq!(window.text().as_deref(), Some("pears\napples"));
+}
+
+#[test]
+fn crashy____text_dragged_to_the_editor____is_added() {
+    let modules = ModulesDir::new().with_module("notes").with_module("crashy");
+    let mut window = Window::new(modules);
+    window.shell.open_tab("crashy.main".to_owned());
+    window.click(EDITOR);
+    window.type_text("apples");
+    // The button "Drag me", in the lower panel.
+    let handle = pos2(25.0, split_height() + 118.0);
+
+    window.frame(vec![Event::PointerMoved(handle)]);
+    window.frame(vec![button(handle, true)]);
+    window.frame(vec![Event::PointerMoved(handle + vec2(20.0, 0.0))]);
+    window.frame(vec![Event::PointerMoved(EDITOR)]);
+    assert!(window.shows("a label"));
+    window.frame(vec![button(EDITOR, false)]);
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+
+    window.click(EDITOR);
+    assert_eq!(window.text().as_deref(), Some("apples\na text"));
+}
+
 /// The first note in the list.
 const FIRST_NOTE: Pos2 = pos2(40.0, 95.0);
 

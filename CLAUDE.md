@@ -13,9 +13,9 @@ questions. This file holds the rules for working on it.
 
 **Current state:** phases 1 to 4 passed on macOS. Phase 5 is done except for what needs a person or another
 system: Japanese input, several monitors, and everything on Linux and Windows, where nothing has been
-built. `FINDINGS.md` has the results and what to do next. The tasks of
-phase 6 are done, and its gate passed in tests on macOS; the user has not confirmed it in the window yet.
-Phases 7 and 8 are proposed in `PLAN.md`. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
+built. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
+macOS. Phase 7 has been started: dragging between modules is done, files from the desktop are not. Phase 8
+is proposed in `PLAN.md`. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
 

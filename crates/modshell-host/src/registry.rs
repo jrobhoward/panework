@@ -4,15 +4,16 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 use egui::Context;
-use modshell_abi::message::{Selection, ServiceRequest};
+use modshell_abi::message::{DragStart, Selection, ServiceRequest};
 use modshell_abi::{decode, encode, status};
 use modshell_manifest::{Command, ModuleManifest};
 use tracing::{debug, warn};
 
+use crate::drag::Drags;
 use crate::host_api::Caller;
 use crate::{HostError, Module, Problem, StateDir, Trust};
 
-/// Largest selection, in bytes. It is copied to every loaded module.
+/// Largest selection, in bytes, since it is copied to every loaded module. Also the limit for a drag.
 const MAX_SELECTION_SIZE: usize = 1024 * 1024;
 
 /// The modules and what goes on between them.
@@ -34,6 +35,7 @@ pub(crate) struct Registry {
     selection: RefCell<(Selection, Option<usize>)>,
     /// Whether the modules don't know the selection yet.
     selection_changed: Cell<bool>,
+    pub(crate) drags: Drags,
 }
 
 /// A usable module.
@@ -118,6 +120,7 @@ impl Registry {
             changed: RefCell::default(),
             selection: RefCell::default(),
             selection_changed: Cell::new(false),
+            drags: Drags::default(),
         });
         REGISTRIES.with(|registries| {
             registries.borrow_mut().insert(id, Rc::downgrade(&registry));
@@ -314,6 +317,35 @@ impl Registry {
         self.selection_changed.set(true);
         self.ctx.request_repaint();
         status::OK
+    }
+
+    /// Starts to drag something from the panel that is being drawn. Returns a code from [`status`].
+    pub(crate) fn start_drag(&self, caller: usize, drag: &[u8]) -> i32 {
+        let id = &self.entries[caller].manifest.id;
+        if drag.len() > MAX_SELECTION_SIZE {
+            warn!(module = %id, size = drag.len(), "started a drag that is too large");
+            return status::INTERNAL;
+        }
+        let drag: DragStart = match decode(drag) {
+            Ok(drag) => drag,
+            Err(error) => {
+                warn!(module = %id, "started a drag that can't be read: {error}");
+                return status::INTERNAL;
+            }
+        };
+        let code = self.drags.start(caller, drag);
+        self.ctx.request_repaint();
+        code
+    }
+
+    /// Moves a drag on after all panels were shown, and tells the module that started it when it ends.
+    pub(crate) fn show_drag(&self) {
+        let Some(ended) = self.drags.advance(&self.ctx) else {
+            return;
+        };
+        if let Some(module) = self.entries[ended.module].loaded() {
+            self.tell(&module, |module| module.drag_ended(ended.accepted));
+        }
     }
 
     /// Tells the loaded modules what has changed: services that they use, and the selection. Not while a

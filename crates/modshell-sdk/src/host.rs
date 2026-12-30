@@ -2,10 +2,11 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 
-use modshell_abi::message::{Selection, SelectionItem, ServiceRequest};
+use modshell_abi::message::{DragStart, Selection, SelectionItem, ServiceRequest};
 use modshell_abi::{HostApi, encode, status};
 
-use crate::CallError;
+use crate::egui::Rect;
+use crate::{CallError, DropZone, drag};
 
 /// The shell, as seen by a module. Cheap to clone, and can be moved to other threads.
 #[derive(Debug, Clone)]
@@ -111,6 +112,46 @@ impl Host {
         let code =
             unsafe { (self.api.set_selection)(self.api.ctx, selection.as_ptr(), selection.len()) };
         check(code)
+    }
+
+    /// Starts to drag items out of the panel that is being drawn. Call it from
+    /// [`UiModule::ui`](crate::UiModule::ui), when a widget's `drag_started()` is true. The shell shows
+    /// `label` at the pointer. Panels of all modules can accept the items, also those of this one.
+    ///
+    /// Several items can be the same thing in different forms, such as a note and its [`kind::TEXT`]. The
+    /// receiver then picks the one it knows.
+    ///
+    /// [`UiModule::drag_ended`](crate::UiModule::drag_ended) tells how it ended.
+    ///
+    /// [`kind::TEXT`]: crate::kind::TEXT
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError::NotFound`] if no panel of this module is being drawn, [`CallError::Busy`] if
+    /// something is being dragged already, and [`CallError::Internal`] if the items are over 1 MiB in all.
+    pub fn start_drag(&self, label: &str, items: &[SelectionItem]) -> Result<(), CallError> {
+        let start = DragStart {
+            label: label.to_owned(),
+            items: items.to_vec(),
+        };
+        let start = encode(&start).map_err(|_| CallError::Internal)?;
+        // SAFETY: the table is valid until the process exits, and `start` until the call returns.
+        let code = unsafe { (self.api.start_drag)(self.api.ctx, start.as_ptr(), start.len()) };
+        check(code)
+    }
+
+    /// Accepts items of these kinds that the user drags to `rect`, a part of the panel that is being drawn.
+    /// Call it in every frame. Only the kinds are known until the user lets go.
+    ///
+    /// All dropped items are returned, also those of other kinds. Their data comes from another module:
+    /// check it.
+    pub fn drop_zone(&self, rect: Rect, kinds: &[&str]) -> DropZone {
+        drag::zone(rect, kinds, || {
+            // SAFETY: the table is valid until the process exits.
+            let code = unsafe { (self.api.accept_drop)(self.api.ctx) };
+            // Fails only outside of a panel, and nothing is dragged there.
+            let _ = check(code);
+        })
     }
 
     /// Asks the shell to draw the module's panels again soon. Can be called on any thread.

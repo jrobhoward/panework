@@ -10,6 +10,7 @@
 
 mod bundle;
 mod catalogue;
+mod drag;
 mod error;
 mod frame_times;
 mod host_api;

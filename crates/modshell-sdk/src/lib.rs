@@ -23,6 +23,7 @@
 //!
 //! Never build a module with `panic = "abort"`: a panic would then end the whole shell.
 
+mod drag;
 mod error;
 mod host;
 mod input;
@@ -41,13 +42,14 @@ compile_error!("turn on only one egui version; `egui-038` is a default feature")
 #[cfg(not(any(feature = "egui-035", feature = "egui-038")))]
 compile_error!("turn on the feature of one egui version");
 
+pub use drag::DropZone;
 #[cfg(feature = "egui-035")]
 pub use egui_035 as egui;
 #[cfg(all(feature = "egui-038", not(feature = "egui-035")))]
 pub use egui_038 as egui;
 pub use error::{CallError, ServiceError, StateError};
 pub use host::Host;
-pub use modshell_abi::message::SelectionItem;
+pub use modshell_abi::message::{SelectionItem, kind};
 pub use plugin::ModulePlugin;
 
 /// A module that draws panels.
@@ -105,6 +107,10 @@ pub trait UiModule: Default + 'static {
     /// from another module: check it. A module that is loaded later is told what is selected at that time.
     /// The same selection can arrive twice.
     fn selection_changed(&mut self, _items: &[SelectionItem], _host: &Host) {}
+
+    /// The drag that this module began with [`Host::start_drag`] has ended. `accepted` tells whether a panel
+    /// took the items. By default, nothing happens.
+    fn drag_ended(&mut self, _accepted: bool, _host: &Host) {}
 
     /// The state to keep until the shell runs again. It is asked for now and then, and when the shell
     /// closes. An empty result leaves the state that was saved before as it is.

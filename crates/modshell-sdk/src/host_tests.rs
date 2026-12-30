@@ -33,6 +33,11 @@ unsafe extern "C" fn no_change(ctx: *mut c_void, _data: *const u8, _len: usize) 
     unsafe { *ctx.cast::<i32>() }
 }
 
+unsafe extern "C" fn no_drop(ctx: *mut c_void) -> i32 {
+    // SAFETY: the tests pass a pointer to a number.
+    unsafe { *ctx.cast::<i32>() }
+}
+
 unsafe extern "C" fn no_repaint(_ctx: *mut c_void) {}
 
 fn host(code: &mut i32) -> Host {
@@ -45,6 +50,8 @@ fn host(code: &mut i32) -> Host {
         request_repaint: no_repaint,
         service_changed: no_change,
         set_selection: no_change,
+        start_drag: no_change,
+        accept_drop: no_drop,
     })
 }
 
@@ -77,5 +84,6 @@ fn calls____refused____return_the_reason() {
         assert_eq!(host.run_command("a"), Err(reason));
         assert_eq!(host.service_changed("a"), Err(reason));
         assert_eq!(host.set_selection(&[]), Err(reason));
+        assert_eq!(host.start_drag("a", &[]), Err(reason));
     }
 }

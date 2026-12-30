@@ -9,7 +9,8 @@ use std::fmt::Debug;
 
 use modshell_abi::cursor;
 use modshell_abi::message::{
-    self, CommandRequest, Selection, SelectionItem, ServiceChange, ServiceRequest,
+    self, CommandRequest, Drag, DragEnd, DragStart, Selection, SelectionItem, ServiceChange,
+    ServiceRequest,
 };
 use modshell_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
@@ -42,9 +43,11 @@ fn constants____abi_version_1____keep_their_values() {
             message::SAVE_STATE,
             message::RESTORE_STATE,
             message::SERVICE_CHANGED,
-            message::SELECTION_CHANGED
+            message::SELECTION_CHANGED,
+            message::DRAG,
+            message::DRAG_ENDED
         ],
-        [1, 2, 3, 4, 5, 6, 7, 8]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     );
     assert_eq!(
         [
@@ -258,6 +261,32 @@ fn selection____encoded____has_pinned_bytes() {
         &Selection { items: vec![item] },
         &[1, 3, b'a', b'.', b'b', 2, 7, 8],
     );
+}
+
+#[test]
+fn drag____encoded____has_pinned_bytes() {
+    let item = SelectionItem {
+        kind: message::kind::TEXT.into(),
+        data: vec![7],
+    };
+    let start = DragStart {
+        label: "l".into(),
+        items: vec![item.clone()],
+    };
+    let mut drag = Drag {
+        pos: [1.0, 2.0],
+        kinds: vec!["k".into()],
+        dropped: None,
+    };
+
+    assert_encoding(&start, b"\x01l\x01\x04text\x01\x07");
+    assert_encoding(&drag, &[&ONE[..], &TWO, b"\x01\x01k\x00"].concat());
+    drag.dropped = Some(vec![item]);
+    assert_encoding(
+        &drag,
+        &[&ONE[..], &TWO, b"\x01\x01k\x01\x01\x04text\x01\x07"].concat(),
+    );
+    assert_encoding(&DragEnd { accepted: true }, &[1]);
 }
 
 #[test]

@@ -192,6 +192,7 @@ impl Shell {
         let chosen = bar.show(ui, |ui| self.menus.show(ui, &problems, &can_run));
         let chosen = chosen.inner;
         self.draw_panels(ui);
+        self.panels.catalogue.show_drag();
         // All of this comes last because egui takes the focus from a panel that is drawn in the same
         // frame as a click elsewhere, such as one on the menu.
         match chosen {
