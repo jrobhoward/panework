@@ -1,6 +1,7 @@
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, ThreadId};
 
 use egui::Context;
@@ -11,8 +12,11 @@ use crate::HostError;
 use crate::registry::{self, Registry};
 
 /// What `HostApi::ctx` points to. One for each module.
+#[derive(Debug)]
 pub(crate) struct HostContext {
     egui: Context,
+    /// Counts the reasons to draw the module's panels again.
+    redraws: AtomicU64,
     ui_thread: ThreadId,
     /// `None` for a module that was loaded without a catalogue, and so can reach no others.
     caller: Option<Caller>,
@@ -32,9 +36,23 @@ impl HostContext {
     pub(crate) fn new(egui: Context, caller: Option<Caller>) -> Self {
         Self {
             egui,
+            redraws: AtomicU64::new(0),
             ui_thread: thread::current().id(),
             caller,
         }
+    }
+
+    /// Has the module's panels drawn again, instead of reusing what they drew last. Can be called on any
+    /// thread. Returns the count from before.
+    pub(crate) fn request_redraw(&self) -> u64 {
+        // Counted first, so that the frame this asks for can't miss it.
+        let before = self.redraws.fetch_add(1, Ordering::AcqRel);
+        self.egui.request_repaint();
+        before
+    }
+
+    pub(crate) fn redraws(&self) -> u64 {
+        self.redraws.load(Ordering::Acquire)
     }
 
     /// The table for one module. The context has to live until the process exits, as the module may
@@ -162,7 +180,7 @@ unsafe extern "C" fn request_repaint(ctx: *mut c_void) {
     // SAFETY: passed on from the caller.
     unsafe {
         with_context(ctx, |context| {
-            context.egui.request_repaint();
+            context.request_redraw();
             status::OK
         })
     };

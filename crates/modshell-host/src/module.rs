@@ -29,6 +29,9 @@ pub struct Module {
     plugin: &'static NativePlugin,
     /// Whether a call is running. Modules can call each other, and so reach one that is waiting.
     busy: Rc<Cell<bool>>,
+    context: &'static HostContext,
+    /// How many panels were created.
+    panels: Rc<Cell<usize>>,
 }
 
 /// Marks a module as busy for as long as it lives.
@@ -99,6 +102,8 @@ impl Module {
             name: name.into(),
             plugin,
             busy: Rc::default(),
+            context,
+            panels: Rc::default(),
         })
     }
 
@@ -106,6 +111,24 @@ impl Module {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub(crate) fn add_panel(&self) {
+        self.panels.set(self.panels.get() + 1);
+    }
+
+    pub(crate) fn has_other_panels(&self) -> bool {
+        self.panels.get() > 1
+    }
+
+    /// Has all panels drawn again. Returns the value of [`Module::redraws`] from before.
+    pub(crate) fn request_redraw(&self) -> u64 {
+        self.context.request_redraw()
+    }
+
+    /// Changes whenever the panels have to be drawn again.
+    pub(crate) fn redraws(&self) -> u64 {
+        self.context.redraws()
     }
 
     pub(crate) fn frame(&self, input: &FrameIn) -> Result<FrameOut, HostError> {
@@ -124,12 +147,12 @@ impl Module {
             command_id: command_id.to_owned(),
         };
         let request = encode(&request).map_err(|error| self.error(error))?;
-        self.call(message::COMMAND, &request).map(drop)
+        self.change(message::COMMAND, &request).map(drop)
     }
 
     /// `request` is an encoded `ServiceRequest`.
     pub(crate) fn service(&self, request: &[u8]) -> Result<Vec<u8>, HostError> {
-        self.call(message::SERVICE, request)
+        self.change(message::SERVICE, request)
     }
 
     pub(crate) fn service_changed(&self, service: &str) -> Result<(), HostError> {
@@ -137,7 +160,7 @@ impl Module {
             service: service.to_owned(),
         };
         let request = encode(&change).map_err(|error| self.error(error))?;
-        self.call(message::SERVICE_CHANGED, &request).map(drop)
+        self.change(message::SERVICE_CHANGED, &request).map(drop)
     }
 
     pub(crate) fn save_state(&self) -> Result<Vec<u8>, HostError> {
@@ -145,12 +168,19 @@ impl Module {
     }
 
     pub(crate) fn restore_state(&self, state: &[u8]) -> Result<(), HostError> {
-        self.call(message::RESTORE_STATE, state).map(drop)
+        self.change(message::RESTORE_STATE, state).map(drop)
     }
 
     /// Whether the module panicked. It refuses all calls from then on.
     pub(crate) fn has_failed(&self) -> bool {
         self.plugin.state() == LifecycleState::Failed
+    }
+
+    /// Like [`Module::call`], for messages after which the panels may show something else.
+    fn change(&self, message_id: u32, request: &[u8]) -> Result<Vec<u8>, HostError> {
+        let result = self.call(message_id, request);
+        self.request_redraw();
+        result
     }
 
     fn call(&self, message_id: u32, request: &[u8]) -> Result<Vec<u8>, HostError> {
@@ -159,7 +189,13 @@ impl Module {
         }
         let _running = Running(&self.busy);
         let response = self.plugin.call_raw(message_id, request);
-        response.map_err(|error| self.error(error))
+        response.map_err(|error| {
+            if self.has_failed() {
+                // Each panel finds out, and says so, when it is drawn.
+                self.request_redraw();
+            }
+            self.error(error)
+        })
     }
 
     pub(crate) fn error(&self, reason: impl ToString) -> HostError {

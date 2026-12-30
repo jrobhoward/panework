@@ -47,7 +47,10 @@ fn all(bundles: &Path) -> Result<()> {
         frames(bundles, &name, "search.results", notes, false)?;
     }
 
-    println!("\nModules with one small panel each, all shown at once. Median of 3 processes.\n");
+    println!(
+        "\nModules with small panels, all shown at once. Median of 3 processes. The pointer moves in every\n\
+         frame, so the module under it draws. The others show their last frame.\n"
+    );
     println!(
         "| Modules | Panels each | Find, ms | Load, ms | First frame, ms | Frame p99, ms | Memory, MB |"
     );

@@ -87,8 +87,7 @@ impl Textures {
         Ok(())
     }
 
-    /// Drops textures. egui frees them only after painting the current frame, so meshes in it can
-    /// still use them.
+    /// Drops textures that no mesh uses any more, not even one that is shown again.
     pub(crate) fn free(&mut self, ids: &[u64]) {
         for id in ids {
             self.0.remove(id);

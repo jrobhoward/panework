@@ -5,6 +5,7 @@ use egui_dock::{DockArea, TabViewer};
 use proptest::prelude::*;
 
 use super::*;
+use crate::shell::dock_style;
 
 struct Viewer;
 
@@ -28,7 +29,12 @@ fn draw_with(ctx: &Context, dock: &mut DockState<String>) {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
         ..RawInput::default()
     };
-    let output = ctx.run_ui(input, |ui| DockArea::new(dock).show_inside(ui, &mut Viewer));
+    let output = ctx.run_ui(input, |ui| {
+        let style = dock_style(ui);
+        DockArea::new(dock)
+            .style(style)
+            .show_inside(ui, &mut Viewer);
+    });
     output.drop_without_applying_deltas();
 }
 

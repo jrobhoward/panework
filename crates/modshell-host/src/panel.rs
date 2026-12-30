@@ -1,6 +1,6 @@
-use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
+use std::{fmt, mem};
 
 use egui::emath::GuiRounding as _;
 use egui::output::IMEOutput;
@@ -22,13 +22,25 @@ pub struct Panel {
     input: InputTracker,
     textures: Textures,
     drawn: Option<Drawn>,
+    /// Textures that the module needs no more. They are kept until it draws again, since its last meshes
+    /// can still use them.
+    unused: Vec<u64>,
+    /// How many frames the module has drawn.
+    frames: u64,
     error: Option<HostError>,
 }
 
 /// What the module drew last, ready to paint.
 struct Drawn {
-    /// The shell's frame it was drawn in.
-    frame_nr: u64,
+    /// The shell's frame that showed it last.
+    shown_in: u64,
+    rect: Rect,
+    /// What the module was told, without the events.
+    input: FrameIn,
+    /// [`Module::redraws`] from before it was drawn.
+    redraws: u64,
+    /// When the module wants to draw again, in egui's time.
+    repaint_at: Option<f64>,
     /// Meshes with their clip rectangles, in window coordinates.
     meshes: Vec<(Rect, Arc<Mesh>)>,
     cursor: CursorIcon,
@@ -49,12 +61,15 @@ impl Panel {
     /// A panel of `module`. Create only one for each panel ID of a module.
     #[must_use]
     pub fn new(module: Module, panel_id: impl Into<String>) -> Self {
+        module.add_panel();
         Self {
             module,
             panel_id: panel_id.into(),
             input: InputTracker::default(),
             textures: Textures::default(),
             drawn: None,
+            unused: Vec::new(),
+            frames: 0,
             error: None,
         }
     }
@@ -63,6 +78,13 @@ impl Panel {
     #[must_use]
     pub fn error(&self) -> Option<&HostError> {
         self.error.as_ref()
+    }
+
+    /// How many frames the module has drawn for this panel. A frame of the shell that shows the last one
+    /// again does not count.
+    #[must_use]
+    pub fn frames(&self) -> u64 {
+        self.frames
     }
 
     /// Gives the panel the keyboard focus. It has to be shown in this frame or the next one.
@@ -113,7 +135,7 @@ impl Panel {
         // seen the events by then, and its output must not be thrown away.
         let frame_nr = ui.ctx().cumulative_frame_nr();
         let mut focused = response.has_focus();
-        if self.drawn.as_ref().map(|drawn| drawn.frame_nr) != Some(frame_nr) {
+        if self.drawn.as_ref().map(|drawn| drawn.shown_in) != Some(frame_nr) {
             let view = PanelView {
                 origin: rect.min,
                 hovered: response.hovered(),
@@ -128,8 +150,9 @@ impl Panel {
                 focused = true;
             }
             let frame_in = self.frame_in(ui, rect, focused, input.events);
-            let frame = self.module.frame(&frame_in)?;
-            self.drawn = Some(self.prepare(ui, rect, frame_nr, frame)?);
+            if !self.reuse(ui.ctx(), rect, frame_nr, &frame_in) {
+                self.draw(ui.ctx(), rect, frame_nr, frame_in)?;
+            }
         }
 
         if focused {
@@ -161,6 +184,61 @@ impl Panel {
         Ok(())
     }
 
+    /// Shows what the module drew last once more, if it would not draw anything else now. A reason that is
+    /// missing here leaves old content on the screen.
+    fn reuse(&mut self, ctx: &Context, rect: Rect, frame_nr: u64, now: &FrameIn) -> bool {
+        let Some(drawn) = &mut self.drawn else {
+            return false;
+        };
+        let remaining = drawn.repaint_at.map(|at| at - now.time);
+        // The events are part of this. Those of the last frame were taken out.
+        let same_input = drawn.input
+            == FrameIn {
+                time: drawn.input.time,
+                ..now.clone()
+            };
+        let reuse = same_input
+            && drawn.rect == rect
+            // Otherwise it was hidden, and has missed what the pointer did.
+            && frame_nr == drawn.shown_in + 1
+            && drawn.redraws == self.module.redraws()
+            && remaining.is_none_or(|remaining| remaining > 0.0);
+        if reuse {
+            drawn.shown_in = frame_nr;
+            // This frame of the shell can have used up the request from before.
+            if let Some(remaining) = remaining {
+                let remaining = Duration::try_from_secs_f64(remaining);
+                ctx.request_repaint_after(remaining.unwrap_or(Duration::MAX));
+            }
+        }
+        reuse
+    }
+
+    /// Lets the module draw.
+    fn draw(
+        &mut self,
+        ctx: &Context,
+        rect: Rect,
+        frame_nr: u64,
+        mut input: FrameIn,
+    ) -> Result<(), HostError> {
+        // Before the call, since the module can ask for a redraw meanwhile.
+        let mut redraws = self.module.redraws();
+        let frame = self.module.frame(&input)?;
+        self.frames += 1;
+        // Panels of a module share its state, so the others may look different after this input.
+        if !input.events.is_empty() && self.module.has_other_panels() {
+            let before = self.module.request_redraw();
+            if before == redraws {
+                // Not meant for this panel.
+                redraws += 1;
+            }
+        }
+        input.events.clear();
+        self.drawn = Some(self.prepare(ctx, rect, frame_nr, redraws, input, frame)?);
+        Ok(())
+    }
+
     fn frame_in(
         &self,
         ui: &Ui,
@@ -186,12 +264,14 @@ impl Panel {
     /// Checks what the module drew, updates the textures and carries out its requests.
     fn prepare(
         &mut self,
-        ui: &Ui,
+        ctx: &Context,
         rect: Rect,
         frame_nr: u64,
+        redraws: u64,
+        input: FrameIn,
         frame: FrameOut,
     ) -> Result<Drawn, HostError> {
-        let ctx = ui.ctx();
+        self.textures.free(&mem::take(&mut self.unused));
         let offset = rect.min.to_vec2();
         for patch in &frame.textures_set {
             self.textures
@@ -206,7 +286,7 @@ impl Panel {
                 .map_err(|error| self.module.error(error))?;
             meshes.extend(mesh);
         }
-        self.textures.free(&frame.textures_free);
+        self.unused = frame.textures_free;
 
         if let Some(text) = frame.copy_text {
             ctx.copy_text(text);
@@ -218,11 +298,16 @@ impl Panel {
                 warn!(module = self.module.name(), url, "refused to open address");
             }
         }
-        if let Some(delay) = frame.repaint_after_ms {
-            ctx.request_repaint_after(Duration::from_millis(delay));
+        let repaint_after = frame.repaint_after_ms.map(Duration::from_millis);
+        if let Some(delay) = repaint_after {
+            ctx.request_repaint_after(delay);
         }
         Ok(Drawn {
-            frame_nr,
+            shown_in: frame_nr,
+            rect,
+            redraws,
+            repaint_at: repaint_after.map(|delay| input.time + delay.as_secs_f64()),
+            input,
             meshes,
             cursor: cursor_icon(frame.cursor),
             ime: frame.ime.and_then(|area| ime_output(area, offset)),

@@ -235,6 +235,8 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
 - Commands have no arguments. To open a note, `search` first calls `notes.store/select`, then runs
   `notes.show`, whose manifest entry names the panel to show.
 - The host holds no lock or borrow while it calls a module.
+- Between frames of a module, the host shows its last meshes again. So a texture that a module frees is
+  kept until that panel draws the next time.
 - A module reports a change of its service with `service_changed`. After the frame, the host sends
   `SERVICE_CHANGED` once to each loaded module that requires it. What changes in response is passed on after
   the next frame.
@@ -253,7 +255,7 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
 | **IME.** Candidate window in the wrong place, or no composition | Copy the module's `ime` area into the host's output, shifted by the panel position. Only the focused panel gets IME events |
 | **Re-entrancy.** Search calls Notes, which calls Search mid-frame: double borrow and panic | Host tracks modules on the call stack and returns `busy` |
 | **Texture lifetime** | Keep a map per *(module, texture ID)*. Apply `set` before painting and drop freed textures after the frame |
-| **Skipped frames.** egui can run several passes, or a tab can be hidden | Call `FRAME` at most once per host frame per visible panel. **Never discard a `FrameOut`**: its texture patches are incremental |
+| **Skipped frames.** egui can run several passes, or a tab can be hidden | Call `FRAME` at most once per host frame per visible panel, and only if there is a reason. **Never discard a `FrameOut`**: its texture patches are incremental |
 | **Several panels in one module** | One `egui::Context` per panel for the prototype. Measure the font memory this costs |
 | **Blurry text** | Snap the panel origin to whole physical pixels and pass the host's `pixels_per_point` |
 | **Popups cut off** at the panel edge | Accept and document. A later overlay layer could fix it |
@@ -360,10 +362,10 @@ asking in every frame.
       something in response is answered in the next frame, so two modules can't loop without end in one.
 - [ ] Commands can name the type of item they need in the manifest. The shell disables them otherwise.
 - [x] `search` keeps its list and fetches the notes only after a change.
-- [ ] The host keeps what a panel drew, and asks for a new frame only if the panel got input, asked for a
-      repaint, or changed its size, scaling, theme or focus. A changed service or selection, a command and
-      a service call count too. Today, one animated panel makes all visible ones run in every frame. The
-      risk is a panel that shows old content because its module forgot to ask for a repaint.
+- [x] The host keeps what a panel drew, and asks for a new frame only if the panel got input, asked for a
+      repaint, was hidden, or changed its size, place, scaling, theme or focus. Input for another panel of
+      the same module, a changed service, a command and a service call count too. The risk is a panel that
+      shows old content because its module forgot to ask for a repaint.
 - [ ] The Problems menu names panels whose frames are often slow. Today, this is only in the log.
 
 **Gate:** a panel in one module follows the selection in another without linking to it. A menu item is

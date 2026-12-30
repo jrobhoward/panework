@@ -4,7 +4,7 @@
 
 use std::mem;
 
-use modshell_sdk::egui::{CentralPanel, ScrollArea, TextEdit, Ui};
+use modshell_sdk::egui::{CentralPanel, ScrollArea, TextEdit, TextStyle, TextWrapMode, Ui};
 use modshell_sdk::{CallError, Host, UiModule, export_module};
 use serde::Deserialize;
 
@@ -86,13 +86,15 @@ impl Search {
             ui.label(error);
         }
         ui.separator();
-        ScrollArea::vertical().show(ui, |ui| {
+        // Only the visible rows are drawn, which works because they all have the same height.
+        ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+        let padding = 2.0 * ui.spacing().button_padding.y;
+        let row = ui.text_style_height(&TextStyle::Button) + padding;
+        let row = row.max(ui.spacing().interact_size.y);
+        ScrollArea::vertical().show_rows(ui, row, found, |ui, rows| {
             ui.set_min_width(ui.available_width());
-            for note in cache
-                .found
-                .iter()
-                .filter_map(|index| cache.notes.get(*index))
-            {
+            let shown = cache.found.get(rows).unwrap_or_default();
+            for note in shown.iter().filter_map(|index| cache.notes.get(*index)) {
                 // Two notes can have the same title.
                 let clicked = ui.push_id(note.id, |ui| ui.selectable_label(false, &note.title));
                 if clicked.inner.clicked() {

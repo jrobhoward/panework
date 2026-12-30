@@ -15,6 +15,8 @@ use egui::{
 };
 use modshell_host::{HostError, Module, Panel};
 use modshell_testing::{ModuleLibrary, button, click, copied, key, meshes, wheel};
+use proptest::collection::vec;
+use proptest::prelude::*;
 use tempfile::TempDir;
 
 /// In the editor of the notes module, right of its list.
@@ -28,6 +30,7 @@ struct Shell {
     /// Runs the UI code twice in each frame, as egui sometimes does.
     two_passes: bool,
     focused: bool,
+    hidden: bool,
     /// Pixels per point of the monitor.
     scale: f32,
     library: ModuleLibrary,
@@ -46,6 +49,7 @@ impl Shell {
             modifiers: Modifiers::NONE,
             two_passes: false,
             focused: true,
+            hidden: false,
             scale: 1.0,
             library,
         }
@@ -67,7 +71,9 @@ impl Shell {
         viewport.native_pixels_per_point = Some(self.scale);
         let two_passes = self.two_passes;
         let mut output = self.ctx.run_ui(input, |ui| {
-            CentralPanel::default().show(ui, |ui| self.panel.show(ui));
+            if !self.hidden {
+                CentralPanel::default().show(ui, |ui| self.panel.show(ui));
+            }
             if two_passes && ui.ctx().current_pass_index() == 0 {
                 ui.ctx().request_discard("test");
             }
@@ -326,4 +332,50 @@ fn load____not_a_library____is_an_error() {
 
     assert!(matches!(broken, Err(HostError::Load { .. })));
     assert!(matches!(missing, Err(HostError::Load { .. })));
+}
+
+/// Something a user does. Numbers pick a place in the window or a key.
+fn action() -> impl Strategy<Value = (u8, u16, u16)> {
+    (0..6_u8, 0..800_u16, 0..600_u16)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1))]
+
+    /// What is on the screen after some input is what the module would draw now.
+    #[test]
+    fn panel____any_input____never_shows_old_content(actions in vec(action(), 400)) {
+        let mut shell = Shell::new("notes.main");
+        for (index, (kind, x, y)) in actions.into_iter().enumerate() {
+            let pos = pos2(x.into(), y.into());
+            match kind {
+                0 => drop(shell.frame(vec![Event::PointerMoved(pos)])),
+                1 => shell.click(pos),
+                2 => shell.key(Key::Enter, Modifiers::NONE),
+                3 => drop(shell.frame(vec![Event::Text(format!("{x} "))])),
+                // The buttons for a new note and for deleting one.
+                4 => shell.click(pos2(f32::from(x % 120), 18.0)),
+                _ => drop(shell.frame(vec![wheel(f32::from(y) - 300.0)])),
+            }
+            if index % 10 != 9 {
+                continue;
+            }
+            // Without the focus, the text cursor does not blink.
+            shell.focused = false;
+            for _ in 0..90 {
+                shell.frame(vec![]);
+            }
+            let drawn = shell.panel.frames();
+            let shown = meshes(&shell.frame(vec![]));
+            prop_assert_eq!(shell.panel.frames(), drawn);
+            // A panel that was hidden is always drawn again.
+            shell.hidden = true;
+            shell.frame(vec![]);
+            shell.hidden = false;
+            let fresh = meshes(&shell.frame(vec![]));
+            prop_assert_eq!(shell.panel.frames(), drawn + 1);
+            prop_assert!(shown == fresh, "old content after action {}", index);
+            shell.focused = true;
+        }
+    }
 }

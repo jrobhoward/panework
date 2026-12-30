@@ -3,12 +3,14 @@
 - `search` gets all notes again after every change, such as each letter typed into a note. That is slow with
   many or very long notes.
 - What a service returns can be one frame out of date in the modules that use it.
-- All visible panels are drawn again whenever one of them is.
+- A panel shows old content if something other than input changes it, such as a thread or a file, and its
+  module does not call `Host::request_repaint`.
 - A service call that hangs freezes the shell, like any other code of a module.
 - Any module can run any command of another one, and read what a service returns.
 - Data of modules is saved 30 seconds after a change and when the shell closes. A crash of the shell or of
   a module can lose the changes since then. If two shells run at once, the last one to save wins.
 - Saved data is not encrypted.
+- Tabs that don't fit have no scroll bar, because of a fault in egui_dock 0.23. The mouse wheel scrolls them.
 - The size and place of the shell's own window are not saved.
 - Without `--trusted-key`, bundles are not checked for who made them. Whoever can write to the modules
   directory can then run code in the shell. The shell logs a warning.

@@ -296,8 +296,6 @@ impl Registry {
                 debug!(module = %id, service, "was not told about a change: {error}");
             }
         }
-        // The panels may show something else now.
-        self.ctx.request_repaint();
     }
 
     /// Passes a request from one module to the one that provides the service. The error is a code from

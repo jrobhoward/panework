@@ -58,8 +58,8 @@ notes it would pass 2 ms. A module with more data should be told when it changes
 frame. The contract has no such message yet.
 
 **Update, phase 6:** that message exists now, and `search` keeps the notes until they change. With 1000 notes,
-its p99 went from 1.55 ms to 0.93 ms (one run, same machine). What is left is mostly drawing a row for every
-result, also those that are scrolled out of view. The table above is from before this change.
+its p99 went from 1.55 ms to 0.93 ms (one run, same machine). Drawing only the visible rows brought it to at
+most 0.14 ms in two runs, and the number of notes hardly matters any more. The tables are from before this.
 
 ### Startup and memory
 
@@ -84,6 +84,10 @@ Most of the loading time comes from macOS, which takes about 120 ms to load a li
 before. Loading the same file again, even in a new process, took about 2 ms. A copy with the same content
 counts as new. The shell unpacks every library to a new temporary file at each start, so it always pays.
 Unpacking and checking takes another 30 ms.
+
+**Update, phase 6:** a panel now draws only if there is a reason, and the shell shows its last frame otherwise.
+With 20 modules visible and the pointer over one of them, a frame takes 0.1 ms at p99 instead of 0.6 ms (two
+runs, same machine). 20 panels of a single module did not get faster: input for one of them draws all.
 
 Keeping the unpacked libraries in a private directory, named by checksum, should avoid most of this after
 the first start. rustbridge's `extract_library_verified` can unpack to such a directory. The checksum of a

@@ -5,6 +5,9 @@
 //!
 //! - `panic` panics.
 //! - `cycle` asks the service `peer.relay` to run the same command, which this module is still busy with.
+//! - `animate` makes the panels ask for a new frame all the time.
+//! - `later` starts a thread that asks for a redraw after a moment.
+//! - `picture` shows a picture for a single frame.
 //! - `announce` reports that the service `peer.relay` changed.
 //! - `peer-refuse` and `peer-panic` ask the service to refuse the request, or to panic.
 //!
@@ -13,7 +16,10 @@
 //! The answer to the last call is shown in the panel, and is also the module's saved state. A saved state
 //! that starts with `bad` is refused.
 
-use modshell_sdk::egui::{CentralPanel, Ui};
+use std::time::Duration;
+use std::{mem, thread};
+
+use modshell_sdk::egui::{CentralPanel, Color32, ColorImage, TextureOptions, Ui};
 use modshell_sdk::{CallError, Host, ServiceError, StateError, UiModule, export_module};
 
 /// Provided by another instance of this module in tests.
@@ -24,6 +30,8 @@ struct Crashy {
     answer: String,
     /// How often a service has changed.
     changes: u32,
+    animate: bool,
+    show_picture: bool,
 }
 
 impl UiModule for Crashy {
@@ -36,6 +44,17 @@ impl UiModule for Crashy {
             if ui.button("Call itself").clicked() {
                 self.answer = answer(host.run_command("crashy.panic").map(|()| Vec::new()));
             }
+            if self.animate {
+                ui.ctx().request_repaint();
+            }
+            if mem::take(&mut self.show_picture) {
+                let image = ColorImage::filled([8, 8], Color32::RED);
+                // Dropped at the end of this frame.
+                let picture = ui
+                    .ctx()
+                    .load_texture("picture", image, TextureOptions::LINEAR);
+                ui.image(&picture);
+            }
             if !self.answer.is_empty() {
                 ui.label(format!("The shell answered: {}", self.answer));
             }
@@ -46,6 +65,16 @@ impl UiModule for Crashy {
         let result = match command_id.rsplit('.').next() {
             Some("panic") => panic!("the command {command_id} was run"),
             Some("cycle") => host.call_service(PEER, "run_command", command_id.as_bytes()),
+            Some("animate") => return self.animate = true,
+            Some("picture") => return self.show_picture = true,
+            Some("later") => {
+                let host = host.clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(50));
+                    host.request_repaint();
+                });
+                return;
+            }
             Some("announce") => host.service_changed(PEER).map(|()| Vec::new()),
             Some("peer-refuse") => host.call_service(PEER, "refuse", b""),
             Some("peer-panic") => host.call_service(PEER, "panic", b""),

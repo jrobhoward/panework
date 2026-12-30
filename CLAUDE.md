@@ -14,8 +14,8 @@ questions. This file holds the rules for working on it.
 **Current state:** phases 1 to 4 passed on macOS. Phase 5 is done except for what needs a person or another
 system: Japanese input, several monitors, and everything on Linux and Windows, where nothing has been
 built. `FINDINGS.md` has the results and what to do next. Phase 6 has been
-started: change messages between modules are done. Phases 7 and 8 are proposed in `PLAN.md`. CI is deferred until the user asks for it, and
-the git repository has no remote yet. Update this section and the commands below as that changes.
+started: change messages between modules are done, and panels are drawn only when needed. Phases 7 and 8
+are proposed in `PLAN.md`. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
 
@@ -57,6 +57,8 @@ These hold the design together. Do not break one without asking.
   before using it. A breaking change bumps `abi`.
 - **Frames and `HostApi` calls run on the UI thread**, except `request_repaint`.
 - **Never discard a `FrameOut`.** Its texture patches are incremental.
+- **A panel is drawn only for a reason** (`Panel::reuse`). Anything new that can change what a panel shows
+  has to reach `Module::request_redraw`, and needs a test. Otherwise the panel shows old content.
 - **Modules are never unloaded.** Keep every `NativePlugin` until the process exits.
 - **A module's failure stays in its own panel.** A bad manifest, missing dependency or panic is shown
   to the user and never stops the shell.

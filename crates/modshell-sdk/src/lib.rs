@@ -56,9 +56,13 @@ pub trait UiModule: Default + 'static {
     /// Draws one frame of a panel.
     ///
     /// `ui` covers the whole panel and has no background or margin: wrap the content in an
-    /// [`egui::CentralPanel`]. Each panel has its own [`egui::Context`]. To have a panel drawn again
-    /// from another thread, use [`Host::request_repaint`]: a repaint requested through a clone of the
-    /// egui context does not reach the shell until the next frame.
+    /// [`egui::CentralPanel`]. Each panel has its own [`egui::Context`].
+    ///
+    /// The shell shows the last frame again until there is a reason to draw: input for one of the module's
+    /// panels, a repaint that egui asked for, or a call of another method of this trait. If something else
+    /// changes what the panel shows, such as a thread that finishes or a file on disk, call
+    /// [`Host::request_repaint`]. A repaint requested through a clone of the egui context, outside this
+    /// method, does not reach the shell.
     fn ui(&mut self, panel_id: &str, ui: &mut egui::Ui, host: &Host);
 
     /// Runs a command from the module's manifest. By default, nothing happens.

@@ -210,11 +210,8 @@ impl Shell {
             return;
         }
         self.window_frame = egui::Frame::window(ui.style()).total_margin();
-        let mut style = Style::from_egui(ui.style());
-        // Room for the border only. Modules have margins of their own.
-        style.tab.tab_body.inner_margin = Margin::same(1);
         DockArea::new(&mut self.dock)
-            .style(style)
+            .style(dock_style(ui))
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut self.panels);
         if let Some(positions) = self.positions.take() {
@@ -299,6 +296,17 @@ impl Shell {
             });
         }
     }
+}
+
+/// How the tabs look.
+pub(crate) fn dock_style(ui: &Ui) -> Style {
+    let mut style = Style::from_egui(ui.style());
+    // Room for the border only. Modules have margins of their own.
+    style.tab.tab_body.inner_margin = Margin::same(1);
+    // In egui_dock 0.23, the scroll bar of tabs that don't fit can have the same ID in the main window and
+    // in a floating one. egui panics then in debug builds. The mouse wheel scrolls the tabs all the same.
+    style.tab_bar.show_scroll_bar_on_overflow = false;
+    style
 }
 
 impl App for Shell {
