@@ -14,7 +14,7 @@ fn get____no_renderer____is_unavailable() {
 }
 
 /// These need a GPU. Canvases don't work on other systems yet.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod with_gpu {
     use modshell_testing::gpu;
     use rstest::rstest;
@@ -53,6 +53,45 @@ mod with_gpu {
         assert_eq!([larger.width, larger.height], [30, 10]);
         assert_ne!(first.texture, elsewhere.texture);
         assert_ne!(elsewhere.texture, other_module.texture);
+    }
+
+    #[test]
+    fn get____other_size_in_the_same_frame____keeps_the_first_texture_until_the_module_returns() {
+        let (canvases, state) = canvases();
+        canvases.get(0, "a", 1, SIZE).unwrap();
+
+        canvases.get(0, "a", 1, [30, 10]).unwrap();
+
+        let old = canvases.replaced.borrow()[0].clone();
+        assert_eq!([old.width(), old.height()], SIZE);
+        canvases.finish(0, "a", false);
+        assert!(canvases.replaced.borrow().is_empty());
+        // Runs what waits for the GPU.
+        let polled = state.device.poll(wgpu::PollType::wait_indefinitely());
+        assert!(polled.unwrap().wait_finished());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn get____vulkan____describes_the_shells_device() {
+        use modshell_abi::{VulkanDevice, backend};
+
+        let (canvases, _) = canvases();
+
+        let canvas = canvases.get(0, "a", 1, SIZE).unwrap();
+
+        assert_eq!(canvas.backend, backend::VULKAN);
+        assert!(!canvas.queue.is_null() && !canvas.texture.is_null());
+        // SAFETY: for this backend, it is a description that is never freed.
+        let device = unsafe { &*canvas.device.cast::<VulkanDevice>() };
+        assert_eq!(device.size as usize, size_of::<VulkanDevice>());
+        assert!(!device.instance.is_null() && !device.device.is_null());
+        assert!(device.instance_extension_count > 0 && device.device_extension_count > 0);
+        // SAFETY: the function and the instance are the shell's, and the name ends with a zero byte.
+        let function = unsafe {
+            (device.get_instance_proc_addr)(device.instance, c"vkGetDeviceProcAddr".as_ptr())
+        };
+        assert!(function.is_some());
     }
 
     #[rstest]

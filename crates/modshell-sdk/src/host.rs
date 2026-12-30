@@ -163,9 +163,9 @@ impl Host {
     ///
     /// # Errors
     ///
-    /// Returns [`CallError::Unavailable`] if the shell can't share its GPU, which is so on all systems but
-    /// macOS, and if it was started with OpenGL. The panel should then say so. [`CallError::NotFound`] means
-    /// that no panel of this module is being drawn.
+    /// Returns [`CallError::Unavailable`] if the shell can't share its GPU. It can on macOS, and on Linux with
+    /// Vulkan 1.3 or later, unless it was started with OpenGL. The panel should then say so.
+    /// [`CallError::NotFound`] means that no panel of this module is being drawn.
     #[cfg(feature = "wgpu")]
     pub fn canvas(
         &self,

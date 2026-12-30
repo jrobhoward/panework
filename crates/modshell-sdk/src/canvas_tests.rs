@@ -11,3 +11,7 @@ fn pixels____any_size____is_between_one_and_the_limit() {
     }
     assert_eq!(pixels(f32::INFINITY, 0), 1);
 }
+
+#[cfg(target_os = "linux")]
+#[path = "canvas_vulkan_tests.rs"]
+mod vulkan;

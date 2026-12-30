@@ -52,6 +52,8 @@ egui-wgpu = { version = "0.38", default-features = false }
 egui_dock = "0.23"
 # For the place of the pointer. egui needs it on macOS too.
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }
+# For canvases on Linux, at the version that wgpu uses.
+ash = { version = "0.38", default-features = false, features = ["std"] }
 # For canvases on macOS, at the version that wgpu uses.
 objc2 = "0.6"
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandQueue", "MTLTexture", "MTLResource", "MTLAllocation"] }

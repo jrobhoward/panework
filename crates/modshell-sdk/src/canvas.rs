@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::ffi::c_void;
 use std::hash::{DefaultHasher, Hash, Hasher as _};
 use std::mem::ManuallyDrop;
 use std::ptr;
@@ -30,15 +31,18 @@ impl Canvas {
         &self.gpu.device
     }
 
-    /// The queue to submit to.
+    /// The queue to submit to. Use it only in [`UiModule::ui`](crate::UiModule::ui), and never on another
+    /// thread: it is also the shell's, and on some systems two threads must not use it at once.
     #[must_use]
     pub fn queue(&self) -> &wgpu::Queue {
         &self.gpu.queue
     }
 
     /// The texture to draw into. Its format is [`Rgba8Unorm`](wgpu::TextureFormat::Rgba8Unorm) and its alpha is
-    /// premultiplied, so parts that are not opaque show the panel behind. It is a new one after its size has
-    /// changed, so don't keep it.
+    /// premultiplied, so parts that are not opaque show the panel behind.
+    ///
+    /// It is for this frame only, so don't keep it. Work that uses it has to be submitted before
+    /// [`UiModule::ui`](crate::UiModule::ui) returns.
     #[must_use]
     pub fn texture(&self) -> &wgpu::Texture {
         &self.texture
@@ -56,6 +60,9 @@ thread_local! {
     /// The shell's device and queue, wrapped in this module's wgpu. The shell has only one of each. They are
     /// never dropped, for the same reason as the module.
     static GPU: RefCell<Option<ManuallyDrop<Gpu>>> = const { RefCell::new(None) };
+    /// The textures of the frame that is being drawn, with the shell's handles. Never dropped either.
+    static LENT: RefCell<ManuallyDrop<Vec<(*mut c_void, wgpu::Texture)>>> =
+        const { RefCell::new(ManuallyDrop::new(Vec::new())) };
 }
 
 /// Gets a canvas through `request`, which fills in the struct.
@@ -90,13 +97,59 @@ pub(crate) fn get(
             gpu
         }
     };
-    // SAFETY: as above, and the texture belongs to the host's only device.
-    let texture = unsafe { native::texture(&gpu.device, &raw) }.ok_or(CallError::Unavailable)?;
+    // A module can ask for the same canvas twice in one frame.
+    let lent = LENT.with(|lent| {
+        let lent = lent.borrow();
+        let mut lent = lent.iter();
+        lent.find_map(|(handle, texture)| (*handle == raw.texture).then(|| texture.clone()))
+    });
+    let texture = match lent {
+        Some(texture) => texture,
+        None => {
+            // SAFETY: as above, and the texture belongs to the host's only device. It is not wrapped yet.
+            let texture =
+                unsafe { native::texture(&gpu.device, &raw) }.ok_or(CallError::Unavailable)?;
+            LENT.with(|lent| lent.borrow_mut().push((raw.texture, texture.clone())));
+            texture
+        }
+    };
     Ok(Canvas {
         id: TextureId::User(id),
         gpu,
         texture,
     })
+}
+
+/// Gives the canvases of a frame back to the shell. Called when the panel is drawn, and before that is returned.
+pub(crate) fn finish() {
+    let lent = LENT.with(|lent| std::mem::take(&mut **lent.borrow_mut()));
+    let gpu = GPU.with(|gpu| gpu.borrow().as_deref().cloned());
+    if let Some(gpu) = gpu
+        && !lent.is_empty()
+    {
+        let textures: Vec<_> = lent.into_iter().map(|(_, texture)| texture).collect();
+        native::give_back(&gpu, &textures);
+    }
+}
+
+/// What the contract says about the texture.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn descriptor(raw: &RawCanvas) -> wgpu::TextureDescriptor<'static> {
+    wgpu::TextureDescriptor {
+        label: Some("the shell's canvas"),
+        size: wgpu::Extent3d {
+            width: raw.width,
+            height: raw.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    }
 }
 
 #[allow(
@@ -188,39 +241,23 @@ mod native {
         // SAFETY: for this backend, it is a texture or null. It is retained here.
         let texture =
             unsafe { Retained::retain(raw.texture.cast::<ProtocolObject<dyn MTLTexture>>()) }?;
-        let format = wgpu::TextureFormat::Rgba8Unorm;
-        let (width, height) = (raw.width, raw.height);
+        let descriptor = super::descriptor(raw);
         let extent = CopyExtent {
-            width,
-            height,
+            width: raw.width,
+            height: raw.height,
             depth: 1,
         };
         // SAFETY: the contract says that the texture is like this.
         let texture = unsafe {
             metal::Device::texture_from_raw(
                 texture,
-                format,
+                descriptor.format,
                 MTLTextureType::Type2D,
                 1,
                 1,
                 extent,
                 None,
             )
-        };
-        let descriptor = wgpu::TextureDescriptor {
-            label: Some("the shell's canvas"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
         };
         // SAFETY: the texture belongs to this device and is as described. The host gave it defined contents.
         Some(unsafe {
@@ -232,9 +269,16 @@ mod native {
             )
         })
     }
+
+    /// Nothing to do: Metal has no layouts, and the module's wgpu retains the textures.
+    pub(super) fn give_back(_gpu: &Gpu, _textures: &[wgpu::Texture]) {}
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+#[path = "canvas_vulkan.rs"]
+mod native;
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod native {
     use modshell_abi::Canvas as RawCanvas;
 
@@ -257,6 +301,8 @@ mod native {
     ) -> Option<wgpu::Texture> {
         None
     }
+
+    pub(super) fn give_back(_gpu: &Gpu, _textures: &[wgpu::Texture]) {}
 }
 
 #[cfg(test)]

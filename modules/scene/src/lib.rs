@@ -31,7 +31,8 @@ impl UiModule for Scene {
             });
             if let Err(error) = self.scene(ui, host) {
                 ui.label(format!("The cubes can't be drawn: {error}."));
-                ui.label("The shell has to run on macOS, and not with `--renderer opengl`.");
+                ui.label("The shell has to run on macOS, or on Linux with Vulkan 1.3.");
+                ui.label("It can't be started with `--renderer opengl`.");
             }
         });
     }

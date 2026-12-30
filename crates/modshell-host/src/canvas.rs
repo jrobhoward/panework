@@ -1,11 +1,17 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::{iter, mem};
 
 use egui::TextureId;
 use egui::mutex::RwLock;
 use egui_wgpu::{RenderState, Renderer, wgpu};
+#[cfg(target_os = "linux")]
+use modshell_abi::VulkanDevice;
 use modshell_abi::{CANVAS_BIT, Canvas, status};
+
+#[cfg(target_os = "linux")]
+use crate::vulkan;
 
 /// More canvases than this in one panel are a mistake, such as an ID that changes in every frame.
 const MAX_CANVASES: usize = 16;
@@ -15,6 +21,8 @@ const MAX_CANVASES: usize = 16;
 pub(crate) struct Canvases {
     gpu: RefCell<Option<Gpu>>,
     panels: RefCell<HashMap<(usize, String), Vec<Entry>>>,
+    /// Textures that were replaced while a module draws. It may still use them until it returns.
+    replaced: RefCell<Vec<wgpu::Texture>>,
 }
 
 /// What the shell draws with. Clones refer to the same things.
@@ -23,6 +31,9 @@ struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: Arc<RwLock<Renderer>>,
+    /// `None` if the renderer does not use Vulkan.
+    #[cfg(target_os = "linux")]
+    vulkan: Option<&'static VulkanDevice>,
 }
 
 struct Entry {
@@ -40,6 +51,8 @@ impl Canvases {
             device: state.device.clone(),
             queue: state.queue.clone(),
             renderer: Arc::clone(&state.renderer),
+            #[cfg(target_os = "linux")]
+            vulkan: vulkan::share(&state.device, &state.queue),
         }));
     }
 
@@ -68,7 +81,8 @@ impl Canvases {
                     wgpu::FilterMode::Linear,
                     entry.shown_as,
                 );
-                entry.texture = texture;
+                let old = mem::replace(&mut entry.texture, texture);
+                self.replaced.borrow_mut().push(old);
             }
             entry.used = true;
             return gpu.handles(&entry.texture).ok_or(status::UNAVAILABLE);
@@ -94,7 +108,7 @@ impl Canvases {
     }
 
     /// Drops the canvases that the module did not ask for while it drew the panel, and returns the others.
-    /// All are dropped if it `failed`.
+    /// All are dropped if it `failed`. Call it after the module has returned.
     pub(crate) fn finish(
         &self,
         module: usize,
@@ -103,17 +117,19 @@ impl Canvases {
     ) -> HashMap<u64, TextureId> {
         let mut shown = HashMap::new();
         let mut unused = Vec::new();
+        let mut textures = self.replaced.take();
         if let Some(entries) = self
             .panels
             .borrow_mut()
             .get_mut(&(module, panel_id.to_owned()))
         {
             entries.retain_mut(|entry| {
-                let keep = std::mem::take(&mut entry.used) && !failed;
+                let keep = mem::take(&mut entry.used) && !failed;
                 if keep {
                     shown.insert(entry.id, entry.shown_as);
                 } else {
                     unused.push(entry.shown_as);
+                    textures.push(entry.texture.clone());
                 }
                 keep
             });
@@ -123,6 +139,8 @@ impl Canvases {
             for id in unused {
                 renderer.free_texture(&id);
             }
+            drop(renderer);
+            gpu.release(textures);
         }
         shown
     }
@@ -146,7 +164,8 @@ impl Gpu {
             view_formats: &[],
         });
         // wgpu does not see what the module draws. Without this, it would clear the texture before it is
-        // shown first, and so erase that.
+        // shown first, and so erase that. It would also expect the image in another layout than the module
+        // leaves it in.
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
             .device
@@ -163,8 +182,42 @@ impl Gpu {
             })],
             ..wgpu::RenderPassDescriptor::default()
         });
+        encoder.transition_resources(
+            iter::empty(),
+            iter::once(wgpu::TextureTransition {
+                texture: &texture,
+                selector: None,
+                state: wgpu::TextureUses::RESOURCE,
+            }),
+        );
         self.queue.submit([encoder.finish()]);
         texture
+    }
+
+    /// Drops textures when the GPU is done with them. wgpu waits only for what the shell does with a texture.
+    /// This also waits for what modules have submitted.
+    fn release(&self, textures: Vec<wgpu::Texture>) {
+        if textures.is_empty() {
+            return;
+        }
+        // The end of this submission comes after all work that is in the queue already.
+        self.queue.submit([]);
+        self.queue.on_submitted_work_done(move || drop(textures));
+    }
+
+    /// `None` if the renderer does not use Vulkan.
+    #[cfg(target_os = "linux")]
+    fn handles(&self, texture: &wgpu::Texture) -> Option<Canvas> {
+        let (queue, image) = vulkan::handles(&self.queue, texture)?;
+        Some(Canvas {
+            size: SIZE,
+            backend: modshell_abi::backend::VULKAN,
+            width: texture.width(),
+            height: texture.height(),
+            device: std::ptr::from_ref(self.vulkan?).cast_mut().cast(),
+            queue,
+            texture: image,
+        })
     }
 
     /// `None` if the renderer does not use Metal.
@@ -194,8 +247,8 @@ impl Gpu {
     }
 
     /// Not built for this system.
-    #[cfg(not(target_os = "macos"))]
-    #[allow(clippy::unused_self, reason = "needed on macOS")]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[allow(clippy::unused_self, reason = "needed on other systems")]
     fn handles(&self, _texture: &wgpu::Texture) -> Option<Canvas> {
         None
     }

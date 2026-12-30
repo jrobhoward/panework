@@ -182,6 +182,8 @@ fn frame(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError>
             .entry(panel_id.clone())
             .or_insert_with(PanelContext::new);
         let output = panel.run(input, |ui| module.ui(&panel_id, ui, host));
+        #[cfg(feature = "wgpu")]
+        crate::canvas::finish();
         // It was for this frame only.
         drag::set(None);
         encode(&output).map_err(handler_error)

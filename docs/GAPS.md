@@ -11,10 +11,15 @@
   dragged to other programs.
 - Files can be dropped only on macOS. On other systems the shell does not find out which panel they are
   dropped on, and ignores them. Files whose path is not Unicode are ignored too.
-- Modules can draw with the GPU only on macOS, and only if the shell runs on wgpu. There is no replacement drawn
+- Modules can draw with the GPU only on macOS, and on Linux if the graphics driver has Vulkan 1.3 or later. The
+  shell has to run on wgpu. There is no replacement drawn
   by the CPU, and the manifest can't say that a module needs it. The panel says so itself.
 - The GPU has no walls between modules. One that hangs it, or changes a texture that is not its own, affects
   the whole shell. What happens if the GPU is lost was not tried.
+- On Linux, a module must use the shell's GPU queue only while its panel is drawn, and only on that thread. Nothing
+  checks this. A canvas that is kept for longer can't be drawn into: wgpu reports an error.
+- On Linux, modules should not use `DepthBiasState::clamp`. wgpu 31 offers it, but the shell's wgpu 30 does not turn
+  it on.
 - The first frame of a panel that uses the GPU holds up the window while it sets that up.
 - What a service returns can be one frame out of date in the modules that use it.
 - A panel shows old content if something other than input changes it, such as a thread or a file, and its
@@ -34,8 +39,8 @@
 - Each loaded module keeps 4 files open on macOS. The usual limit there is 256 for a program, so the shell
   can run about 60 modules at once. More of them fail to load, and are listed as problems.
 - Libraries are unpacked to a temporary directory. On Windows, or if the shell is killed, it stays there.
-- Only macOS on Apple Silicon has been run. Linux and Windows have not been built, only checked by the
-  compiler. `LINUX.md` is the guide for a first run.
+- Only macOS on Apple Silicon has been tried by a person. On Linux, the tests pass on one computer, and the window
+  opens there. `LINUX.md` lists what is left to try. Windows has not been built, only checked by the compiler.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
   to the shell. Modules never see these keys.
 - The menus can't be opened from the keyboard with a shortcut, and commands have no shortcuts.

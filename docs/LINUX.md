@@ -1,8 +1,8 @@
 # First run on Linux
 
-A guide for the first trial on Linux, with a checklist. As of 2026-12-30, **modshell has never been built or
-run on Linux**. The code was only checked by the compiler and clippy, for x86-64, from a Mac. Linking, the tests
-and the window are all untried. The package names below come from reading the dependencies, for Debian and Ubuntu.
+A guide for the first trial on Linux, with a checklist. As of 2026-12-30, modshell builds on one computer with
+Ubuntu 26.04, the tests pass there, and the window opens. `FINDINGS.md` has the details. **Nobody has gone through the
+checklist below yet.** The package names come from reading the dependencies, for Debian and Ubuntu.
 
 A computer with a desktop is best. In a virtual machine, frame times say little, and graphics may fail for
 reasons of its own.
@@ -41,7 +41,24 @@ cargo xtask check                        # everything, in the modules too
 cargo xtask measure                      # frame times, memory and startup; about a minute
 ```
 
-The tests that draw with the GPU exist only on macOS, so there are fewer tests on Linux.
+Some tests draw with the GPU, and fail without a Vulkan driver. Mesa's `llvmpipe` is enough, which draws with the
+processor. It is part of `mesa-vulkan-drivers`.
+
+### Vulkan's validation layers
+
+They find mistakes that don't show in the picture, so run them after changes to canvases or to a wgpu version:
+
+```bash
+sudo apt-get install -y vulkan-validationlayers
+export VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_VALIDATE_SYNC=1
+export VK_KHRONOS_VALIDATION_DEBUG_ACTION=VK_DBG_LAYER_ACTION_LOG_MSG
+export VK_KHRONOS_VALIDATION_LOG_FILENAME=/tmp/vulkan.txt
+cargo test -p modshell-host --locked canvas
+cargo xtask run                                           # and open Tools/3D scene
+```
+
+`VUID-StandaloneSpirv-None-10684` is known. It comes from a shader of the shell's egui or wgpu, and appears without
+modules too. `VK_LOADER_DRIVERS_SELECT='*lvp*'` picks `llvmpipe` instead of the graphics card.
 
 ## With a window
 
@@ -75,7 +92,7 @@ apart from saved notes.
 ## What is known not to work
 
 - Files dropped from the desktop are ignored.
-- `scene` says that it can't draw. GPU canvases exist only on macOS.
+- `scene` says that it can't draw if the graphics driver is older than Vulkan 1.3, or with `--renderer opengl`.
 - On Wayland, desktops that leave title bars to the application, such as GNOME, may show none.
 - Japanese and other characters outside Latin, Greek and Cyrillic show as boxes, so input methods can't be judged
   yet.

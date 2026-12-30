@@ -4,7 +4,8 @@ What the prototype showed, as of 2026-12-30, against the success criteria in `PL
 
 ## Verdict
 
-**Go on macOS. Open for Linux and Windows**, where nothing has been built or run.
+**Go on macOS. Promising on Linux**, where the tests pass and the window opens, but nobody has tried it by hand.
+**Open for Windows**, where nothing has been built or run.
 
 The main idea holds: separately compiled modules, each with its own egui version, can share one window at
 a small cost per frame, and one that fails does not take the others along. No change to rustbridge or egui
@@ -12,7 +13,7 @@ was needed.
 
 Before building on it, in this order:
 
-1. Build and try it on Linux (X11 and Wayland) and Windows. This is the largest unknown.
+1. Go through the checklist in `docs/LINUX.md`, and build and try it on Windows. This is the largest unknown.
 2. Choose a font that covers Japanese, or whatever else is needed, and then test input methods by hand.
 3. Keep unpacked libraries between runs. See "Startup".
 4. Decide whether screen readers must be supported. It is possible, but it changes the module contract.
@@ -31,7 +32,7 @@ tried the phase on a Mac and reported that it works. The single steps were not r
 | 5 | Code is loaded only when needed | Passed | Tests, by hand |
 | 6 | A panic stays in its panel | Passed | Tests, by hand |
 | 7 | Under 2 ms per frame at p99 | Passed | Measured, see below |
-| 8 | All of this on three systems | **Not tested** | Only macOS was run |
+| 8 | All of this on three systems | **Not yet** | On Linux only by tests, see below. Windows was not run |
 
 ## Measurements
 
@@ -94,6 +95,22 @@ Keeping the unpacked libraries in a private directory, named by checksum, should
 the first start. rustbridge's `extract_library_verified` can unpack to such a directory. The checksum of a
 kept file has to be verified before each load, or whoever can write there could run code in the shell. This
 was not built, and other systems were not measured.
+
+## Linux
+
+One computer, on 2026-12-30: Ubuntu 26.04.1, KDE on Wayland, AMD Radeon AI PRO R9700 with Mesa 26.2.4 (Vulkan 1.4),
+rustc 1.101. No person has tried it yet.
+
+- The workspace and the modules build, and all tests pass. Modules on egui 0.35 and 0.38 load as `.so` files.
+- `scene` draws with wgpu 31 in the shell on wgpu 30, through Vulkan. Tests check the pixels, also while the panel
+  is resized in every frame. In the window it was seen in a screenshot on X11. On Wayland it ran without errors in the
+  log, but nobody looked.
+- Vulkan's validation layers, with checks of synchronization, report nothing about canvases: in the tests with the
+  graphics card and with `llvmpipe`, and in the window on X11 and Wayland. To see whether they would, the step that
+  restores the layout was taken out for one run. They reported 20 errors, while all tests still passed.
+- With `--renderer opengl`, `scene` says why it can't draw, and `notes` works beside it.
+
+Frame times, memory and startup were not measured on Linux.
 
 ## Input methods and several monitors
 

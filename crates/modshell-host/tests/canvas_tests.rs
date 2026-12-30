@@ -25,8 +25,8 @@ fn canvas____no_renderer____the_panel_says_so_and_works() {
     assert!(panel.frames() > 0);
 }
 
-/// Needs a GPU, which every Mac has. Canvases don't work on other systems yet.
-#[cfg(target_os = "macos")]
+/// Needs a GPU, or on Linux at least Mesa's llvmpipe. Canvases don't work on other systems yet.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod with_gpu {
     use std::sync::mpsc;
 

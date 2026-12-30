@@ -423,7 +423,7 @@ handles, which are C pointers or numbers, so no Rust type crosses the boundary a
 | The shell runs on | It hands over | A `wgpu` module | A module using OpenGL directly |
 |---|---|---|---|
 | wgpu on Metal | device, queue, texture | **Works**, wgpu 31 in a shell on 30 | No |
-| wgpu on Vulkan | instance, device, queue, image, enabled extensions | wgpu has the functions; not tried | No |
+| wgpu on Vulkan | instance, device, queue, image, enabled extensions | **Works** from Vulkan 1.3 on, wgpu 31 in a shell on 30 | No |
 | wgpu on DX12 | device, queue, texture | Needs wgpu 31 or later in the module; not tried | No |
 | OpenGL | function loader, texture | wgpu has the functions, except perhaps on macOS; not tried | **Works in a test**, but drawing directly to the window |
 
@@ -435,18 +435,31 @@ handles, which are C pointers or numbers, so no Rust type crosses the boundary a
       panel is, and `abi` stays 1. The format is always the one that egui's renderer needs.
 - [x] An SDK feature, off by default, that turns the handles into a `wgpu::Device`, `Queue` and `Texture`. Only
       this part and the one that reads the handles differ by platform. Module authors write ordinary wgpu
-      code. Done for Metal.
+      code. Done for Metal and Vulkan.
 - [ ] A canvas drawn by the CPU, which works everywhere and in tests.
 - [ ] Keep OpenGL state apart: save and restore what egui relies on.
 - [ ] A lost device, resizing, a change of scaling, and a module that panics while drawing.
 - [x] A test module `scene`.
 - [ ] Frame times with it in `cargo xtask measure`.
 
-Do Metal first, then stop and report before starting on Vulkan and DX12, which need Linux and Windows
-machines.
+Metal came first, then Vulkan on Linux. DX12 needs a Windows machine.
+
+**What Vulkan needs beyond Metal.** The rules are part of the contract, in `backend::VULKAN` of `modshell-abi`:
+- *Layouts.* Each wgpu keeps track of an image's layout by itself. So the image is always in the layout for reading in
+  shaders when it changes hands. The SDK puts it back after each frame of a panel.
+- *Lifetime.* Nothing can be retained. The shell never destroys its device, and drops a canvas only when the GPU has
+  finished all work that was submitted before.
+- *What is turned on.* wgpu looks at what the graphics card can do, not at what the shell's device has turned on. wgpu
+  30 and 31 agree on that from Vulkan 1.3 on. **Compare them again before changing either version**; the comment in
+  `canvas_vulkan.rs` says what to look at.
+
+Pixels look right even if the layouts are wrong, so the tests don't notice. Vulkan's validation layers do:
+`docs/LINUX.md` says how to use them.
 
 **Gate:** `scene` draws with a different wgpu version than the shell, next to `notes`, while tabs are dragged
-and resized. Metal's validation reports nothing. The OpenGL shell still works.
+and resized. The validation of Metal and Vulkan reports nothing. The OpenGL shell still works.
+
+On Linux, all of this was checked on one computer except dragging and resizing tabs, which needs a person.
 
 **Limits.** The GPU has no walls between modules: one that hangs it, or breaks the rules for the shared queue,
 affects the whole shell. `wgpu`'s functions for native handles are `unsafe` and change between versions. On

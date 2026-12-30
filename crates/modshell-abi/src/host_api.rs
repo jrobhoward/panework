@@ -1,4 +1,4 @@
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 use std::{ptr, slice};
 
 use crate::{ABI_VERSION, AbiError};
@@ -31,8 +31,21 @@ pub type Sink = unsafe extern "C" fn(sink_ctx: *mut c_void, data: *const u8, len
 
 /// Values of [`Canvas::backend`].
 pub mod backend {
-    /// The handles are an `id<MTLDevice>`, an `id<MTLCommandQueue>` and an `id<MTLTexture>`.
+    /// The handles are an `id<MTLDevice>`, an `id<MTLCommandQueue>` and an `id<MTLTexture>`. To use them for
+    /// longer than the call, the module retains them.
     pub const METAL: u32 = 1;
+    /// The handles are a pointer to a [`VulkanDevice`](super::VulkanDevice), a `VkQueue` and a `VkImage`.
+    ///
+    /// The first two stay valid until the process exits. The image does not, and nothing can retain it. Work
+    /// that was submitted before the module returned may still use it.
+    ///
+    /// The image is in the layout `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`, and the module has to leave it
+    /// in that layout, with what it drew visible to fragment shaders. If the module fails, the host does not
+    /// use the image again.
+    ///
+    /// Only one thread at a time may use the queue, so the module submits to it only on the UI thread, while
+    /// it handles a message of the host.
+    pub const VULKAN: u32 = 2;
 }
 
 /// A texture of the host that a module draws into, and what it needs for that.
@@ -41,7 +54,7 @@ pub mod backend {
 /// level and one sample, and can be drawn to and sampled. It has defined contents from the start, and keeps
 /// them for as long as the canvas exists.
 ///
-/// The handles are valid until the module returns to the host. To use them for longer, it retains them.
+/// The handles are valid until the module returns to the host. [`backend`] says more about each kind.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct Canvas {
@@ -61,6 +74,44 @@ pub struct Canvas {
     /// The texture.
     pub texture: *mut c_void,
 }
+
+/// What a module needs to use the host's Vulkan device: see [`backend::VULKAN`].
+///
+/// Everything in it stays valid and unchanged until the process exits. The module destroys none of it.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct VulkanDevice {
+    /// Size of the host's struct in bytes. New fields are only ever added at the end.
+    pub size: u32,
+    /// The version of Vulkan that the loader has, as from `vkEnumerateInstanceVersion`.
+    pub instance_version: u32,
+    /// Queue family of the host's queue.
+    pub queue_family: u32,
+    /// Index of the host's queue in its family.
+    pub queue_index: u32,
+    /// `vkGetInstanceProcAddr` of the loader that the host uses. All other functions can be found with it.
+    pub get_instance_proc_addr: GetInstanceProcAddr,
+    /// The `VkInstance`.
+    pub instance: *mut c_void,
+    /// The `VkPhysicalDevice`.
+    pub physical_device: *mut c_void,
+    /// The `VkDevice`.
+    pub device: *mut c_void,
+    /// Names of the enabled instance extensions, which end with a zero byte.
+    pub instance_extensions: *const *const c_char,
+    /// How many there are.
+    pub instance_extension_count: usize,
+    /// Names of the enabled device extensions, which end with a zero byte.
+    pub device_extensions: *const *const c_char,
+    /// How many there are.
+    pub device_extension_count: usize,
+}
+
+/// The type of `vkGetInstanceProcAddr`. The first parameter is a `VkInstance` or null.
+pub type GetInstanceProcAddr = unsafe extern "system" fn(
+    instance: *mut c_void,
+    name: *const c_char,
+) -> Option<unsafe extern "system" fn()>;
 
 /// Set in [`Primitive::texture_id`](crate::Primitive::texture_id) if the rest of it is the ID of a canvas.
 pub const CANVAS_BIT: u64 = 1 << 63;

@@ -12,10 +12,12 @@ Platform. The shell gains its features from separately compiled native modules, 
 questions. This file holds the rules for working on it.
 
 **Current state:** phases 1 to 4 passed on macOS. Phase 5 is done except for what needs a person or another
-system: Japanese input, several monitors, and everything on Linux and Windows, where nothing has been
+system: Japanese input, several monitors, and trying it on Linux and Windows. On Linux, the tests pass and the
+window opens on one computer, but nobody has gone through `docs/LINUX.md` yet. Windows has not been
 built. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
 macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window yet. Phase 8
-(GPU canvas) has been started: modules can draw with wgpu on macOS. The other tasks in `PLAN.md` are open. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
+(GPU canvas) has been started: modules can draw with wgpu on macOS (Metal) and Linux (Vulkan). The other tasks in
+`PLAN.md` are open. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
 
@@ -161,7 +163,8 @@ The shell saves the notes and layout in the user's application data (on macOS
 the tests: `-p modshell-sdk --no-default-features --features egui-035`. The feature `wgpu` is off by default, and
 needs its own runs too: `-p modshell-sdk --features wgpu`.
 
-`docs/LINUX.md` has the packages and a checklist for the first run on Linux.
+`docs/LINUX.md` has the packages and a checklist for the first run on Linux. It also says how to run Vulkan's
+validation layers. Do that after changes to canvases or a wgpu version: the tests don't notice every mistake.
 
 CI runs on macOS, Linux and Windows. **Never set `RUSTFLAGS=-Dwarnings`** there: it applies to
 dependencies too. Pass `-Dwarnings` to clippy. Multi-line `run:` steps need `shell: bash` on Windows.

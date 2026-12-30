@@ -29,7 +29,8 @@ Without a trusted key, the signatures of modules are not checked. Without a dire
 taken from the directory `modules` beside the program. The layout and the modules' data are kept in the
 state directory, which is by default the usual place for the user's application data.
 
-The window is drawn with wgpu by default. Modules can only draw with the GPU if it is, and on macOS.";
+The window is drawn with wgpu by default. Modules can only draw with the GPU if it is, and on macOS, or on
+Linux with Vulkan 1.3.";
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt().with_max_level(Level::INFO).init();

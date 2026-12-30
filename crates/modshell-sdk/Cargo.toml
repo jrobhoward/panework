@@ -12,8 +12,8 @@ default = ["egui-038"]
 # The egui version of the module. Exactly one of them has to be on.
 egui-035 = ["dep:egui-035"]
 egui-038 = ["dep:egui-038"]
-# Drawing with the GPU: `Host::canvas`. Works on macOS so far.
-wgpu = ["dep:wgpu-31", "dep:objc2", "dep:objc2-metal", "dep:pollster"]
+# Drawing with the GPU: `Host::canvas`. Works on Linux and macOS so far.
+wgpu = ["dep:wgpu-31", "dep:ash", "dep:objc2", "dep:objc2-metal", "dep:pollster"]
 
 [dependencies]
 egui-035 = { workspace = true, optional = true }
@@ -24,11 +24,18 @@ rustbridge.workspace = true
 thiserror.workspace = true
 wgpu-31 = { workspace = true, optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+ash = { workspace = true, optional = true }
+wgpu-31 = { workspace = true, optional = true, features = ["vulkan"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { workspace = true, optional = true }
 objc2-metal = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }
 wgpu-31 = { workspace = true, optional = true, features = ["metal"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+pollster.workspace = true
 
 [lints]
 workspace = true

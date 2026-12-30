@@ -21,6 +21,8 @@ mod paint;
 mod panel;
 mod registry;
 mod state;
+#[cfg(target_os = "linux")]
+mod vulkan;
 
 pub use bundle::Trust;
 pub use catalogue::{Catalogue, Problem};

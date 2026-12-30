@@ -134,3 +134,27 @@ fn from_bytes____other_abi_version____is_rejected(#[case] abi: u32) {
         }
     );
 }
+
+/// Modules that are built already read the fields at these places.
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn vulkan_device____fields____stay_where_they_are() {
+    use std::mem::offset_of;
+
+    let places = [
+        offset_of!(VulkanDevice, size),
+        offset_of!(VulkanDevice, instance_version),
+        offset_of!(VulkanDevice, queue_family),
+        offset_of!(VulkanDevice, queue_index),
+        offset_of!(VulkanDevice, get_instance_proc_addr),
+        offset_of!(VulkanDevice, instance),
+        offset_of!(VulkanDevice, physical_device),
+        offset_of!(VulkanDevice, device),
+        offset_of!(VulkanDevice, instance_extensions),
+        offset_of!(VulkanDevice, instance_extension_count),
+        offset_of!(VulkanDevice, device_extensions),
+        offset_of!(VulkanDevice, device_extension_count),
+    ];
+
+    assert_eq!(places, [0, 4, 8, 12, 16, 24, 32, 40, 48, 56, 64, 72]);
+}

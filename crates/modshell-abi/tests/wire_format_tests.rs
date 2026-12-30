@@ -14,8 +14,8 @@ use modshell_abi::message::{
 };
 use modshell_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
-    TexturePatch, TextureWrap, UiEvent, Vertex, button, decode, encode, modifier, scroll_unit,
-    status,
+    TexturePatch, TextureWrap, UiEvent, Vertex, backend, button, decode, encode, modifier,
+    scroll_unit, status,
 };
 use proptest::collection::vec;
 use proptest::prelude::{any, proptest};
@@ -57,10 +57,12 @@ fn constants____abi_version_1____keep_their_values() {
             status::WRONG_THREAD,
             status::PROVIDER_FAILED,
             status::INTERNAL,
-            status::NOT_SELECTED
+            status::NOT_SELECTED,
+            status::UNAVAILABLE
         ],
-        [0, 1, 2, 3, 4, 5, 6]
+        [0, 1, 2, 3, 4, 5, 6, 7]
     );
+    assert_eq!([backend::METAL, backend::VULKAN], [1, 2]);
     assert_eq!(
         [
             modifier::ALT,

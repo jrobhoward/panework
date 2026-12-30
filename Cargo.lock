@@ -2239,6 +2239,7 @@ version = "0.1.0"
 name = "modshell-host"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "egui 0.38.1",
  "egui-wgpu",
  "minisign",
@@ -2272,6 +2273,7 @@ dependencies = [
 name = "modshell-sdk"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "egui 0.35.0",
  "egui 0.38.1",
  "modshell-abi",
@@ -2354,6 +2356,7 @@ dependencies = [
  "num-traits",
  "once_cell",
  "rustc-hash 1.1.0",
+ "spirv",
  "thiserror 2.0.27",
  "unicode-ident",
 ]
@@ -4839,13 +4842,17 @@ version = "31.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "97ba5a341557bbb85a670e1f710ea500d069013d4add5b23eea7548a3755e2db"
 dependencies = [
+ "android_system_properties",
  "arrayvec",
+ "ash",
  "bitflags 2.13.3",
  "block2 0.6.2",
  "bytemuck",
  "cfg-if",
  "cfg_aliases",
+ "gpu-allocator",
  "hashbrown 0.17.2",
+ "libc",
  "libloading 0.8.9",
  "log",
  "naga 31.0.1",
@@ -4856,16 +4863,20 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "ordered-float",
  "profiling",
  "raw-window-handle",
  "raw-window-metal",
  "renderdoc-sys",
+ "scopeguard",
  "smallvec",
  "static_assertions",
  "thiserror 2.0.27",
  "wgpu-naga-bridge 31.0.1",
  "wgpu-sync",
  "wgpu-types 31.0.1",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]
