@@ -5,9 +5,9 @@
     reason = "clippy does not see that the helpers belong to tests"
 )]
 
-use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};
-use modshell_host::{Catalogue, Panel, Trust};
-use modshell_testing::{ModulesDir, click};
+use egui::{Context, RawInput};
+use modshell_host::{Catalogue, Trust};
+use modshell_testing::ModulesDir;
 
 #[test]
 fn canvas____no_renderer____the_panel_says_so_and_works() {
@@ -31,8 +31,10 @@ mod with_gpu {
     use std::sync::mpsc;
 
     use egui::epaint::ClippedPrimitive;
+    use egui::{Event, Pos2, Rect, pos2, vec2};
     use egui_wgpu::{RenderState, ScreenDescriptor, wgpu};
-    use modshell_testing::gpu;
+    use modshell_host::Panel;
+    use modshell_testing::{click, gpu};
 
     use super::*;
 

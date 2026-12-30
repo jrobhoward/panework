@@ -222,6 +222,10 @@ impl Module {
 }
 
 /// Passes the module's log messages on, with its name.
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one line per level, but on Linux the macros expand to more than the limit"
+)]
 fn log_callback(name: &str) -> LogCallbackFn {
     let module: Arc<str> = name.into();
     Arc::new(move |level, target, message| match level {
