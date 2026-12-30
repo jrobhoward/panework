@@ -4,13 +4,16 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 use egui::Context;
-use modshell_abi::message::ServiceRequest;
-use modshell_abi::{decode, status};
+use modshell_abi::message::{Selection, ServiceRequest};
+use modshell_abi::{decode, encode, status};
 use modshell_manifest::ModuleManifest;
 use tracing::{debug, warn};
 
 use crate::host_api::Caller;
 use crate::{HostError, Module, Problem, StateDir, Trust};
+
+/// Largest selection, in bytes. It is copied to every loaded module.
+const MAX_SELECTION_SIZE: usize = 1024 * 1024;
 
 /// The modules and what goes on between them.
 ///
@@ -27,6 +30,10 @@ pub(crate) struct Registry {
     to_show: RefCell<Vec<String>>,
     /// Services that changed, and whose users don't know it yet.
     changed: RefCell<BTreeSet<String>>,
+    /// What is selected, and the index of the module that said so last.
+    selection: RefCell<(Selection, Option<usize>)>,
+    /// Whether the modules don't know the selection yet.
+    selection_changed: Cell<bool>,
 }
 
 /// A usable module.
@@ -109,6 +116,8 @@ impl Registry {
             problems: RefCell::new(problems),
             to_show: RefCell::default(),
             changed: RefCell::default(),
+            selection: RefCell::default(),
+            selection_changed: Cell::new(false),
         });
         REGISTRIES.with(|registries| {
             registries.borrow_mut().insert(id, Rc::downgrade(&registry));
@@ -154,7 +163,10 @@ impl Registry {
         };
         let module = Module::load_bundle(&entry.bundle, id, &self.trust, &self.ctx, caller);
         match &module {
-            Ok(module) => self.restore(entry, module),
+            Ok(module) => {
+                self.restore(entry, module);
+                self.tell_selection(index, module);
+            }
             Err(error) => self.report(id, error),
         }
         entry.slot.replace(Slot::Done(module.clone()));
@@ -257,43 +269,105 @@ impl Registry {
         status::OK
     }
 
-    /// Tells the loaded modules which of the services they use have changed. Not while a module runs.
+    /// Replaces the selection. Returns a code from [`status`].
+    pub(crate) fn set_selection(&self, caller: usize, selection: &[u8]) -> i32 {
+        let id = &self.entries[caller].manifest.id;
+        if selection.len() > MAX_SELECTION_SIZE {
+            warn!(module = %id, size = selection.len(), "made a selection that is too large");
+            return status::INTERNAL;
+        }
+        let selection: Selection = match decode(selection) {
+            Ok(selection) => selection,
+            Err(error) => {
+                warn!(module = %id, "made a selection that can't be read: {error}");
+                return status::INTERNAL;
+            }
+        };
+        {
+            let mut current = self.selection.borrow_mut();
+            let is_own = current.1 == Some(caller);
+            // Modules may say in every frame what is selected in them, or that nothing is.
+            if (is_own && current.0 == selection) || (!is_own && selection.items.is_empty()) {
+                return status::OK;
+            }
+            *current = (selection, Some(caller));
+        }
+        self.selection_changed.set(true);
+        self.ctx.request_repaint();
+        status::OK
+    }
+
+    /// Tells the loaded modules what has changed: services that they use, and the selection. Not while a
+    /// module runs.
     pub(crate) fn deliver_changes(&self) {
-        for entry in &self.entries {
+        for (index, entry) in self.entries.iter().enumerate() {
             let has_failed = entry.loaded().is_some_and(|module| module.has_failed());
             if has_failed && !entry.failure_told.replace(true) {
                 let services = entry.manifest.provides.iter();
                 let services = services.map(|provided| provided.service.clone());
                 self.changed.borrow_mut().extend(services);
+                let mut selection = self.selection.borrow_mut();
+                if selection.1 == Some(index) && !selection.0.items.is_empty() {
+                    selection.0.items.clear();
+                    self.selection_changed.set(true);
+                }
             }
         }
         // What modules change in response is left for the next time, so that this always ends.
         let changed = self.changed.take();
+        let selection_changed = self.selection_changed.take();
         for service in &changed {
             for entry in &self.entries {
                 let mut requires = entry.manifest.requires.iter();
-                if requires.any(|required| required.service == *service) {
-                    self.tell(entry, service);
+                if requires.any(|required| required.service == *service)
+                    && let Some(module) = entry.loaded()
+                {
+                    self.tell(&module, |module| module.service_changed(service));
+                }
+            }
+        }
+        if selection_changed {
+            for (index, entry) in self.entries.iter().enumerate() {
+                if let Some(module) = entry.loaded() {
+                    self.send_selection(index, &module);
                 }
             }
         }
     }
 
-    /// Tells a module about a changed service, if it is loaded.
-    fn tell(&self, entry: &Entry, service: &str) {
-        let Some(module) = entry.loaded() else {
+    /// Tells a module that was just loaded what is selected, if anything is.
+    fn tell_selection(&self, index: usize, module: &Module) {
+        if !self.selection.borrow().0.items.is_empty() {
+            self.send_selection(index, module);
+        }
+    }
+
+    /// Sends the selection to a module, unless it comes from there.
+    fn send_selection(&self, index: usize, module: &Module) {
+        let (selection, from) = self.selection.borrow().clone();
+        if from == Some(index) {
             return;
-        };
+        }
+        match encode(&selection) {
+            Ok(selection) => self.tell(module, |module| module.selection_changed(&selection)),
+            Err(error) => warn!("the selection can't be passed on: {error}"),
+        }
+    }
+
+    /// Sends a module something that it needs no answer to.
+    fn tell(&self, module: &Module, send: impl FnOnce(&Module) -> Result<(), HostError>) {
         if module.has_failed() {
             return;
         }
-        if let Err(error) = module.service_changed(service) {
-            let id = &entry.manifest.id;
+        if let Err(error) = send(module) {
             if module.has_failed() {
-                self.report(id, error);
+                self.report(module.name(), error);
             } else {
-                // Modules built before this message existed don't know it.
-                debug!(module = %id, service, "was not told about a change: {error}");
+                // Modules built before such a message existed don't know it.
+                debug!(
+                    module = module.name(),
+                    "was not told about a change: {error}"
+                );
             }
         }
     }
@@ -336,3 +410,7 @@ impl Registry {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "registry_tests.rs"]
+mod registry_tests;

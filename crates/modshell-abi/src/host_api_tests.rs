@@ -24,6 +24,10 @@ unsafe extern "C" fn service_changed(_ctx: *mut c_void, _service: *const u8, _le
     status::OK
 }
 
+unsafe extern "C" fn set_selection(_ctx: *mut c_void, _selection: *const u8, _len: usize) -> i32 {
+    status::OK
+}
+
 fn table() -> HostApi {
     HostApi {
         size: HostApi::SIZE,
@@ -33,6 +37,7 @@ fn table() -> HostApi {
         run_command,
         request_repaint,
         service_changed,
+        set_selection,
     }
 }
 

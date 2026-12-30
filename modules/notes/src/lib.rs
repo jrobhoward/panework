@@ -7,13 +7,17 @@
 //! - `list`: takes nothing. Returns all notes, as `[{ "id": 1, "title": "...", "text": "..." }]`.
 //! - `select`: takes the ID of a note. Selects it in the panel and returns `null`. The command
 //!   `notes.show` then shows the panel.
+//!
+//! # Selection
+//!
+//! The selected note is an item of the kind `notes.note`. Its data is the ID of the note, as JSON.
 
 mod store;
 
 use std::mem;
 
 use modshell_sdk::egui::{Button, CentralPanel, Panel, ScrollArea, TextEdit, Ui};
-use modshell_sdk::{Host, ServiceError, StateError, UiModule, export_module};
+use modshell_sdk::{Host, SelectionItem, ServiceError, StateError, UiModule, export_module};
 
 use crate::store::Store;
 
@@ -22,6 +26,8 @@ struct Notes {
     store: Store,
     /// Whether the editor should take the focus when it is drawn next.
     focus_editor: bool,
+    /// The note that the shell was told is selected.
+    announced: Option<u64>,
 }
 
 impl UiModule for Notes {
@@ -32,6 +38,7 @@ impl UiModule for Notes {
         }
         Panel::left("list").show(ui, |ui| self.list(ui, host));
         CentralPanel::default().show(ui, |ui| self.editor(ui, host));
+        self.announce(host);
     }
 
     fn command(&mut self, command_id: &str, host: &Host) {
@@ -40,6 +47,7 @@ impl UiModule for Notes {
             "notes.show" => self.focus_editor = true,
             _ => {}
         }
+        self.announce(host);
     }
 
     fn service(
@@ -47,7 +55,7 @@ impl UiModule for Notes {
         service: &str,
         method: &str,
         request: &[u8],
-        _host: &Host,
+        host: &Host,
     ) -> Result<Vec<u8>, ServiceError> {
         match (service, method) {
             ("notes.store", "list") => {
@@ -58,6 +66,9 @@ impl UiModule for Notes {
                 if !self.store.select(id) {
                     return Err(ServiceError::new(format!("there is no note {id}")));
                 }
+                // The user chose it elsewhere, so it counts even if it was selected here already.
+                self.announced = None;
+                self.announce(host);
                 Ok(b"null".to_vec())
             }
             _ => Err(ServiceError::new(format!("no method {service}/{method}"))),
@@ -75,6 +86,21 @@ impl UiModule for Notes {
 }
 
 impl Notes {
+    /// Tells the other modules which note is selected, if they don't know it.
+    fn announce(&mut self, host: &Host) {
+        let selected = self.store.selected();
+        if self.announced == Some(selected) {
+            return;
+        }
+        self.announced = Some(selected);
+        let item = SelectionItem {
+            kind: "notes.note".to_owned(),
+            data: selected.to_string().into_bytes(),
+        };
+        // Can't be too large, and nothing here depends on it.
+        let _ = host.set_selection(&[item]);
+    }
+
     fn add(&mut self, host: &Host) {
         self.store.add();
         self.focus_editor = true;
@@ -106,6 +132,8 @@ impl Notes {
             }
             if let Some(id) = chosen {
                 self.store.select(id);
+                // Also if it was selected already: the user may have selected something elsewhere since.
+                self.announced = None;
             }
         });
     }

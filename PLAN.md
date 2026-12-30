@@ -171,6 +171,7 @@ Rules:
 | 5 | `SAVE_STATE` | empty | bytes |
 | 6 | `RESTORE_STATE` | bytes | empty |
 | 7 | `SERVICE_CHANGED` | `{ service }` | empty. Older modules may not know it |
+| 8 | `SELECTION_CHANGED` | `{ items: [{ kind, data }] }` | empty. Older modules may not know it |
 
 ### 5.3 Host function table (module to host)
 
@@ -189,6 +190,7 @@ pub struct HostApi {
     pub run_command: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
     pub request_repaint: unsafe extern "C" fn(ctx: *mut c_void), // any thread
     pub service_changed: unsafe extern "C" fn(ctx: *mut c_void, service: *const u8, len: usize) -> i32,
+    pub set_selection: unsafe extern "C" fn(ctx: *mut c_void, selection: *const u8, len: usize) -> i32,
     // Only ever append new functions here.
 }
 ```
@@ -240,6 +242,10 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
 - A module reports a change of its service with `service_changed`. After the frame, the host sends
   `SERVICE_CHANGED` once to each loaded module that requires it. What changes in response is passed on after
   the next frame.
+- There is one selection for the whole shell. After the frame, the host sends `SELECTION_CHANGED` to every
+  loaded module except the one that made it. A module that is loaded later gets it then.
+- Selecting the same again does nothing. A module can clear only its own selection, so one with nothing
+  selected does not undo that of another. The selection is cleared if its module fails.
 - `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
   the user did something, and when the shell closes. An empty state changes nothing.
 - State that a module refuses, or that makes it panic, is moved to another file name and reported. A
@@ -353,11 +359,11 @@ most. The designs below are starting points, to be settled at the start of each 
 Side panels and menus can follow what is selected elsewhere, and modules hear about changes instead of
 asking in every frame.
 
-- [ ] The host keeps the current selection: a list of items, each with a type name and bytes. A module sets it
-      through a function appended to `HostApi`.
+- [x] The host keeps the current selection: a list of items, each with a type name and bytes. A module sets it
+      through a function appended to `HostApi`. `search` highlights the note that is selected in `notes`.
 - [x] A module can report that one of its services changed. The host tells the loaded modules that list the
       service in `requires`. It loads no module just for this. They also hear it when the provider fails.
-- [ ] Both arrive as a new message, sent after the frame and never from inside another call, so that they
+- [x] Both arrive as a new message, sent after the frame and never from inside another call, so that they
       can't cause re-entrant calls. Several changes in one frame arrive as one. A module that changes
       something in response is answered in the next frame, so two modules can't loop without end in one.
 - [ ] Commands can name the type of item they need in the manifest. The shell disables them otherwise.

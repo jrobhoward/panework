@@ -9,6 +9,8 @@
 //! - `later` starts a thread that asks for a redraw after a moment.
 //! - `picture` shows a picture for a single frame.
 //! - `announce` reports that the service `peer.relay` changed.
+//! - `select` selects a text, and `select-fatal` one that makes other instances panic. `deselect` selects
+//!   nothing.
 //! - `peer-refuse` and `peer-panic` ask the service to refuse the request, or to panic.
 //!
 //! When a service changes, it counts that. If the name of the service ends with `.fatal`, it panics.
@@ -20,7 +22,9 @@ use std::time::Duration;
 use std::{mem, thread};
 
 use modshell_sdk::egui::{CentralPanel, Color32, ColorImage, TextureOptions, Ui};
-use modshell_sdk::{CallError, Host, ServiceError, StateError, UiModule, export_module};
+use modshell_sdk::{
+    CallError, Host, SelectionItem, ServiceError, StateError, UiModule, export_module,
+};
 
 /// Provided by another instance of this module in tests.
 const PEER: &str = "peer.relay";
@@ -28,7 +32,7 @@ const PEER: &str = "peer.relay";
 #[derive(Default)]
 struct Crashy {
     answer: String,
-    /// How often a service has changed.
+    /// How often a service or the selection has changed.
     changes: u32,
     animate: bool,
     show_picture: bool,
@@ -76,6 +80,9 @@ impl UiModule for Crashy {
                 return;
             }
             Some("announce") => host.service_changed(PEER).map(|()| Vec::new()),
+            Some("select") => select(host, "crashy.text"),
+            Some("select-fatal") => select(host, "crashy.fatal"),
+            Some("deselect") => host.set_selection(&[]).map(|()| Vec::new()),
             Some("peer-refuse") => host.call_service(PEER, "refuse", b""),
             Some("peer-panic") => host.call_service(PEER, "panic", b""),
             _ => return,
@@ -107,6 +114,16 @@ impl UiModule for Crashy {
         self.answer = format!("{service} changed, number {}", self.changes);
     }
 
+    fn selection_changed(&mut self, items: &[SelectionItem], _host: &Host) {
+        let kinds: Vec<&str> = items.iter().map(|item| item.kind.as_str()).collect();
+        assert!(
+            !kinds.contains(&"crashy.fatal"),
+            "crashy.fatal was selected"
+        );
+        self.changes += 1;
+        self.answer = format!("selected {kinds:?}, number {}", self.changes);
+    }
+
     fn save_state(&mut self) -> Vec<u8> {
         self.answer.clone().into_bytes()
     }
@@ -118,6 +135,14 @@ impl UiModule for Crashy {
         self.answer = String::from_utf8(state.to_vec()).map_err(StateError::new)?;
         Ok(())
     }
+}
+
+fn select(host: &Host, kind: &str) -> Result<Vec<u8>, CallError> {
+    let item = SelectionItem {
+        kind: kind.to_owned(),
+        data: b"a text".to_vec(),
+    };
+    host.set_selection(&[item]).map(|()| Vec::new())
 }
 
 fn answer(result: Result<Vec<u8>, CallError>) -> String {

@@ -19,6 +19,9 @@ pub const RESTORE_STATE: u32 = 6;
 /// Tells a module that a service in its `requires` changed, or that its provider failed. Request:
 /// [`ServiceChange`]. Response: empty. A module may not know this message.
 pub const SERVICE_CHANGED: u32 = 7;
+/// Tells a module what is selected now, unless it selected that itself. Request: [`Selection`].
+/// Response: empty. A module may not know this message.
+pub const SELECTION_CHANGED: u32 = 8;
 
 /// Request of [`SERVICE`], and of [`HostApi::call_service`](crate::HostApi::call_service).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,4 +47,21 @@ pub struct CommandRequest {
 pub struct ServiceChange {
     /// Name of the service.
     pub service: String,
+}
+
+/// Request of [`SELECTION_CHANGED`], and of [`HostApi::set_selection`](crate::HostApi::set_selection).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Selection {
+    /// What is selected. Empty if nothing is.
+    pub items: Vec<SelectionItem>,
+}
+
+/// Something that the user selected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectionItem {
+    /// What it is, such as `notes.note`. The module that selects such items defines the name.
+    pub kind: String,
+    /// The item, in a format that belongs to the kind.
+    #[serde(with = "serde_bytes")]
+    pub data: Vec<u8>,
 }

@@ -5,7 +5,7 @@
 use std::mem;
 
 use modshell_sdk::egui::{CentralPanel, ScrollArea, TextEdit, TextStyle, TextWrapMode, Ui};
-use modshell_sdk::{CallError, Host, UiModule, export_module};
+use modshell_sdk::{CallError, Host, SelectionItem, UiModule, export_module};
 use serde::Deserialize;
 
 const STORE: &str = "notes.store";
@@ -17,6 +17,8 @@ struct Search {
     focus_field: bool,
     /// `None` until the notes are needed, and again when they have changed.
     cache: Option<Cache>,
+    /// The note that is selected in the notes module.
+    selected: Option<u64>,
     /// Why the last result could not be opened.
     error: Option<String>,
 }
@@ -55,6 +57,11 @@ impl UiModule for Search {
 
     fn service_changed(&mut self, _service: &str, _host: &Host) {
         self.cache = None;
+    }
+
+    fn selection_changed(&mut self, items: &[SelectionItem], _host: &Host) {
+        let note = items.iter().find(|item| item.kind == "notes.note");
+        self.selected = note.and_then(|note| serde_json::from_slice(&note.data).ok());
     }
 }
 
@@ -95,8 +102,9 @@ impl Search {
             ui.set_min_width(ui.available_width());
             let shown = cache.found.get(rows).unwrap_or_default();
             for note in shown.iter().filter_map(|index| cache.notes.get(*index)) {
+                let selected = self.selected == Some(note.id);
                 // Two notes can have the same title.
-                let clicked = ui.push_id(note.id, |ui| ui.selectable_label(false, &note.title));
+                let clicked = ui.push_id(note.id, |ui| ui.selectable_label(selected, &note.title));
                 if clicked.inner.clicked() {
                     let result = open(host, note.id);
                     self.error = result

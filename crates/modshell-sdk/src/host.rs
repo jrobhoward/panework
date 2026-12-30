@@ -2,7 +2,7 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 
-use modshell_abi::message::ServiceRequest;
+use modshell_abi::message::{Selection, SelectionItem, ServiceRequest};
 use modshell_abi::{HostApi, encode, status};
 
 use crate::CallError;
@@ -85,6 +85,28 @@ impl Host {
         // SAFETY: the table is valid until the process exits, and `service` until the call returns.
         let code =
             unsafe { (self.api.service_changed)(self.api.ctx, service.as_ptr(), service.len()) };
+        check(code)
+    }
+
+    /// Says what the user selected, in place of what was selected before in any module. The others hear it
+    /// after the frame, through [`UiModule::selection_changed`](crate::UiModule::selection_changed).
+    ///
+    /// Call it when the user selects something, and not in response to `selection_changed`: two modules
+    /// could then take turns without end. Selecting the same again does nothing. No items clear the
+    /// selection, but only if it came from this module.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError`] if the selection was not taken over. The limit is 1 MiB in all, so select a
+    /// name or number of something large, and let a service return the rest.
+    pub fn set_selection(&self, items: &[SelectionItem]) -> Result<(), CallError> {
+        let selection = Selection {
+            items: items.to_vec(),
+        };
+        let selection = encode(&selection).map_err(|_| CallError::Internal)?;
+        // SAFETY: the table is valid until the process exits, and `selection` until the call returns.
+        let code =
+            unsafe { (self.api.set_selection)(self.api.ctx, selection.as_ptr(), selection.len()) };
         check(code)
     }
 

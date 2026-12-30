@@ -28,7 +28,7 @@ unsafe extern "C" fn no_command(ctx: *mut c_void, _id: *const u8, _len: usize) -
     unsafe { *ctx.cast::<i32>() }
 }
 
-unsafe extern "C" fn no_change(ctx: *mut c_void, _service: *const u8, _len: usize) -> i32 {
+unsafe extern "C" fn no_change(ctx: *mut c_void, _data: *const u8, _len: usize) -> i32 {
     // SAFETY: the tests pass a pointer to a number.
     unsafe { *ctx.cast::<i32>() }
 }
@@ -44,6 +44,7 @@ fn host(code: &mut i32) -> Host {
         run_command: no_command,
         request_repaint: no_repaint,
         service_changed: no_change,
+        set_selection: no_change,
     })
 }
 
@@ -74,5 +75,6 @@ fn calls____refused____return_the_reason() {
         assert_eq!(host.call_service("a", "b", b""), Err(reason));
         assert_eq!(host.run_command("a"), Err(reason));
         assert_eq!(host.service_changed("a"), Err(reason));
+        assert_eq!(host.set_selection(&[]), Err(reason));
     }
 }

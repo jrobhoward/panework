@@ -2,6 +2,9 @@
 
 - `search` gets all notes again after every change, such as each letter typed into a note. That is slow with
   many or very long notes.
+- There is one selection for the whole shell, of at most 1 MiB. Every loaded module can read it.
+- Two modules that both set the selection in response to a change take turns without end. The shell stays
+  usable, but never goes idle.
 - What a service returns can be one frame out of date in the modules that use it.
 - A panel shows old content if something other than input changes it, such as a thread or a file, and its
   module does not call `Host::request_repaint`.

@@ -163,6 +163,11 @@ impl Module {
         self.change(message::SERVICE_CHANGED, &request).map(drop)
     }
 
+    /// `selection` is an encoded `Selection`.
+    pub(crate) fn selection_changed(&self, selection: &[u8]) -> Result<(), HostError> {
+        self.change(message::SELECTION_CHANGED, selection).map(drop)
+    }
+
     pub(crate) fn save_state(&self) -> Result<Vec<u8>, HostError> {
         self.call(message::SAVE_STATE, &[])
     }

@@ -523,6 +523,37 @@ fn search____result_clicked____opens_the_note() {
     assert_eq!(window.text().as_deref(), Some("apples and more"));
 }
 
+/// Whether the first result is drawn as selected.
+fn is_result_highlighted(window: &mut Window) -> bool {
+    let fill = window.ctx.global_style().visuals.selection.bg_fill;
+    let area = Rect::from_min_max(pos2(0.0, RESULT.y - 9.0), pos2(800.0, RESULT.y + 9.0));
+    let meshes = meshes(&window.frame(vec![]));
+    meshes.iter().any(|shape| match shape {
+        Shape::Mesh(mesh) => {
+            let mut vertices = mesh.vertices.iter();
+            vertices.any(|vertex| vertex.color == fill && area.contains(vertex.pos))
+        }
+        _ => false,
+    })
+}
+
+#[test]
+fn search____other_note_selected____highlight_follows() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    window.type_text("apples");
+    window.click(SEARCH);
+    window.type_text("apples");
+    assert!(is_result_highlighted(&mut window));
+
+    window.click_text("File");
+    window.click_text("New note");
+    assert!(!is_result_highlighted(&mut window));
+    window.click(RESULT);
+
+    assert!(is_result_highlighted(&mut window));
+}
+
 #[test]
 fn search____notes_change_afterwards____results_follow() {
     let mut window = Window::with_both_modules();

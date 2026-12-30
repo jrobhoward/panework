@@ -47,6 +47,7 @@ pub use egui_035 as egui;
 pub use egui_038 as egui;
 pub use error::{CallError, ServiceError, StateError};
 pub use host::Host;
+pub use modshell_abi::message::SelectionItem;
 pub use plugin::ModulePlugin;
 
 /// A module that draws panels.
@@ -93,6 +94,13 @@ pub trait UiModule: Default + 'static {
     /// This comes after the frame in which it changed. The panels are drawn again afterwards, so it is
     /// enough to forget what was fetched before.
     fn service_changed(&mut self, _service: &str, _host: &Host) {}
+
+    /// The user selected something in another module, or nothing is selected any more. By default, nothing
+    /// happens.
+    ///
+    /// The selection can hold items of any kind, so look for those that this module knows. Their data comes
+    /// from another module: check it. A module that is loaded later is told what is selected at that time.
+    fn selection_changed(&mut self, _items: &[SelectionItem], _host: &Host) {}
 
     /// The state to keep until the shell runs again. It is asked for now and then, and when the shell
     /// closes. An empty result leaves the state that was saved before as it is.

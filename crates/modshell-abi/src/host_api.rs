@@ -59,11 +59,17 @@ pub struct HostApi {
     /// [`SERVICE_CHANGED`](crate::message::SERVICE_CHANGED).
     pub service_changed:
         unsafe extern "C" fn(ctx: *mut c_void, service: *const u8, len: usize) -> i32,
+    /// Replaces the selection that all modules share. `selection` points to `len` bytes holding an
+    /// encoded [`Selection`](crate::message::Selection). The other modules are told after the frame, with
+    /// [`SELECTION_CHANGED`](crate::message::SELECTION_CHANGED). An empty selection from a module that did
+    /// not make the current one changes nothing.
+    pub set_selection:
+        unsafe extern "C" fn(ctx: *mut c_void, selection: *const u8, len: usize) -> i32,
     // Only ever append new functions here.
 }
 
-// `as_bytes` relies on this: two `u32` and five pointers leave no room for padding.
-const _: () = assert!(size_of::<HostApi>() == 8 + 5 * size_of::<usize>());
+// `as_bytes` relies on this: two `u32` and six pointers leave no room for padding.
+const _: () = assert!(size_of::<HostApi>() == 8 + 6 * size_of::<usize>());
 
 impl HostApi {
     /// Size of this version's table in bytes, for the `size` field.

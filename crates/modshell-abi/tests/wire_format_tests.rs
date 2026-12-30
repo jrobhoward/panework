@@ -8,7 +8,9 @@
 use std::fmt::Debug;
 
 use modshell_abi::cursor;
-use modshell_abi::message::{self, CommandRequest, ServiceChange, ServiceRequest};
+use modshell_abi::message::{
+    self, CommandRequest, Selection, SelectionItem, ServiceChange, ServiceRequest,
+};
 use modshell_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
     TexturePatch, TextureWrap, UiEvent, Vertex, button, decode, encode, modifier, scroll_unit,
@@ -39,9 +41,10 @@ fn constants____abi_version_1____keep_their_values() {
             message::COMMAND,
             message::SAVE_STATE,
             message::RESTORE_STATE,
-            message::SERVICE_CHANGED
+            message::SERVICE_CHANGED,
+            message::SELECTION_CHANGED
         ],
-        [1, 2, 3, 4, 5, 6, 7]
+        [1, 2, 3, 4, 5, 6, 7, 8]
     );
     assert_eq!(
         [
@@ -240,6 +243,20 @@ fn service_change____encoded____has_pinned_bytes() {
     };
 
     assert_encoding(&change, &[3, b'a', b'.', b'b']);
+}
+
+#[test]
+fn selection____encoded____has_pinned_bytes() {
+    let item = SelectionItem {
+        kind: "a.b".into(),
+        data: vec![7, 8],
+    };
+
+    assert_encoding(&Selection::default(), &[0]);
+    assert_encoding(
+        &Selection { items: vec![item] },
+        &[1, 3, b'a', b'.', b'b', 2, 7, 8],
+    );
 }
 
 #[test]

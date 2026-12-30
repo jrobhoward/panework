@@ -300,3 +300,115 @@ fn deliver_changes____user_panics____is_a_problem_and_others_go_on() {
     let sources: Vec<&str> = problems.iter().map(|p| p.source.as_str()).collect();
     assert_eq!(sources, ["peer", "caller"]);
 }
+
+/// Two modules that select things. They don't know of each other.
+fn selecting() -> Fixture {
+    let manifest = |id: &str| {
+        let command = |name: &str| format!(r#"{{ "id": "{id}.{name}", "title": "T" }}"#);
+        let commands = ["select", "select-fatal", "deselect", "panic"].map(command);
+        format!(
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+                "contributes": {{
+                    "commands": [{}],
+                    "panels": [{{ "id": "{id}.main", "title": "T" }}]
+                }} }}"#,
+            commands.join(",")
+        )
+    };
+    let modules = ModulesDir::new()
+        .with_module_as("caller", "crashy", &manifest("caller"))
+        .with_module_as("peer", "crashy", &manifest("peer"));
+    let state = TempDir::new().unwrap();
+    let catalogue = scan(&modules, &state);
+    catalogue.create_panel("caller.main").unwrap();
+    Fixture {
+        catalogue,
+        modules,
+        state,
+    }
+}
+
+impl Fixture {
+    /// Runs a command, and what the shell does after a frame.
+    fn run(&self, command_id: &str) {
+        self.catalogue.run_command(command_id).unwrap();
+        self.catalogue.deliver_changes();
+    }
+}
+
+#[test]
+fn set_selection____same_twice____others_hear_it_once() {
+    let fixture = selecting();
+
+    fixture.run("peer.select");
+    fixture.run("peer.select");
+
+    assert_eq!(fixture.answer(), r#"selected ["crashy.text"], number 1"#);
+    // The one that selected it is not told.
+    assert_eq!(fixture.saved("peer").as_deref(), Some("done"));
+    assert_eq!(fixture.problems(), Vec::<String>::new());
+}
+
+#[test]
+fn set_selection____taken_over____first_module_hears_it() {
+    let fixture = selecting();
+
+    fixture.run("caller.select");
+    fixture.run("peer.select");
+
+    assert_eq!(fixture.answer(), r#"selected ["crashy.text"], number 1"#);
+}
+
+#[test]
+fn set_selection____nothing____clears_only_its_own() {
+    let fixture = selecting();
+    fixture.run("peer.select");
+
+    fixture.run("caller.deselect");
+    // Neither was told anything, so the answers are still those of the commands.
+    assert_eq!(fixture.answer(), "done");
+    assert_eq!(fixture.saved("peer").as_deref(), Some("done"));
+    fixture.run("peer.deselect");
+
+    assert_eq!(fixture.answer(), "selected [], number 2");
+}
+
+#[test]
+fn set_selection____module_loaded_later____hears_it_at_once() {
+    let fixture = selecting();
+    fixture.run("caller.select");
+    assert!(!fixture.catalogue.is_loaded("peer"));
+
+    fixture.catalogue.create_panel("peer.main").unwrap();
+    fixture.catalogue.save();
+
+    let answer = fixture.saved("peer");
+    assert_eq!(
+        answer.as_deref(),
+        Some(r#"selected ["crashy.text"], number 1"#)
+    );
+}
+
+#[test]
+fn set_selection____its_module_fails____is_cleared() {
+    let fixture = selecting();
+    fixture.run("peer.select");
+
+    fixture.catalogue.run_command("peer.panic").unwrap_err();
+    fixture.catalogue.deliver_changes();
+    fixture.catalogue.deliver_changes();
+
+    assert_eq!(fixture.answer(), "selected [], number 2");
+}
+
+#[test]
+fn set_selection____other_module_panics____is_a_problem_and_others_go_on() {
+    let fixture = selecting();
+
+    fixture.run("peer.select-fatal");
+
+    let problems = fixture.problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].starts_with("caller: "), "{problems:?}");
+    fixture.run("peer.deselect");
+}
