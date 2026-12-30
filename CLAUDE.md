@@ -17,7 +17,8 @@ window opens on one computer, but nobody has gone through `docs/LINUX.md` yet. W
 built. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
 macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window yet. Phase 8
 (GPU canvas) has been started: modules can draw with wgpu on macOS (Metal) and Linux (Vulkan). The other tasks in
-`PLAN.md` are open. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
+`PLAN.md` are open. From phase 10 on, a data historian drives the roadmap; phase 10 has not been started.
+`docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
 

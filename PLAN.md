@@ -10,6 +10,9 @@ separately compiled modules. It must run on macOS, Linux and Windows.
 The prototype answers one question: **can independently built native Rust modules contribute
 real, interactive UI to a shared shell, without sharing a Rust ABI or an egui version?**
 
+From phase 10 on, a second question follows: **is the shell good enough for a real application?** A data historian is
+the test: charts, tables and alarms for measurements over time.
+
 ### Success criteria
 
 1. The shell binary contains no feature code. Menus and panels come from module manifests.
@@ -25,7 +28,7 @@ real, interactive UI to a shared shell, without sharing a Rust ABI or an egui ve
 
 - Unloading or hot-reloading modules. Changing modules means restarting the shell.
 - Sandboxing. Modules are trusted native code.
-- A module marketplace, auto-update or installer.
+- A module marketplace, auto-update or installer. Section 9 has updates as a low priority.
 - Native-looking widgets.
 - Modules written in other languages. The wire format shouldn't rule this out, but nothing tests it.
 - GPU rendering inside module panels. This was a non-goal up to phase 5; phase 8 proposes it.
@@ -368,7 +371,8 @@ proves unused modules were never loaded.
 - [x] Measure frame time, memory per module and startup with 1, 5 and 20 modules (macOS only).
 - [x] Accessibility investigation: can AccessKit trees from modules be merged into the host's? Yes, see
       `FINDINGS.md`.
-- [ ] Optional: tray icon with `tray-icon` (`ksni` feature on Linux).
+- [ ] Optional: tray icon. Not with `tray-icon` 0.29: it brings in `option-ext`, whose licence (MPL-2.0) is not
+      accepted here.
 - [x] Write `FINDINGS.md`: results against each success criterion, and a go or no-go.
 
 Phases 6 to 9 are **proposed**. Phases 6 to 8 come from looking at what applications on the NetBeans Platform needed
@@ -490,6 +494,142 @@ Modules only hand over meshes, so the contract should not change.
 **Left out:** dragging tabs or items from one window to another. `egui_dock` can't do it, and winit 0.30 does not say on
 Wayland where windows are.
 
+### The roadmap from phase 10 on
+The **data historian** drives it: a program for looking at measurements over time, from Postgres and from
+[bulkhead](https://github.com/jrobhoward/bulkhead). Each phase adds what the historian needs next, or is a part of the
+historian that shows whether the phases before were good enough. `docs/NETBEANS.md` has the research behind this.
+
+| Phase | What it adds |
+|---|---|
+| 10 | Several panels of one kind, "modified" marks, a question before closing |
+| 11 | Dialogs, progress, answers that come later |
+| 12 | Keyboard shortcuts and standard commands |
+| 13 | Historian with made-up data |
+| 14 | Options window with pages from modules, themes, name and icon |
+| 15 | Historian on Postgres |
+| 16 | Live values and alarms from bulkhead |
+
+What is left of phases 5 and 8 waits, unless the historian needs it. Phase 9 is optional. As before, the designs are
+starting points, and nothing below was tried unless it says so.
+
+### Phase 10: several panels of one kind
+Each panel in a manifest exists once today. A program with charts needs several, each with its own content. This phase
+comes first because it changes the contract most.
+
+- [ ] The manifest says that a panel can exist several times. Each copy gets the panel's ID with a number, such as
+      `trend.chart#2`. IDs in manifests can't contain `#`, so nothing clashes, and `FrameIn` stays as it is.
+- [ ] New functions at the end of `HostApi`: open another copy, and set the title and the "modified" mark of one.
+- [ ] A new message says that a copy was closed for good. The shell, the SDK and the module then free what belonged to
+      it. Today a closed panel keeps its memory, about 4 MB.
+- [ ] The layout keeps the copies. The module keeps their content in its saved state, under the same ID.
+- [ ] Before a modified copy closes, the shell asks: save, discard or cancel. No call waits for the answer. For "save",
+      the shell sends the module a message, and closes the tab once the mark is gone.
+- [ ] When the shell closes, it asks once, with a list of all modified panels. Modules are then told that it closes.
+- [ ] `notes` can open any number of notes in tabs of their own. Such a tab keeps changes until they are saved, so that
+      there is something to ask about.
+
+**Gate:** a person opens two notes side by side, changes one, is asked when closing its tab and when closing the shell,
+and finds both tabs after a restart. A test does the same with a module on egui 0.35. Modules built before this phase
+still work without a new build. The memory of closed copies is given back, which is measured.
+
+### Phase 11: dialogs, progress and later answers
+Everything runs on one thread, so no call can wait for the user, a disk or a database. Answers have to come later.
+
+- [ ] A service can answer later, with a new message to the caller. If the provider fails meanwhile, the caller gets an
+      error. If the caller fails, the answer is dropped.
+- [ ] The shell provides services of its own. Modules list them in `requires` like any other, so an older shell refuses
+      the module with a clear reason, and `HostApi` does not grow with each of them.
+- [ ] `shell.dialogs`: messages, questions, and the system's dialogs to open and save files, with `rfd`.
+- [ ] `shell.status`: a status line, progress with a cancel button, and notifications.
+- [ ] `notes` saves a note as a text file. `crashy` can fail while its dialog is open.
+
+**Gate:** a person saves a note through the system's dialog. Other panels keep working while a dialog is open and while
+a long task runs, and the task can be cancelled. A module that fails leaves no dialog and no progress behind.
+
+### Phase 12: keys and commands
+- [ ] Commands in the manifest can have a shortcut, written once for all systems: `Mod+S` is Command+S on macOS and
+      Ctrl+S elsewhere. Menus show it. If two modules want the same one, the first keeps it, and the Problems menu
+      says so.
+- [ ] The shell looks for shortcuts before the panel gets the key. Keys that text fields need can't be taken.
+- [ ] Standard commands go to the panel with the focus: save (the message of phase 10), undo, redo and find. A panel
+      says which of them it can do at the moment.
+- [ ] A command can be searched by name and run, with a simple search of our own. `nucleo-matcher` is under MPL-2.0.
+- [ ] The menus can be opened from the keyboard.
+
+**Gate:** a person writes, saves and finds a note without the mouse. Shortcuts act only on the panel with the focus. A
+test types every key that text fields need, and none is lost.
+
+### Phase 13: historian with made-up data
+Four new modules, on `egui_plot` and `egui_table`. None of them links to another.
+
+- [ ] `source` provides a service: which tags there are, and the values of some tags for a time range. It reduces them
+      to the lowest and highest for each pixel, on a thread of its own, and answers later. The values are calculated.
+- [ ] A service has one provider. So every kind of source goes into this one module, and a setting chooses between
+      them.
+- [ ] `tags` shows the tags as a tree. They can be selected and dragged.
+- [ ] `trend` is a chart, and can be open several times. Tags are dropped on it. Zooming and moving ask for new
+      values, and the old ones stay until those arrive.
+- [ ] `table` shows the same values as numbers, and saves them as CSV.
+- [ ] Charts in `cargo xtask measure`.
+- [ ] Popups are still cut off at the edge of their panel. Find out whether that is bearable in a small chart, or whether
+      the shell has to draw them.
+
+**Gate:** a person drags tags into two charts with different time ranges, zooms, saves a CSV file, and finds the charts
+again after a restart. A chart with 8 lines stays below 8 ms at p99, where the shell begins to call a panel slow. In a
+throwaway benchmark without a window it took 4.3 ms. With 40 lines it took 24.6 ms: if so many are needed, the chart
+has to be drawn on a canvas of phase 8.
+
+### Phase 14: settings and appearance
+A module that has settings adds a page to one Options window. One that has none does nothing.
+
+- [ ] The manifest can list settings pages, each with an ID and a title. The shell shows them in its Options window,
+      beside its own pages. An older shell ignores the list.
+- [ ] The module draws its page like a panel, with the same messages, so a page can hold anything that a panel can. The
+      module is loaded when its page is opened, not when the window is.
+- [ ] Changes count at once, and the module keeps them in its saved state. A page that needs a confirmation, such as a
+      connection, has a button for it. OK, Apply and Cancel for all pages, as in NetBeans, would need more messages.
+- [ ] A module can ask the shell to open its page. In phase 15, `source` does so if it has no connection yet.
+- [ ] The shell's own page: light, dark or as the system, and the size of the interface.
+- [ ] Name, icon and the About window come from a file, so that a program built on the shell needs no change in its
+      code.
+- [ ] A menu item that resets the layout.
+
+**Gate:** `notes` (egui 0.38) and `search` (egui 0.35) each have a page, and the shell knows nothing about either.
+Opening the window loads no module by itself. A page that panics leaves the window and the other pages usable.
+Settings are there after a restart. A change of theme reaches all panels.
+
+**Later:** simple settings that the shell draws from a list in the manifest (see "Declarative UI" in section 9). They
+would need no code in the module, and could be searched.
+
+### Phase 15: historian on Postgres
+- [ ] `source` reads from Postgres with `tokio-postgres`, on a thread of its own. The database reduces the values.
+- [ ] The tables are documented, and a tool fills them with made-up values for trials and tests.
+- [ ] A settings page for the connection. The password goes into the system's keychain with `keyring`, since saved
+      data is not encrypted.
+- [ ] A lost connection shows in the status line, and `source` tries again. Charts keep what they show.
+- [ ] Encrypted connections, with a crate whose licence is accepted.
+
+**Gate:** with at least 10 million values, the time from zooming to the new values is measured and reported; the goal
+is under one second. Stopping the database never freezes the shell.
+
+### Phase 16: live values and alarms from bulkhead
+bulkhead's `scada` example serves current values over HTTP and has alarms. Nothing was found in it that stores old
+values.
+
+- [ ] An app for bulkhead that writes each change to Postgres. It belongs in the bulkhead repository, so the project
+      owner decides about it.
+- [ ] `source` follows the current values through `GET /scada/points`. A chart shows them after the stored ones, as
+      one line.
+- [ ] A crate for HTTP. `ureq` 3.6 passes the licence check only without encryption. With it, it brings in root
+      certificates under CDLA-Permissive-2.0, which is permissive but not in `deny.toml`.
+- [ ] `alarms` lists the alarms and acknowledges them.
+
+**Gate:** a value that changes on a simulated device shows up in an open chart and in Postgres, and its alarm can be
+acknowledged. If bulkhead stops for a while, the chart shows a gap and not a line across it.
+
+**Afterwards,** stop and reassess: what did the historian lack? The items marked "Later" in `docs/NETBEANS.md` are the
+first candidates.
+
 ## 8. Tests
 
 - **ABI:** encode/decode round trips; reject a wrong `size`, wrong `abi` or truncated message.
@@ -509,6 +649,27 @@ Wayland where windows are.
 - **WASM modules** using the same messages, if untrusted third-party modules are needed.
 - **Possible rustbridge contributions:** a general host function table, a namespaced extension section in
   the bundle manifest, and a checksum-verifying `read_file`.
+
+### Low priority
+Possible, but not needed by the historian. The sizes are rough guesses.
+
+| What | What it takes | Size |
+|---|---|---|
+| **Printing** | First a PDF: a module writes it (`krilla`, licence accepted) and saves it with the dialog of phase 11. The user prints it from the system's viewer. A print dialog in the shell would be separate work for each system, see `docs/NETBEANS.md` | PDF small, dialog medium |
+| Named layouts | Instead of NetBeans' window groups and roles. The layout has a format of its own, so several can be saved | Small |
+| A list of modules, to turn them on and off | Takes effect at the next start | Small |
+| Crash reports | Saved as a file. Sending them needs a server | Small |
+| Splash screen | Name and icon while modules load. Useful only if starting is slow | Small |
+| Scripting | As a module. `mlua` passes the licence check, `rhai` doesn't. Commands have no arguments, so scripts could do little at first | Medium |
+| Updates | Signatures are checked already. Missing are a list of versions on a server, the download, and replacing bundles at the next start | Large |
+
+### Not planned
+- **Unloading or replacing modules while running.** rustbridge advises against it: a thread that still runs the removed
+  code would crash the shell.
+- **HTML user interfaces.** `wry` brings in a licence that is not accepted (MPL-2.0) and needs WebKitGTK on Linux. A
+  web page is also a window of the system, and can't be handed over as meshes.
+- **A virtual file system.** It would be a large interface that nothing here needs. A module can offer files as a
+  service.
 
 ## 10. Implementation notes from the spike
 
@@ -542,4 +703,7 @@ Defaults apply unless changed.
    up to phase 2.
 6. **May small additions go into rustbridge?** Default: not needed; keep it unmodified.
 7. **Should accessibility use the change of `abi` in phase 7?** It changes the contract too (see
-   `FINDINGS.md`), so doing both at once would break modules only once. Default: decide when phase 7 starts.
+   `FINDINGS.md`), so doing both at once would break modules only once. Phase 7 kept `abi` at 1, and phases 10 to 16
+   should too. Default: decide before people outside the project write modules, since all others can be built again.
+8. **When does the repository become public?** Default: not before it has a `README.md` that calls it a research
+   project, and the CI from phase 0.
