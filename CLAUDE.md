@@ -161,7 +161,7 @@ The shell saves the notes and layout in the user's application data (on macOS
 the tests: `-p modshell-sdk --no-default-features --features egui-035`. The feature `wgpu` is off by default, and
 needs its own runs too: `-p modshell-sdk --features wgpu`.
 
-Linux build packages for egui: `sudo apt-get install -y libxkbcommon-dev libgtk-3-dev` (from allocmap).
+`docs/LINUX.md` has the packages and a checklist for the first run on Linux.
 
 CI runs on macOS, Linux and Windows. **Never set `RUSTFLAGS=-Dwarnings`** there: it applies to
 dependencies too. Pass `-Dwarnings` to clippy. Multi-line `run:` steps need `shell: bash` on Windows.

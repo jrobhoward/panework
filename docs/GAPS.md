@@ -34,7 +34,8 @@
 - Each loaded module keeps 4 files open on macOS. The usual limit there is 256 for a program, so the shell
   can run about 60 modules at once. More of them fail to load, and are listed as problems.
 - Libraries are unpacked to a temporary directory. On Windows, or if the shell is killed, it stays there.
-- Only macOS on Apple Silicon has been run. Linux and Windows have not been built.
+- Only macOS on Apple Silicon has been run. Linux and Windows have not been built, only checked by the
+  compiler. `LINUX.md` is the guide for a first run.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
   to the shell. Modules never see these keys.
 - The menus can't be opened from the keyboard with a shortcut, and commands have no shortcuts.

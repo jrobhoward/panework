@@ -1,0 +1,97 @@
+# First run on Linux
+
+A guide for the first trial on Linux, with a checklist. As of 2026-12-30, **modshell has never been built or
+run on Linux**. The code was only checked by the compiler and clippy, for x86-64, from a Mac. Linking, the tests
+and the window are all untried. The package names below come from reading the dependencies, for Debian and Ubuntu.
+
+A computer with a desktop is best. In a virtual machine, frame times say little, and graphics may fail for
+reasons of its own.
+
+## Preparation
+
+A C compiler and git, for building:
+
+```bash
+sudo apt-get install -y build-essential git
+```
+
+The build links no graphics or window libraries. The shell opens them when it starts. A desktop has most of them:
+
+```bash
+sudo apt-get install -y libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libwayland-egl1 \
+    libegl1 libgl1 libx11-6 libx11-xcb1 libxcursor1 libxi6 libxrandr2 libvulkan1 mesa-vulkan-drivers
+```
+
+Rust from <https://rustup.rs>, then the older version and the tools that the checks use:
+
+```bash
+rustup toolchain install stable --component clippy --component rustfmt
+rustup toolchain install 1.95 --profile minimal
+cargo install --locked rustbridge-cli cargo-deny
+```
+
+## Without a window
+
+These work without a desktop too, for example over SSH. Each builds on the one before.
+
+```bash
+cargo build --workspace                  # does it link?
+cargo test --workspace --locked          # do modules load as .so files, on two egui versions?
+cargo xtask check                        # everything, in the modules too
+cargo xtask measure                      # frame times, memory and startup; about a minute
+```
+
+The tests that draw with the GPU exist only on macOS, so there are fewer tests on Linux.
+
+## With a window
+
+```bash
+cargo xtask run                                                           # what the desktop uses
+target/release/modshell target/modules                                    # the same, without building
+env -u WAYLAND_DISPLAY target/release/modshell target/modules             # X11, also on a Wayland desktop
+target/release/modshell --renderer opengl target/modules                  # without wgpu
+WGPU_BACKEND=vulkan target/release/modshell target/modules                # wgpu, only with Vulkan
+```
+
+`echo $XDG_SESSION_TYPE` tells whether the desktop runs on Wayland or X11. `--state <directory>` keeps a trial
+apart from saved notes.
+
+| # | Check | Wayland | X11 |
+|---|---|---|---|
+| 1 | The window opens, with a title bar. Text is sharp. Which renderer does the log name? | | |
+| 2 | The window can be moved, resized, maximized and closed. Closing it leaves no error in the terminal | | |
+| 3 | Typing in `notes` works, with accents such as é, and with Shift, arrows, Home and End | | |
+| 4 | Ctrl+C, Ctrl+X and Ctrl+V work inside `notes`, and to and from another program | | |
+| 5 | `Edit/Find` opens `search`, and a click on a result selects the note. `Tools/3D scene` opens `scene` | | |
+| 6 | The wheel and a touchpad scroll, at a sensible speed | | |
+| 7 | Tabs can be dragged, docked elsewhere and moved into a window of their own | | |
+| 8 | A search result can be dragged to the editor. Escape cancels a drag | | |
+| 9 | `Tools/Crash the test module` stops only that panel | | |
+| 10 | Notes and layout are there again after a restart | | |
+| 11 | With another scaling of the desktop, such as 150%, everything has the right size and stays sharp | | |
+| 12 | The window looks right after it moves between monitors with different scaling | | |
+| 13 | 1 to 5 again with `--renderer opengl` | | |
+
+## What is known not to work
+
+- Files dropped from the desktop are ignored.
+- `scene` says that it can't draw. GPU canvases exist only on macOS.
+- On Wayland, desktops that leave title bars to the application, such as GNOME, may show none.
+- Japanese and other characters outside Latin, Greek and Cyrillic show as boxes, so input methods can't be judged
+  yet.
+
+`GAPS.md` has the rest.
+
+## If something fails
+
+- **A module does not load, with "failed to map segment" or "operation not permitted".** Modules are unpacked to
+  the temporary directory, and some systems don't let code run from `/tmp`. `TMPDIR=<another directory>` before the
+  command helps.
+- **The window does not open.** The log says why. The other renderer and X11, as above, show which part it is.
+- **"Too many open files".** `ulimit -n 4096` raises the limit for that terminal.
+
+## What to write down
+
+For each run: the distribution and its version, the desktop, Wayland or X11, the graphics card and driver, the
+renderer, and what failed, with the output of the terminal. For `cargo xtask measure`, also the processor. Results go
+to `FINDINGS.md`, and new limits to `GAPS.md`.
