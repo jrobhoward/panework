@@ -21,6 +21,8 @@
 - Modules are found when the shell starts. Changes to the directory need a restart.
 - Loading a module holds up the window, for about 0.15 seconds on the one Mac that was measured. With 20
   modules shown at the start, that is 3 seconds. `FINDINGS.md` has the cause and a way out.
+- Each loaded module keeps 4 files open on macOS. The usual limit there is 256 for a program, so the shell
+  can run about 60 modules at once. More of them fail to load, and are listed as problems.
 - Libraries are unpacked to a temporary directory. On Windows, or if the shell is killed, it stays there.
 - Only macOS on Apple Silicon has been run. Linux and Windows have not been built.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and

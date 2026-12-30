@@ -16,6 +16,8 @@ use egui::{
     PointerButton, Pos2, Shape, TouchPhase, vec2,
 };
 use rustbridge_bundle::{BundleBuilder, Manifest, Platform};
+#[cfg(unix)]
+use rustix::process::{Resource, getrlimit, setrlimit};
 use tempfile::TempDir;
 
 /// A module library that only one test uses.
@@ -36,6 +38,8 @@ impl ModuleLibrary {
     /// If the module can't be built or copied.
     #[must_use]
     pub fn build(name: &str) -> Self {
+        #[cfg(unix)]
+        allow_many_files();
         let module = modules().join(name);
         let status = Command::new(env!("CARGO"))
             .args(["build", "--quiet", "--locked", "--target-dir", "target"])
@@ -54,6 +58,20 @@ impl ModuleLibrary {
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
+    }
+}
+
+/// Raises the limit on open files, which is only 256 in a macOS terminal. Each instance of a module has 4
+/// open until the process exits, and all tests of a crate share one process.
+#[cfg(unix)]
+fn allow_many_files() {
+    const ENOUGH: u64 = 4096;
+    let mut limit = getrlimit(Resource::Nofile);
+    let wanted = limit.maximum.map_or(ENOUGH, |maximum| maximum.min(ENOUGH));
+    // No limit is `None`.
+    if limit.current.is_some_and(|current| current < wanted) {
+        limit.current = Some(wanted);
+        setrlimit(Resource::Nofile, limit).expect("the limit on open files should be raised");
     }
 }
 

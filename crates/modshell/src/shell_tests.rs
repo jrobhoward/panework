@@ -78,11 +78,12 @@ impl Window {
         let mut output = self.ctx.run_ui(input, |ui| self.shell.draw(ui));
         output.textures_delta.clear();
         for (id, panel) in &self.shell.panels.created {
-            // This one is there to fail.
-            if let Ok(panel) = panel
-                && id != "crashy.main"
-            {
-                assert_eq!(panel.error(), None);
+            match panel {
+                // This one is there to fail.
+                Ok(panel) if id != "crashy.main" => assert_eq!(panel.error(), None),
+                Ok(_) => {}
+                // Only seen if the test fails, which it may do because of this.
+                Err(error) => println!("the panel {id} can't be used: {error}"),
             }
         }
         output

@@ -2197,6 +2197,7 @@ version = "0.1.0"
 dependencies = [
  "egui 0.38.1",
  "rustbridge-bundle",
+ "rustix 1.1.7",
  "tempfile",
 ]
 
