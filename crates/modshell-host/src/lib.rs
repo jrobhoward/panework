@@ -24,6 +24,8 @@ mod panel_states;
 mod registry;
 mod requests;
 mod state;
+mod status_line;
+mod text;
 #[cfg(target_os = "linux")]
 mod vulkan;
 
@@ -32,6 +34,8 @@ pub use catalogue::{Catalogue, Problem};
 pub use dialogs::{Dialog, DialogChoice, DialogContent};
 pub use error::HostError;
 pub use modshell_abi::dialogs::FileFilter;
+pub use modshell_abi::status_line::NoticeLevel;
 pub use module::Module;
 pub use panel::{Panel, SLOW_FRAME};
 pub use state::StateDir;
+pub use status_line::{Notice, Task};

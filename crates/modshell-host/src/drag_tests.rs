@@ -48,10 +48,3 @@ fn at____over_a_panel____has_kinds_but_no_items() {
     assert_eq!(drag.dropped, None);
     assert_eq!(drags.at("r", None), None);
 }
-
-#[test]
-fn shorten____long_or_with_line_breaks____fits_on_one_line() {
-    assert_eq!(shorten("a\nb\u{7}"), "ab");
-    assert_eq!(shorten(&"é".repeat(61)), format!("{}…", "é".repeat(60)));
-    assert_eq!(shorten(&"é".repeat(60)), "é".repeat(60));
-}

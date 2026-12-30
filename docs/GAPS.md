@@ -36,6 +36,12 @@
 - On Linux, the desktop shows the dialog for files, by way of the XDG desktop portal. Without a portal, the module gets
   an error. Only the one of KDE Plasma was tried.
 - Files whose path is not Unicode can't be chosen in a dialog.
+- Cancelling a task only tells its module. If that does not stop, the task stays in the status bar, and the shell can do
+  nothing about it.
+- The shell closes without asking while a task runs, and its thread ends in the middle of what it does.
+- If a module fails, its task vanishes from the status bar, but a thread that it started goes on.
+- A notification that is gone can't be read again. There is no list of old ones.
+- Notifications cover the lower right corner of the window, and what is below them can't be clicked.
 - `notes` writes a text file while the shell waits. On a slow network drive, that holds up the window.
 - Any module can run any command of another one, and read what a service returns.
 - Data of modules is saved 30 seconds after a change and when the shell closes. A crash of the shell or of

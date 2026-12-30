@@ -99,6 +99,11 @@ apart from saved notes.
 | 19 | While that dialog is open, other notes can be edited. Cancel leaves everything as it was | | |
 | 20 | `Tools/Let the test module ask something` shows a question. It can be moved, answered with the mouse, with Tab and Enter, and closed with Escape. Other panels go on | | |
 | 21 | `Tools/Let the test module choose a file…`, then `Tools/Crash the test module`: the dialog vanishes. The same with the question | | |
+| 22 | After a note was saved as a text file, the status bar says where. A long path is cut off, and the window stays as wide as it was | | |
+| 23 | `Tools/Let the test module work for 10 seconds` shows progress in the status bar. Meanwhile, a note can be edited without a pause | | |
+| 24 | The same again, with a click on Cancel: the task goes away soon, and the keyboard is back in the note. Started twice, a menu "2 tasks" lists both | | |
+| 25 | The same again, then `Tools/Crash the test module`: the task vanishes | | |
+| 26 | `Tools/Let the test module notify` shows a notification for 8 seconds, or longer while the pointer is on it. `Tools/Let the test module warn` shows one that stays until it is closed | | |
 
 ## What is known not to work
 

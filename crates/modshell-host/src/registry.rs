@@ -5,7 +5,7 @@ use std::rc::{Rc, Weak};
 
 use egui::Context;
 use modshell_abi::message::{Answer, DragStart, PanelState, Request, Selection, ServiceRequest};
-use modshell_abi::{Canvas, decode, dialogs, encode, status};
+use modshell_abi::{Canvas, decode, dialogs, encode, status, status_line};
 use modshell_manifest::{Command, ModuleManifest, PanelInfo, Provided};
 use semver::Version;
 use tracing::{debug, warn};
@@ -15,19 +15,22 @@ use crate::dialogs::{DialogChoice, Dialogs};
 use crate::drag::Drags;
 use crate::host_api::Caller;
 use crate::panel_states::PanelStates;
-use crate::requests::{NewRequest, Provider, Requests};
+use crate::requests::{Provider, Requests};
+use crate::status_line::{Outcome, StatusLine, over};
 use crate::{HostError, Module, Problem, StateDir, Trust};
 
 /// Largest selection, in bytes, since it is copied to every loaded module. Also the limit for a drag.
 const MAX_SELECTION_SIZE: usize = 1024 * 1024;
 
-/// The services that the shell provides itself. They answer later, since most of them ask the user.
-pub(crate) fn shell_services() -> [Provided; 1] {
-    let [major, minor, patch] = dialogs::VERSION;
-    [Provided::new(
-        dialogs::SERVICE,
-        Version::new(major, minor, patch),
-    )]
+/// The services that the shell provides itself.
+pub(crate) fn shell_services() -> [Provided; 2] {
+    let services = [
+        (dialogs::SERVICE, dialogs::VERSION),
+        (status_line::SERVICE, status_line::VERSION),
+    ];
+    services.map(|(service, [major, minor, patch])| {
+        Provided::new(service, Version::new(major, minor, patch))
+    })
 }
 
 /// The modules and what goes on between them.
@@ -54,6 +57,7 @@ pub(crate) struct Registry {
     pub(crate) panel_states: PanelStates,
     requests: Requests,
     pub(crate) dialogs: Dialogs,
+    pub(crate) status_line: StatusLine,
 }
 
 /// A usable module.
@@ -149,6 +153,7 @@ impl Registry {
             panel_states: PanelStates::default(),
             requests: Requests::default(),
             dialogs: Dialogs::default(),
+            status_line: StatusLine::default(),
         });
         REGISTRIES.with(|registries| {
             registries.borrow_mut().insert(id, Rc::downgrade(&registry));
@@ -529,7 +534,8 @@ impl Registry {
                 drop(selection);
                 let reason = failure(&entry.manifest.id);
                 self.requests.module_failed(index, &reason);
-                if self.dialogs.module_failed(index) {
+                let had_dialogs = self.dialogs.module_failed(index);
+                if self.status_line.module_failed(index) || had_dialogs {
                     self.ctx.request_repaint();
                 }
             }
@@ -562,11 +568,8 @@ impl Registry {
                 }
             }
         }
-        for new in self.requests.take_new() {
-            match new.provider {
-                Provider::Shell => self.ask_user(&new),
-                Provider::Module(provider) => self.send_request(provider, &new.request),
-            }
+        for (provider, request) in self.requests.take_new() {
+            self.send_request(provider, &request);
         }
         // Includes what was answered at once.
         for (caller, answer) in self.requests.take_answers() {
@@ -576,15 +579,52 @@ impl Registry {
         }
     }
 
-    /// Notes a dialog, which the shell then shows.
-    fn ask_user(&self, new: &NewRequest) {
-        let id = &self.entries[new.caller].manifest.id;
-        match self.dialogs.open(new.caller, id, &new.request) {
-            Ok(()) => self.ctx.request_repaint(),
-            Err(reason) => {
-                warn!(module = %id, "asked for a dialog that is not possible: {reason}");
-                self.requests.fail(new.request.id, reason);
+    /// Notes a dialog or a task, which the shell then shows. If that is not possible, the module gets an error.
+    fn ask_shell(&self, caller: usize, request: &Request) {
+        let id = &self.entries[caller].manifest.id;
+        let result = if request.call.service == dialogs::SERVICE {
+            self.dialogs.open(caller, id, request)
+        } else {
+            self.status_line.start(caller, id, request)
+        };
+        if let Err(reason) = result {
+            let service = &request.call.service;
+            warn!(module = %id, service, "asked the shell for something that is not possible: {reason}");
+            self.requests.fail(request.id, reason);
+        }
+    }
+
+    /// Answers a call to a service of the shell. The error is a code from [`status`].
+    fn call_shell(&self, caller: usize, call: &ServiceRequest) -> Result<Vec<u8>, i32> {
+        let id = &self.entries[caller].manifest.id;
+        let service = &call.service;
+        if service == dialogs::SERVICE {
+            warn!(module = %id, service, "called a service that only answers later");
+            return Err(status::PROVIDER_FAILED);
+        }
+        let result = self
+            .status_line
+            .call(caller, id, &call.method, &call.payload);
+        match result {
+            Ok(Outcome::Unchanged) => return Ok(Vec::new()),
+            Ok(Outcome::Changed) => {}
+            // It has the answer already if the user has cancelled the task.
+            Ok(Outcome::Ended(task)) => self.requests.finish(over(task, false)),
+            Err(refusal) => {
+                let reason = &refusal.reason;
+                warn!(module = %id, service, "called the shell in a way that is not possible: {reason}");
+                return Err(refusal.code);
             }
+        }
+        self.ctx.request_repaint();
+        Ok(Vec::new())
+    }
+
+    /// Tells a module that the user wants one of its tasks to stop. It hears that after the frame.
+    pub(crate) fn cancel_task(&self, id: u64) {
+        if let Some(answer) = self.status_line.cancel(id) {
+            self.requests.finish(answer);
+            self.ctx.request_repaint();
         }
     }
 
@@ -655,12 +695,11 @@ impl Registry {
     /// [`status`].
     pub(crate) fn call_service(&self, caller: usize, request: &[u8]) -> Result<Vec<u8>, i32> {
         let (provider, header) = self.find_service(caller, request)?;
+        let Provider::Module(provider) = provider else {
+            return self.call_shell(caller, &header);
+        };
         let caller = &self.entries[caller].manifest;
         let service = &header.service;
-        let Provider::Module(provider) = provider else {
-            warn!(module = %caller.id, service, "called a service that only answers later");
-            return Err(status::PROVIDER_FAILED);
-        };
         let result = self
             .activate(provider)
             .and_then(|module| module.service(request));
@@ -684,12 +723,18 @@ impl Registry {
     /// [`status`].
     pub(crate) fn request_service(&self, caller: usize, request: &[u8]) -> Result<u64, i32> {
         let (provider, call) = self.find_service(caller, request)?;
-        let Some(id) = self.requests.add(caller, provider, call) else {
+        let Some(id) = self.requests.add(caller, provider) else {
             let id = &self.entries[caller].manifest.id;
             warn!(module = %id, "made too many requests that were not answered yet");
             return Err(status::INTERNAL);
         };
-        // It is passed on after a frame, and there may be none under way.
+        let request = Request { id, call };
+        match provider {
+            // At once, so that the module can already say how far a task is.
+            Provider::Shell => self.ask_shell(caller, &request),
+            Provider::Module(provider) => self.requests.pass_on(provider, request),
+        }
+        // The rest happens after a frame, and there may be none under way.
         self.ctx.request_repaint();
         Ok(id)
     }

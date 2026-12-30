@@ -16,6 +16,7 @@ mod error;
 mod frame;
 mod host_api;
 pub mod message;
+pub mod status_line;
 
 pub use codec::{decode, encode};
 pub use error::AbiError;

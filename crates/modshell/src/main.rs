@@ -8,9 +8,11 @@ mod file_dialog;
 mod fonts;
 mod layout;
 mod menu;
+mod notices;
 mod pointer;
 mod question;
 mod shell;
+mod status_bar;
 
 use std::env;
 use std::ffi::OsString;

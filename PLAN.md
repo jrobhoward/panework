@@ -340,6 +340,29 @@ closed the dialog without a choice.
 - A question takes the keyboard focus only if no panel of another module has it, so that nobody clicks a button by
   accident while typing. F6 leads to it after the last panel. Afterwards, the panel from before has the focus again.
 
+`shell.status`, version 1.0:
+
+| Method | Called with | Request | Answer |
+|---|---|---|---|
+| `set_text` | `call_service` | `String`, empty to clear it | none |
+| `notify` | `call_service` | `{ level: Info or Warning, text }` | none |
+| `start_task` | `request_service` | `{ title, can_cancel }` | `bool`: whether the user cancelled it |
+| `update_task` | `call_service` | `{ id, text, progress: Option<f32> }` | none |
+| `end_task` | `call_service` | `u64`, the ID of the task | none |
+
+- The ID of a task is the one of the request that started it. The shell notes a task at once, so the module can say how
+  far it is in the same frame.
+- Modules share the text of the status line. The last one wins. A module can only clear its own.
+- A click on Cancel only tells the module, with the answer to `start_task`. The shell can't stop its thread. The task
+  stays, marked as "Cancelling…", until the module calls `end_task`.
+- The status bar is always there, so that panels don't change their size. It shows the oldest task, and a menu lists all
+  if there are several. Nothing in it moves by itself, so the shell stays idle if nothing is new.
+- A notification for information goes away after 8 seconds, unless the pointer rests on one. A warning stays until it is
+  closed. Each names its module. At most 4 are shown, and the others follow.
+- If a module fails, its text and its tasks vanish. Its notifications stay, since they tell of something that happened.
+- A module can have 20 tasks and 20 notifications. Texts are cut to a fixed length, and only notifications can have
+  several lines.
+
 ## 6. Risks and how to handle them
 
 | Risk | Handling |
@@ -611,7 +634,7 @@ Everything runs on one thread, so no call can wait for the user, a disk or a dat
       the module with a clear reason, and `HostApi` does not grow with each of them.
 - [x] `shell.dialogs`: messages, questions, and the system's dialogs to open and save files. The plan was to use `rfd`
       everywhere. It can't close an open dialog, so Linux has `ashpd` instead. Section 5.6 has the rules.
-- [ ] `shell.status`: a status line, progress with a cancel button, and notifications.
+- [x] `shell.status`: a status line, progress with a cancel button, and notifications. Section 5.6 has the rules.
 - [x] `notes` saves a note as a text file. `crashy` can fail while its dialog is open.
 
 **Gate:** a person saves a note through the system's dialog. Other panels keep working while a dialog is open and while

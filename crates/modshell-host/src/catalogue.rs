@@ -12,7 +12,7 @@ use tracing::{info, warn};
 
 use crate::bundle::read_manifest;
 use crate::registry::{Entry, Registry, shell_services};
-use crate::{Dialog, DialogChoice, HostError, Panel, StateDir, Trust};
+use crate::{Dialog, DialogChoice, HostError, Notice, Panel, StateDir, Task, Trust};
 
 /// The modules that were found, and the ones of them that are loaded.
 ///
@@ -247,6 +247,34 @@ impl Catalogue {
     /// Closes a dialog, and passes on what the user did. Does nothing if the dialog is gone.
     pub fn answer_dialog(&self, id: u64, choice: DialogChoice) {
         self.registry.answer_dialog(id, choice);
+    }
+
+    /// The text that a module has set for the status line, if one did.
+    #[must_use]
+    pub fn status_text(&self) -> Option<String> {
+        self.registry.status_line.text()
+    }
+
+    /// The tasks that modules work on. The oldest one comes first.
+    #[must_use]
+    pub fn tasks(&self) -> Vec<Task> {
+        self.registry.status_line.tasks()
+    }
+
+    /// Tells a module that the user wants a task to stop. The task stays until the module has done that.
+    pub fn cancel_task(&self, id: u64) {
+        self.registry.cancel_task(id);
+    }
+
+    /// The notifications of modules that were not closed yet. The oldest one comes first.
+    #[must_use]
+    pub fn notices(&self) -> Vec<Notice> {
+        self.registry.status_line.notices()
+    }
+
+    /// Closes a notification, since the user did that or since it was shown for long enough.
+    pub fn close_notice(&self, id: u64) {
+        self.registry.status_line.close_notice(id);
     }
 
     /// Saves the state of all loaded modules. A failure is listed as a problem.

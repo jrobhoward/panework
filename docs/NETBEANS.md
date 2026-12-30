@@ -161,7 +161,7 @@ The first step gives most of the use for little work.
 Dialogs, progress, status and settings would each need new functions in `HostApi`. Instead, the shell could provide
 services of its own, such as `shell.dialogs`, through the `call_service` that exists. A module lists them in
 `requires`, so their versions are checked as for any other service, and an older shell refuses the module with a clear
-reason. One new message is needed, for answers that come later. This was not tried.
+reason. One new message is needed, for answers that come later. Phase 11 does this for dialogs and the status line.
 
 ## Use case: a data historian
 

@@ -179,14 +179,6 @@ fn clean_file_name____any_name____stays_in_its_directory(
     assert_eq!(clean_file_name(name), expected);
 }
 
-#[test]
-fn clean_text____very_long____is_cut() {
-    let text = clean_text(&"é".repeat(MAX_TEXT + 1));
-
-    assert_eq!(text.chars().count(), MAX_TEXT + 1);
-    assert!(text.ends_with('…'));
-}
-
 proptest! {
     #[test]
     fn open____arbitrary_bytes____never_panics(

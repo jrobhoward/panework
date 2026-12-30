@@ -117,6 +117,11 @@ rustc 1.101. The project owner tried a few things by hand on Wayland, listed bel
   frames of a panel reached 20 ms while the dialog opened.
 - `rfd` has no way to close a dialog that is open. `ashpd` closes it by ending the connection to the desktop, which took
   less than 0.4 ms in three tries.
+- Tasks and notifications, tried once each on Wayland and X11 with a throwaway copy of the shell that clicks and types by
+  itself: while `crashy` worked on a thread and showed its progress, text was typed into `notes`, and no two frames were
+  more than 19 ms apart. After a click on Cancel, the task was gone within half a second, and `notes` still had the
+  keyboard. When `crashy` panicked during a second task, that vanished. How the status bar, its menu and the
+  notifications look was seen in screenshots on Wayland.
 
 - Bundles that were built before panels could be open several times work without a new build. This was tried once with
   all four, in a test without a window.

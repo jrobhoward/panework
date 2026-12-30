@@ -3,21 +3,30 @@
   "id": "modshell.crashy",
   "version": "0.1.0",
   "abi": 1,
-  "requires": [{ "service": "shell.dialogs", "version": "^1.0" }],
+  "requires": [
+    { "service": "shell.dialogs", "version": "^1.0" },
+    { "service": "shell.status", "version": "^1.0" }
+  ],
   "contributes": {
     "commands": [
       { "id": "crashy.panic", "title": "Crash", "panel": "crashy.main" },
       { "id": "crashy.slow", "title": "Slow down", "panel": "crashy.main" },
       { "id": "crashy.panic-on-drop", "title": "Crash on the next drop", "panel": "crashy.main" },
       { "id": "crashy.ask", "title": "Ask something", "panel": "crashy.main" },
-      { "id": "crashy.open-file", "title": "Choose a file", "panel": "crashy.main" }
+      { "id": "crashy.open-file", "title": "Choose a file", "panel": "crashy.main" },
+      { "id": "crashy.work", "title": "Work for 10 seconds", "panel": "crashy.main" },
+      { "id": "crashy.notify", "title": "Notify" },
+      { "id": "crashy.warn", "title": "Warn" }
     ],
     "menus": [
       { "path": "Tools/Crash the test module", "command": "crashy.panic" },
       { "path": "Tools/Slow down the test module, or stop that", "command": "crashy.slow" },
       { "path": "Tools/Crash the test module on the next drop", "command": "crashy.panic-on-drop" },
       { "path": "Tools/Let the test module ask something", "command": "crashy.ask" },
-      { "path": "Tools/Let the test module choose a file…", "command": "crashy.open-file" }
+      { "path": "Tools/Let the test module choose a file…", "command": "crashy.open-file" },
+      { "path": "Tools/Let the test module work for 10 seconds", "command": "crashy.work" },
+      { "path": "Tools/Let the test module notify", "command": "crashy.notify" },
+      { "path": "Tools/Let the test module warn", "command": "crashy.warn" }
     ],
     "panels": [{ "id": "crashy.main", "title": "Crashy", "dock": "bottom" }]
   }

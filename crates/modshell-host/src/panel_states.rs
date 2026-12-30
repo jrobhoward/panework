@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use modshell_manifest::PanelInfo;
 
-use crate::drag::shorten;
+use crate::text::shorten;
 
 /// Most copies of one panel. More are a mistake, such as one that is opened in every frame.
 const MAX_COPIES: u32 = 100;

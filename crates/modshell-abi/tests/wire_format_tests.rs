@@ -13,6 +13,7 @@ use modshell_abi::message::{
     self, Answer, AnswerResult, CommandRequest, Drag, DragEnd, DragStart, PanelRequest, PanelState,
     Request, Selection, SelectionItem, ServiceChange, ServiceRequest,
 };
+use modshell_abi::status_line::{self, NewNotice, NewTask, NoticeLevel, TaskUpdate};
 use modshell_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
     TexturePatch, TextureWrap, UiEvent, Vertex, backend, button, decode, encode, modifier,
@@ -403,9 +404,58 @@ fn dialogs____encoded____have_pinned_bytes() {
     assert_encoding(&Some("/f".to_owned()), b"\x01\x02/f");
 }
 
+#[test]
+fn status_line____encoded____has_pinned_bytes() {
+    let notice = |level| NewNotice {
+        level,
+        text: "é".into(),
+    };
+    let task = NewTask {
+        title: "t".into(),
+        can_cancel: true,
+    };
+    let update = |progress| TaskUpdate {
+        id: 300,
+        text: "x".into(),
+        progress,
+    };
+
+    assert_eq!(status_line::SERVICE, "shell.status");
+    assert_eq!(status_line::VERSION, [1, 0, 0]);
+    assert_eq!(
+        [
+            status_line::SET_TEXT,
+            status_line::NOTIFY,
+            status_line::START_TASK,
+            status_line::UPDATE_TASK,
+            status_line::END_TASK
+        ],
+        [
+            "set_text",
+            "notify",
+            "start_task",
+            "update_task",
+            "end_task"
+        ]
+    );
+    assert_encoding(&notice(NoticeLevel::Info), b"\x00\x02\xc3\xa9");
+    assert_encoding(&notice(NoticeLevel::Warning), b"\x01\x02\xc3\xa9");
+    assert_encoding(&task, b"\x01t\x01");
+    assert_encoding(&update(None), b"\xac\x02\x01x\x00");
+    let whole = [&b"\xac\x02\x01x\x01"[..], &ONE].concat();
+    assert_encoding(&update(Some(1.0)), &whole);
+    // The text of the status line, the ID of a task, and the answer when one is over.
+    assert_encoding(&"é".to_owned(), b"\x02\xc3\xa9");
+    assert_encoding(&300_u64, b"\xac\x02");
+    assert_encoding(&true, b"\x01");
+}
+
 proptest! {
     #[test]
     fn decode____arbitrary_bytes____never_panics(bytes in vec(any::<u8>(), 0..512)) {
+        let _ = decode::<NewNotice>(&bytes);
+        let _ = decode::<NewTask>(&bytes);
+        let _ = decode::<TaskUpdate>(&bytes);
         let _ = decode::<Question>(&bytes);
         let _ = decode::<OpenFile>(&bytes);
         let _ = decode::<SaveFile>(&bytes);

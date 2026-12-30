@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
-use modshell_abi::message::{Answer, AnswerResult, Request, ServiceRequest};
+use modshell_abi::message::{Answer, AnswerResult, Request};
 
 /// Most requests of one module that wait for an answer. More are a mistake, such as one in every frame.
 const MAX_WAITING: usize = 1000;
@@ -14,8 +14,8 @@ pub(crate) struct Requests {
     last_id: Cell<u64>,
     /// Requests without an answer, by ID.
     waiting: RefCell<BTreeMap<u64, Waiting>>,
-    /// Requests that their providers don't know yet.
-    new: RefCell<Vec<NewRequest>>,
+    /// Requests to modules that don't know them yet, with the provider.
+    new: RefCell<Vec<(usize, Request)>>,
     /// Answers that the callers don't have yet, with the caller.
     answers: RefCell<Vec<(usize, Answer)>>,
 }
@@ -33,21 +33,10 @@ pub(crate) enum Provider {
     Module(usize),
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct NewRequest {
-    pub(crate) caller: usize,
-    pub(crate) provider: Provider,
-    pub(crate) request: Request,
-}
-
 impl Requests {
-    /// Returns the ID of the request, or `None` if the caller has too many already.
-    pub(crate) fn add(
-        &self,
-        caller: usize,
-        provider: Provider,
-        call: ServiceRequest,
-    ) -> Option<u64> {
+    /// Notes that a module waits for an answer. Returns the ID of the request, or `None` if the module has too many
+    /// already.
+    pub(crate) fn add(&self, caller: usize, provider: Provider) -> Option<u64> {
         let mut waiting = self.waiting.borrow_mut();
         let own = waiting.values().filter(|other| other.caller == caller);
         if own.count() >= MAX_WAITING {
@@ -56,20 +45,20 @@ impl Requests {
         let id = self.last_id.get() + 1;
         self.last_id.set(id);
         waiting.insert(id, Waiting { caller, provider });
-        self.new.borrow_mut().push(NewRequest {
-            caller,
-            provider,
-            request: Request { id, call },
-        });
         Some(id)
     }
 
-    /// The requests that are new since the last time.
-    pub(crate) fn take_new(&self) -> Vec<NewRequest> {
+    /// Keeps a request for the module that has to answer it.
+    pub(crate) fn pass_on(&self, provider: usize, request: Request) {
+        self.new.borrow_mut().push((provider, request));
+    }
+
+    /// The requests that are new since the last time, with their providers.
+    pub(crate) fn take_new(&self) -> Vec<(usize, Request)> {
         let mut new = self.new.take();
         // The caller can have failed meanwhile.
         let waiting = self.waiting.borrow();
-        new.retain(|new| waiting.contains_key(&new.request.id));
+        new.retain(|(_, request)| waiting.contains_key(&request.id));
         new
     }
 

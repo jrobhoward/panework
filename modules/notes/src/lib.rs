@@ -134,8 +134,12 @@ impl UiModule for Notes {
             Ok(Some(path)) => self.save_as(note, &path),
             Err(error) => Err(format!("{error}.")),
         };
-        if let Err(reason) = saved {
-            self.tell("The note was not saved", &reason, host);
+        match saved {
+            Ok(message) => {
+                // Without that, everything is saved all the same.
+                let _ = host.set_status(&message);
+            }
+            Err(reason) => self.tell("The note was not saved", &reason, host),
         }
     }
 
@@ -231,11 +235,13 @@ impl Notes {
         }
     }
 
-    /// Writes a note to a file. The shell waits meanwhile, which is short for a text. The error is for the user.
-    fn save_as(&self, note: u64, path: &Path) -> Result<(), String> {
+    /// Writes a note to a file. The shell waits meanwhile, which is short for a text. Both results are for the user.
+    fn save_as(&self, note: u64, path: &Path) -> Result<String, String> {
         let text = self.store.text(note);
         let text = text.ok_or("It was deleted while you were choosing a file.")?;
-        fs::write(path, text).map_err(|error| format!("{}: {error}.", path.display()))
+        let path_text = path.display();
+        fs::write(path, text).map_err(|error| format!("{path_text}: {error}."))?;
+        Ok(format!("The note was saved as {path_text}"))
     }
 
     /// Shows the user a message.

@@ -20,8 +20,10 @@ use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
 use crate::layout::{Layout, Positions};
 use crate::menu::{Action, Menus};
+use crate::notices::Notices;
 use crate::pointer;
 use crate::question::{Answer, Closing, Question};
+use crate::status_bar;
 
 /// Share of the height for what is above a bottom panel.
 const ABOVE_BOTTOM: f32 = 0.65;
@@ -59,6 +61,8 @@ pub(crate) struct Shell {
     asked: HashMap<u64, Asked>,
     /// The system's dialogs that are open, by the ID of the dialog.
     file_dialogs: HashMap<u64, FileDialog>,
+    /// The notifications that are shown.
+    notices: Notices,
     /// The panel to show after a question was answered or cancelled. egui lets no panel have the focus in the frame that
     /// follows a question, so this waits for one frame.
     return_to: Option<String>,
@@ -167,6 +171,7 @@ impl Shell {
             question: None,
             asked: HashMap::new(),
             file_dialogs: HashMap::new(),
+            notices: Notices::default(),
             return_to: None,
             closing: Vec::new(),
             may_close: false,
@@ -242,6 +247,7 @@ impl Shell {
         let can_run = |command_id: &str| self.panels.catalogue.can_run_command(command_id);
         let chosen = bar.show(ui, |ui| self.menus.show(ui, &problems, &can_run));
         let chosen = chosen.inner;
+        self.show_status(ui);
         self.panels.catalogue.find_dragged_files();
         self.draw_panels(ui);
         self.panels.catalogue.show_drag();
@@ -270,6 +276,27 @@ impl Shell {
         self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx());
+    }
+
+    /// Shows the status bar, and what modules want to tell the user. Call it before the panels are drawn: a click
+    /// takes the focus from them.
+    fn show_status(&mut self, ui: &mut Ui) {
+        let focused = self.focused(ui.ctx());
+        let catalogue = &self.panels.catalogue;
+        let cancelled =
+            status_bar::show(ui, catalogue.status_text().as_deref(), &catalogue.tasks());
+        if let Some(id) = cancelled {
+            catalogue.cancel_task(id);
+        }
+        let over = self.notices.show(ui.ctx(), &catalogue.notices());
+        for id in over.closed.iter().chain(&over.expired) {
+            catalogue.close_notice(*id);
+            ui.ctx().request_repaint();
+        }
+        if (cancelled.is_some() || over.closed.is_some()) && focused.is_some() {
+            // The user goes on where they were.
+            self.return_to = focused;
+        }
     }
 
     /// Closes tabs, and asks first if changes would be lost with them.

@@ -43,6 +43,9 @@ Notable changes to modshell. The format follows
 - The shell provides the service `shell.dialogs`. Modules can show a message, ask a question, and let the user choose a
   file in the system's dialog. Everything else goes on meanwhile. The dialogs of a module that fails vanish.
 - `File/Save note as text file…`. `notes` and `crashy` need a shell with `shell.dialogs` now.
+- The shell has a status bar and provides the service `shell.status`. Modules can set the text of the bar, show how far a
+  long task is, with a button to cancel it, and show notifications. `notes` says there where a text file was saved, and
+  needs this service now, like `crashy`.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.

@@ -7,7 +7,7 @@ use modshell_abi::message::{Answer, AnswerResult, Request};
 use modshell_abi::{decode, encode};
 use serde::Serialize;
 
-use crate::drag::shorten;
+use crate::text::{lines, shorten};
 
 /// Longest text of a question, in characters.
 const MAX_TEXT: usize = 5000;
@@ -166,7 +166,7 @@ fn read(method: &str, payload: &[u8]) -> Result<(String, DialogContent), String>
         dialogs::ASK => {
             let question: Question = decode(payload).map_err(unreadable)?;
             let content = DialogContent::Question {
-                text: clean_text(&question.text),
+                text: lines(&question.text, MAX_TEXT),
                 buttons: clean_buttons(&question.buttons)?,
             };
             Ok((question.title, content))
@@ -190,15 +190,6 @@ fn read(method: &str, payload: &[u8]) -> Result<(String, DialogContent), String>
             shorten(method)
         )),
     }
-}
-
-fn clean_text(text: &str) -> String {
-    let mut chars = text.chars().filter(|c| *c == '\n' || !c.is_control());
-    let mut clean: String = chars.by_ref().take(MAX_TEXT).collect();
-    if chars.next().is_some() {
-        clean.push('…');
-    }
-    clean
 }
 
 fn clean_buttons(buttons: &[String]) -> Result<Vec<String>, String> {

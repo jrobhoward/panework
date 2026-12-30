@@ -6,8 +6,7 @@ use modshell_abi::message::{Drag, DragStart, SelectionItem, kind};
 use modshell_abi::status;
 use tracing::warn;
 
-/// Longest label or title that is shown, in characters.
-const MAX_LABEL: usize = 60;
+use crate::text::shorten;
 
 /// What is being dragged to a panel, if anything. It comes from another panel, or from the desktop.
 ///
@@ -279,16 +278,6 @@ fn file_items(paths: Vec<PathBuf>) -> Vec<SelectionItem> {
         })
     });
     items.collect()
-}
-
-/// Makes a label fit on one line. It comes from a module, so it can be anything.
-pub(crate) fn shorten(label: &str) -> String {
-    let mut chars = label.chars().filter(|c| !c.is_control());
-    let mut short: String = chars.by_ref().take(MAX_LABEL).collect();
-    if chars.next().is_some() {
-        short.push('…');
-    }
-    short
 }
 
 #[cfg(test)]

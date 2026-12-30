@@ -22,6 +22,10 @@
 //!   request, with an error, or panics.
 //! - `ask` asks a question with two buttons. If the second one is clicked, it panics. `open-file` and `save-file` open
 //!   the system's dialogs. `call-dialogs` asks for a question in a way that is refused.
+//! - `work` starts a thread that works for 10 seconds, unless the user cancels that. `start-task`, `start-fixed-task`,
+//!   `step-task` and `end-task` do the same by hand, for the task that was started last. The second one can't be
+//!   cancelled.
+//! - `status` and `clear-status` set the text of the status line. `notify` and `warn` show a notification.
 //! - `open-copy` opens a copy of the panel whose ID is the first part of the command ID and `copies`. The
 //!   commands that follow are for the copy that was opened last. After a restart, that is the first one.
 //! - `show-copy` shows it. `show-other` tries to show the panel `peer.main`.
@@ -36,11 +40,14 @@
 //! The answer to the last call is shown in the panel, and is also the module's saved state. A saved state
 //! that starts with `bad` is refused.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 use std::{mem, thread};
 
 use modshell_sdk::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
+use modshell_sdk::status_line::{self, NoticeLevel};
 use modshell_sdk::{
     CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
     StateError, UiModule, dialogs, export_module, kind,
@@ -50,6 +57,10 @@ use modshell_sdk::{
 const PEER: &str = "peer.relay";
 /// The kind of item that this module selects and drags.
 const TEXT: &str = "crashy.text";
+/// The parts of the work that a thread does.
+const STEPS: u16 = 100;
+/// How long each part takes.
+const STEP: Duration = Duration::from_millis(100);
 
 #[derive(Default)]
 struct Crashy {
@@ -73,6 +84,19 @@ struct Crashy {
     questions: Vec<RequestId>,
     /// Dialogs for files that are open.
     files: Vec<RequestId>,
+    /// Tasks in the status line.
+    tasks: Vec<RequestId>,
+    /// The tasks among them that a thread works on.
+    work: Vec<Work>,
+}
+
+/// Shared with the thread that works.
+#[derive(Clone)]
+struct Work {
+    task: RequestId,
+    steps: Arc<AtomicU16>,
+    stop: Arc<AtomicBool>,
+    is_over: Arc<AtomicBool>,
 }
 
 impl UiModule for Crashy {
@@ -178,6 +202,28 @@ impl UiModule for Crashy {
                 requested(opened, &mut self.files)
             }
             Some("call-dialogs") => host.call_service("shell.dialogs", "ask", b""),
+            Some("work") => self.work(host),
+            Some("start-task") => requested(host.start_task("A task", true), &mut self.tasks),
+            Some("start-fixed-task") => {
+                requested(host.start_task("A fixed task", false), &mut self.tasks)
+            }
+            Some("step-task") => self.last_task().and_then(|task| {
+                host.update_task(task, "1 of 2", Some(0.5))
+                    .map(|()| Vec::new())
+            }),
+            Some("end-task") => self
+                .last_task()
+                .and_then(|task| host.end_task(task).map(|()| Vec::new())),
+            Some("status") => host.set_status("crashy is well").map(|()| Vec::new()),
+            Some("clear-status") => host.set_status("").map(|()| Vec::new()),
+            Some("notify") => {
+                let text = "Nothing is wrong.\nThis goes away by itself.";
+                host.notify(NoticeLevel::Info, text).map(|()| Vec::new())
+            }
+            Some("warn") => {
+                let text = "This is a warning. It stays until it is closed.";
+                host.notify(NoticeLevel::Warning, text).map(|()| Vec::new())
+            }
             Some("open-copy") => self.open_copy(command_id, host),
             Some("show-copy") => host.show_panel(&self.copy).map(|()| Vec::new()),
             Some("show-other") => host.show_panel("peer.main").map(|()| Vec::new()),
@@ -236,6 +282,12 @@ impl UiModule for Crashy {
         } else if remove(&mut self.files, id) {
             let file = dialogs::chosen_file(answer);
             file.map(|file| format!("the file {file:?}").into_bytes())
+        } else if self.tasks.contains(&id) {
+            let cancelled = status_line::was_cancelled(answer);
+            if let Some(work) = self.work.iter().find(|work| work.task == id) {
+                work.stop.store(true, Ordering::Release);
+            }
+            cancelled.map(|cancelled| format!("the task was cancelled: {cancelled}").into_bytes())
         } else {
             answer
         };
@@ -245,7 +297,19 @@ impl UiModule for Crashy {
         };
     }
 
-    fn woken(&mut self, _host: &Host) {
+    fn woken(&mut self, host: &Host) {
+        self.work.retain(|work| {
+            let steps = work.steps.load(Ordering::Acquire);
+            let text = format!("{steps} of {STEPS}");
+            let progress = f32::from(steps) / f32::from(STEPS);
+            // Fails only if the shell does not know the task, and then there is nothing to show.
+            let _ = host.update_task(work.task, &text, Some(progress));
+            let is_over = work.is_over.load(Ordering::Acquire);
+            if is_over {
+                let _ = host.end_task(work.task);
+            }
+            !is_over
+        });
         for (receiver, reply) in mem::take(&mut self.working) {
             match receiver.try_recv() {
                 Ok(answer) => reply.send(Ok(answer)),
@@ -308,6 +372,36 @@ impl UiModule for Crashy {
 }
 
 impl Crashy {
+    /// Works on a thread of its own, step by step, and looks after each step whether it should stop.
+    fn work(&mut self, host: &Host) -> Result<Vec<u8>, CallError> {
+        let work = Work {
+            task: host.start_task("Working", true)?,
+            steps: Arc::default(),
+            stop: Arc::default(),
+            is_over: Arc::default(),
+        };
+        self.tasks.push(work.task);
+        self.work.push(work.clone());
+        let host = host.clone();
+        thread::spawn(move || {
+            for step in 1..=STEPS {
+                thread::sleep(STEP);
+                if work.stop.load(Ordering::Acquire) {
+                    break;
+                }
+                work.steps.store(step, Ordering::Release);
+                host.request_repaint();
+            }
+            work.is_over.store(true, Ordering::Release);
+            host.request_repaint();
+        });
+        Ok(b"working".to_vec())
+    }
+
+    fn last_task(&self) -> Result<RequestId, CallError> {
+        self.tasks.last().copied().ok_or(CallError::NotFound)
+    }
+
     fn open_copy(&mut self, command_id: &str, host: &Host) -> Result<Vec<u8>, CallError> {
         let module = command_id.split('.').next().unwrap_or_default();
         self.copy = host.open_panel(&format!("{module}.copies"))?;

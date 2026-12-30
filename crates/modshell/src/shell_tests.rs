@@ -26,14 +26,14 @@ use super::*;
 /// In the editor of the notes module, in the upper panel.
 const EDITOR: Pos2 = pos2(500.0, 150.0);
 /// In the lower panel's text field, on the module with the other egui version.
-const SEARCH: Pos2 = pos2(300.0, 440.0);
+const SEARCH: Pos2 = pos2(300.0, 426.0);
 
 /// Height of the menu bar.
 const MENU_BAR: f32 = 24.0;
 
-/// Where the panels meet: below the menu bar, both share the rest of the window.
+/// Where the panels meet: both share what the menu bar and the status bar leave of the window.
 fn split_height() -> f32 {
-    MENU_BAR + (600.0 - MENU_BAR) * ABOVE_BOTTOM
+    MENU_BAR + (600.0 - MENU_BAR - status_bar::HEIGHT) * ABOVE_BOTTOM
 }
 
 /// The shell without a window.
@@ -580,7 +580,7 @@ fn tab____moved_behind_another____keeps_its_state() {
 }
 
 /// The first result, in the lower panel.
-const RESULT: Pos2 = pos2(40.0, 484.0);
+const RESULT: Pos2 = pos2(40.0, 470.0);
 
 #[test]
 fn search____result_clicked____opens_the_note() {
@@ -1008,7 +1008,7 @@ fn panel____button_panics____shows_error_and_others_go_on() {
     window.frame(vec![]);
 
     // Its first line is a label, then come the buttons.
-    window.click(pos2(30.0, 458.0));
+    window.click(pos2(30.0, 444.0));
 
     assert!(window.shows("the Crash button was clicked"));
     window.click(EDITOR);
@@ -1720,7 +1720,8 @@ fn save_note____file_chosen____has_the_text_of_that_moment() {
     window.type_text(" and more");
     desktop.choose(&mut window, DialogChoice::File(path.clone()));
 
-    assert_eq!(fs::read_to_string(path).unwrap(), "A/B: é and more");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "A/B: é and more");
+    assert!(window.shows(&format!("The note was saved as {}", path.display())));
     assert!(window.shell.file_dialogs.is_empty());
     assert!(!window.shows("not saved"));
 }
@@ -1797,4 +1798,172 @@ fn file_dialog____thread_is_lost____module_hears_of_it() {
     }
 
     assert!(window.shows("the shell has lost the system's dialog."));
+}
+
+/// The shell with `notes` and `crashy`, with commands that only tests need.
+fn window_with_tasks() -> Window {
+    let commands = [
+        "start-task",
+        "start-fixed-task",
+        "step-task",
+        "end-task",
+        "status",
+        "notify",
+        "warn",
+        "panic",
+    ];
+    let commands = commands.map(|c| format!(r#"{{ "id": "crashy.{c}", "title": "C" }}"#));
+    let manifest = format!(
+        r#"{{ "manifest_version": 1, "id": "crashy", "version": "1.0.0", "abi": 1,
+            "requires": [{{ "service": "shell.status", "version": "^1.0" }}],
+            "contributes": {{ "commands": [{}] }} }}"#,
+        commands.join(",")
+    );
+    let modules = ModulesDir::new().with_module("notes");
+    Window::new(modules.with_module_as("crashy", "crashy", &manifest))
+}
+
+/// Draws frames for this time, in seconds of egui.
+fn wait(window: &mut Window, seconds: f64) {
+    let end = window.time + seconds;
+    while window.time < end {
+        window.frame(vec![]);
+    }
+}
+
+#[test]
+fn status_bar____task_of_a_module____can_be_cancelled_and_goes_idle() {
+    let mut window = window_with_tasks();
+
+    // The editor has no focus yet: its cursor would blink.
+    window.command("crashy.start-task");
+    window.command("crashy.step-task");
+    wait(&mut window, 0.5);
+    let output = window.frame(vec![]);
+    let repaint_delay = output.viewport_output[&ViewportId::ROOT].repaint_delay;
+    assert!(window.shows("A task") && window.shows("1 of 2"));
+    window.click(EDITOR);
+    window.click_text("Cancel");
+
+    assert_eq!(repaint_delay, Duration::MAX);
+    assert!(window.shows("Cancelling…"));
+    // The user goes on where they were.
+    assert_eq!(window.focused(), ["notes.main"]);
+    window.type_text("meanwhile");
+    assert_eq!(window.text().as_deref(), Some("meanwhile"));
+
+    window.command("crashy.end-task");
+
+    assert!(!window.shows("A task") && !window.shows("Cancelling…"));
+}
+
+#[test]
+fn status_bar____task_that_can_not_be_cancelled____has_no_button() {
+    let mut window = window_with_tasks();
+
+    window.command("crashy.start-fixed-task");
+
+    assert!(window.shows("A fixed task"));
+    assert!(!window.shows("Cancel"));
+}
+
+#[test]
+fn status_bar____several_tasks____menu_lists_and_cancels_each() {
+    let mut window = window_with_tasks();
+    window.command("crashy.start-fixed-task");
+    window.command("crashy.start-task");
+    assert!(!window.shows("A task"));
+
+    window.click_text("2 tasks");
+    assert!(window.shows("A task"));
+    window.click_text("Cancel");
+
+    let tasks = window.shell.panels.catalogue.tasks();
+    let cancelled: Vec<bool> = tasks.iter().map(|task| task.cancelled).collect();
+    assert_eq!(cancelled, [false, true]);
+}
+
+#[test]
+fn status_bar____module_panics____is_empty_again() {
+    let mut window = window_with_tasks();
+    window.command("crashy.status");
+    window.command("crashy.start-task");
+    assert!(window.shows("crashy is well") && window.shows("A task"));
+
+    let catalogue = &window.shell.panels.catalogue;
+    catalogue.run_command("crashy.panic").unwrap_err();
+    window.frame(vec![]);
+
+    assert!(!window.shows("crashy is well") && !window.shows("A task"));
+}
+
+#[test]
+fn status_bar____very_long_texts____stay_in_the_window() {
+    let (mut window, desktop) = window_saving_a_note("a");
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(format!("{}.txt", "long ".repeat(40)));
+
+    desktop.choose(&mut window, DialogChoice::File(path));
+
+    let texts = window.texts();
+    let text = texts
+        .iter()
+        .find(|(text, _)| text.starts_with("The note was saved as"));
+    let (_, rect) = text.unwrap();
+    assert!(rect.right() <= 800.0, "{rect}");
+    assert!(rect.top() >= 600.0 - status_bar::HEIGHT, "{rect}");
+}
+
+#[test]
+fn notification____good_to_know____goes_away_unless_someone_reads_it() {
+    let mut window = window_with_tasks();
+    window.command("crashy.notify");
+    // It fades in.
+    wait(&mut window, 0.5);
+    let output = window.frame(vec![]);
+    let repaint_delay = output.viewport_output[&ViewportId::ROOT].repaint_delay;
+    assert!(window.shows("Nothing is wrong."));
+    assert!(window.shows("From the module crashy"));
+    assert!(repaint_delay > Duration::from_secs(6), "{repaint_delay:?}");
+
+    let place = window.place("From the module crashy");
+    window.frame(vec![Event::PointerMoved(place)]);
+    wait(&mut window, 20.0);
+    assert!(window.shows("Nothing is wrong."));
+    window.frame(vec![Event::PointerMoved(EDITOR)]);
+    wait(&mut window, 7.0);
+    assert!(window.shows("Nothing is wrong."));
+    wait(&mut window, 2.0);
+
+    assert!(!window.shows("Nothing is wrong."));
+    let output = window.frame(vec![]);
+    let repaint_delay = output.viewport_output[&ViewportId::ROOT].repaint_delay;
+    assert_eq!(repaint_delay, Duration::MAX);
+}
+
+#[test]
+fn notification____warning____stays_until_it_is_closed() {
+    let mut window = window_with_tasks();
+    window.click(EDITOR);
+    window.command("crashy.warn");
+    wait(&mut window, 30.0);
+    assert!(window.shows("This is a warning."));
+
+    window.click_text("×");
+
+    assert!(!window.shows("This is a warning."));
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert!(window.shell.panels.catalogue.notices().is_empty());
+}
+
+#[test]
+fn notification____module_panics____stays() {
+    let mut window = window_with_tasks();
+    window.command("crashy.warn");
+
+    let catalogue = &window.shell.panels.catalogue;
+    catalogue.run_command("crashy.panic").unwrap_err();
+    window.frame(vec![]);
+
+    assert!(window.shows("This is a warning."));
 }

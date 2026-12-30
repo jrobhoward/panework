@@ -36,6 +36,7 @@ mod output;
 mod panel;
 mod plugin;
 mod reply;
+pub mod status_line;
 #[cfg(feature = "egui-035")]
 #[path = "v035.rs"]
 mod version;
@@ -118,7 +119,8 @@ pub trait UiModule: Default + 'static {
     /// The answer to a request that this module made with [`Host::request_service`]. It is an error if the
     /// service refused the request, or if its module failed. By default, nothing happens.
     ///
-    /// The answers of the shell's dialogs come here too. The module [`dialogs`] reads them.
+    /// The answers of the shell's dialogs and tasks come here too. The modules [`dialogs`] and [`status_line`] read
+    /// them.
     fn answered(&mut self, _id: RequestId, _answer: Result<Vec<u8>, ServiceError>, _host: &Host) {}
 
     /// Something in this module has called [`Host::request_repaint`], for example a thread that is done. This
