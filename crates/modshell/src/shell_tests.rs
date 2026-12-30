@@ -100,7 +100,7 @@ impl Window {
         viewport.events = window_events;
         let mut output = self.ctx.run_ui(input, |ui| {
             // eframe does the same, by way of `App`.
-            self.shell.follow_close(ui.ctx());
+            self.shell.before_frame(ui.ctx());
             self.shell.draw(ui);
         });
         output.textures_delta.clear();
@@ -1265,7 +1265,7 @@ fn close____nothing_is_drawn____still_asks() {
     let output = window
         .ctx
         .clone()
-        .run_logic(&input, |ctx| window.shell.follow_close(ctx));
+        .run_logic(&input, |ctx| window.shell.before_frame(ctx));
 
     let commands = &output.viewport_commands[&ViewportId::ROOT];
     assert!(commands.contains(&ViewportCommand::CancelClose));
@@ -1497,4 +1497,28 @@ fn copies____layout_was_lost____note_opens_in_a_new_tab() {
 
     assert_eq!(window.tabs(), ["notes.main", FIRST]);
     assert!(window.shows("first"));
+}
+
+#[test]
+fn before_frame____nothing_is_drawn____requests_are_answered() {
+    let caller = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0.0", "abi": 1,
+        "requires": [{ "service": "peer.relay", "version": "^1" }],
+        "contributes": { "commands": [{ "id": "caller.request-refuse", "title": "R" }] } }"#;
+    let peer = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+        "provides": [{ "service": "peer.relay", "version": "1.0.0" }] }"#;
+    let modules = ModulesDir::new()
+        .with_module_as("caller", "crashy", caller)
+        .with_module_as("peer", "crashy", peer);
+    let state = TempDir::new().unwrap();
+    let mut window = Window::with_state(modules, Some(StateDir::new(state.path())));
+    let catalogue = &window.shell.panels.catalogue;
+    catalogue.run_command("caller.request-refuse").unwrap();
+
+    // What eframe does while the window is minimized.
+    let ctx = window.ctx.clone();
+    let _ = ctx.run_logic(&RawInput::default(), |ctx| window.shell.before_frame(ctx));
+
+    window.shell.panels.catalogue.save();
+    let answer = fs::read_to_string(state.path().join("module-caller.state")).unwrap();
+    assert_eq!(answer, "no answer: refused on purpose");
 }

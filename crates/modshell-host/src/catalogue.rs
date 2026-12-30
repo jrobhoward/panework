@@ -228,8 +228,11 @@ impl Catalogue {
     }
 
     /// Tells modules which of the services they use have changed since the last time, and what is selected
-    /// if that changed. A module that fails in response is listed as a problem. Call it after every frame,
-    /// before [`Catalogue::take_panels_to_show`].
+    /// if that changed. Passes on requests to services, and their answers. A module that fails in response is
+    /// listed as a problem.
+    ///
+    /// Call it after every frame, before [`Catalogue::take_panels_to_show`]. Call it before a frame too, and
+    /// when nothing is drawn since the window can't be seen: modules may be waiting for each other.
     pub fn deliver_changes(&self) {
         self.registry.deliver_changes();
     }

@@ -5,8 +5,8 @@ use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 
 use modshell_abi::message::{
-    CommandRequest, Drag, DragEnd, PanelRequest, Selection, SelectionItem, ServiceChange,
-    ServiceRequest,
+    Answer, AnswerResult, CommandRequest, Drag, DragEnd, PanelRequest, Request, Selection,
+    SelectionItem, ServiceChange, ServiceRequest,
 };
 use modshell_abi::{FrameIn, HostApi, decode, encode, message};
 use rustbridge::{
@@ -15,7 +15,7 @@ use rustbridge::{
 };
 
 use crate::panel::PanelContext;
-use crate::{Host, SaveError, ServiceError, StateError, UiModule, drag, egui};
+use crate::{Host, Reply, RequestId, SaveError, ServiceError, StateError, UiModule, drag, egui};
 
 /// Connects a [`UiModule`] to rustbridge. Used by [`export_module!`](crate::export_module).
 pub struct ModulePlugin<M>(PhantomData<fn() -> M>);
@@ -48,6 +48,9 @@ impl<M: UiModule> Plugin for ModulePlugin<M> {
         register_binary_handler(message::SAVE_PANEL, save_panel);
         register_binary_handler(message::PANEL_CLOSED, panel_closed);
         register_binary_handler(message::CLOSING, closing);
+        register_binary_handler(message::REQUEST, request_later);
+        register_binary_handler(message::ANSWER, answered);
+        register_binary_handler(message::WOKEN, woken);
         Ok(())
     }
 
@@ -76,6 +79,9 @@ trait DynModule {
         request: &[u8],
         host: &Host,
     ) -> Result<Vec<u8>, ServiceError>;
+    fn request(&mut self, call: &ServiceRequest, reply: Reply, host: &Host);
+    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host);
+    fn woken(&mut self, host: &Host);
     fn service_changed(&mut self, service: &str, host: &Host);
     fn selection_changed(&mut self, items: &[SelectionItem], host: &Host);
     fn drag_ended(&mut self, accepted: bool, host: &Host);
@@ -103,6 +109,25 @@ impl<M: UiModule> DynModule for M {
         host: &Host,
     ) -> Result<Vec<u8>, ServiceError> {
         UiModule::service(self, service, method, request, host)
+    }
+
+    fn request(&mut self, call: &ServiceRequest, reply: Reply, host: &Host) {
+        UiModule::request(
+            self,
+            &call.service,
+            &call.method,
+            &call.payload,
+            reply,
+            host,
+        );
+    }
+
+    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
+        UiModule::answered(self, id, answer, host);
+    }
+
+    fn woken(&mut self, host: &Host) {
+        UiModule::woken(self, host);
     }
 
     fn service_changed(&mut self, service: &str, host: &Host) {
@@ -227,6 +252,35 @@ fn service(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginErro
         let Runtime { module, host, .. } = runtime;
         let response = module.service(&service, &method, &payload, host);
         response.map_err(handler_error)
+    })
+}
+
+fn request_later(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let Request { id, call } = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        let Runtime { module, host, .. } = runtime;
+        module.request(&call, Reply::new(host.clone(), id), host);
+        Ok(Vec::new())
+    })
+}
+
+fn answered(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let Answer { id, result } = decode(request).map_err(handler_error)?;
+    let answer = match result {
+        AnswerResult::Done(answer) => Ok(answer),
+        AnswerResult::Failed(reason) => Err(ServiceError::new(reason)),
+    };
+    with_runtime(|runtime| {
+        let Runtime { module, host, .. } = runtime;
+        module.answered(RequestId(id), answer, host);
+        Ok(Vec::new())
+    })
+}
+
+fn woken(_handle: &PluginHandle, _request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    with_runtime(|runtime| {
+        runtime.module.woken(&runtime.host);
+        Ok(Vec::new())
     })
 }
 

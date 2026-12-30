@@ -109,6 +109,9 @@ apart from saved notes.
   the temporary directory, and some systems don't let code run from `/tmp`. `TMPDIR=<another directory>` before the
   command helps.
 - **The window does not open.** The log says why. The other renderer and X11, as above, show which part it is.
+- **"Disk quota exceeded" in the tests.** Each test copies the modules to the temporary directory, and a debug build of
+  one has 140 to 290 MB. Some systems limit how much a user can keep in `/tmp`. `mkdir -p target/tmp` and
+  `TMPDIR=$PWD/target/tmp` before the command put them on the disk.
 - **"Too many open files".** `ulimit -n 4096` raises the limit for that terminal.
 
 ## What to write down

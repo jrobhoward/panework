@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use egui::Context;
-use modshell_abi::message::{CommandRequest, Drag, DragEnd, PanelRequest, ServiceChange};
+use modshell_abi::message::{
+    Answer, CommandRequest, Drag, DragEnd, PanelRequest, Request, ServiceChange,
+};
 use modshell_abi::{FrameIn, FrameOut, decode, encode, message};
 use rustbridge_consumer::{
     ConsumerResult, LifecycleState, LogCallbackFn, LogLevel, NativePlugin, NativePluginLoader,
@@ -155,6 +157,28 @@ impl Module {
     /// `request` is an encoded `ServiceRequest`.
     pub(crate) fn service(&self, request: &[u8]) -> Result<Vec<u8>, HostError> {
         self.change(message::SERVICE, request)
+    }
+
+    /// Passes on a request that the module can answer later.
+    pub(crate) fn request(&self, request: &Request) -> Result<(), HostError> {
+        let request = encode(request).map_err(|error| self.error(error))?;
+        self.change(message::REQUEST, &request).map(drop)
+    }
+
+    /// Brings the answer to a request of this module.
+    pub(crate) fn answer(&self, answer: &Answer) -> Result<(), HostError> {
+        let answer = encode(answer).map_err(|error| self.error(error))?;
+        self.change(message::ANSWER, &answer).map(drop)
+    }
+
+    /// Whether the module has asked for a repaint since the last time.
+    pub(crate) fn take_woken(&self) -> bool {
+        self.context.take_woken()
+    }
+
+    /// Tells the module that it has asked for a repaint.
+    pub(crate) fn woken(&self) -> Result<(), HostError> {
+        self.change(message::WOKEN, &[]).map(drop)
     }
 
     pub(crate) fn service_changed(&self, service: &str) -> Result<(), HostError> {

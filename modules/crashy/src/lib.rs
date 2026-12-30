@@ -17,6 +17,9 @@
 //! - `panic-on-drop` makes it panic when something is dropped on its panel.
 //! - `drag-other` changes the kind of what can be dragged to one that no module accepts.
 //! - `peer-refuse` and `peer-panic` ask the service to refuse the request, or to panic.
+//! - `request-later`, `request-never`, `request-forget`, `request-refuse` and `request-panic` ask the service for
+//!   something that can be answered later. It answers when a thread is done, never, with an error since it drops the
+//!   request, with an error, or panics.
 //! - `open-copy` opens a copy of the panel whose ID is the first part of the command ID and `copies`. The
 //!   commands that follow are for the copy that was opened last. After a restart, that is the first one.
 //! - `show-copy` shows it. `show-other` tries to show the panel `peer.main`.
@@ -31,13 +34,14 @@
 //! The answer to the last call is shown in the panel, and is also the module's saved state. A saved state
 //! that starts with `bad` is refused.
 
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 use std::{mem, thread};
 
 use modshell_sdk::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
 use modshell_sdk::{
-    CallError, DropZone, Host, SaveError, SelectionItem, ServiceError, StateError, UiModule,
-    export_module, kind,
+    CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
+    StateError, UiModule, export_module, kind,
 };
 
 /// Provided by another instance of this module in tests.
@@ -59,6 +63,10 @@ struct Crashy {
     copy: String,
     /// The last part of the command that says how the next attempt to save goes.
     save: String,
+    /// Requests that a thread is working on.
+    working: Vec<(Receiver<Vec<u8>>, Reply)>,
+    /// Requests that are never answered.
+    ignored: Vec<Reply>,
 }
 
 impl UiModule for Crashy {
@@ -145,6 +153,11 @@ impl UiModule for Crashy {
             Some("run-needy") => host.run_command("peer.needy").map(|()| Vec::new()),
             Some("peer-refuse") => host.call_service(PEER, "refuse", b""),
             Some("peer-panic") => host.call_service(PEER, "panic", b""),
+            Some(how) if how.starts_with("request-") => {
+                let method = how.trim_start_matches("request-");
+                let requested = host.request_service(PEER, method, b"a request");
+                requested.map(|_| b"requested".to_vec())
+            }
             Some("open-copy") => self.open_copy(command_id, host),
             Some("show-copy") => host.show_panel(&self.copy).map(|()| Vec::new()),
             Some("show-other") => host.show_panel("peer.main").map(|()| Vec::new()),
@@ -173,6 +186,41 @@ impl UiModule for Crashy {
             }
             "panic" => panic!("the method panic was called"),
             _ => Err(ServiceError::new("refused on purpose")),
+        }
+    }
+
+    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
+        match method {
+            "later" => {
+                let (sender, receiver) = mpsc::channel();
+                let (request, host) = (request.to_owned(), host.clone());
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(50));
+                    // Fails only if the module has failed meanwhile.
+                    let _ = sender.send([b"done: ", &request[..]].concat());
+                    host.request_repaint();
+                });
+                self.working.push((receiver, reply));
+            }
+            "never" => self.ignored.push(reply),
+            "forget" => drop(reply),
+            _ => reply.send(self.service(service, method, request, host)),
+        }
+    }
+
+    fn answered(&mut self, _id: RequestId, answer: Result<Vec<u8>, ServiceError>, _host: &Host) {
+        self.answer = match answer {
+            Ok(answer) => String::from_utf8_lossy(&answer).into_owned(),
+            Err(error) => format!("no answer: {error}"),
+        };
+    }
+
+    fn woken(&mut self, _host: &Host) {
+        for (receiver, reply) in mem::take(&mut self.working) {
+            match receiver.try_recv() {
+                Ok(answer) => reply.send(Ok(answer)),
+                Err(_) => self.working.push((receiver, reply)),
+            }
         }
     }
 

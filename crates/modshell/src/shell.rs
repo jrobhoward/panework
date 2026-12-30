@@ -324,9 +324,14 @@ impl Shell {
         }
     }
 
+    /// Call it before every frame, and also when nothing is drawn because the window can't be seen.
+    pub(crate) fn before_frame(&mut self, ctx: &Context) {
+        self.follow_close(ctx);
+        self.panels.catalogue.deliver_changes();
+    }
+
     /// Keeps the window open if it is about to close and changes would be lost with it. The question follows.
-    /// Call it in every frame, and also when nothing is drawn because the window can't be seen.
-    pub(crate) fn follow_close(&mut self, ctx: &Context) {
+    fn follow_close(&mut self, ctx: &Context) {
         if self.may_close || !ctx.input(|input| input.viewport().close_requested()) {
             return;
         }
@@ -574,7 +579,7 @@ pub(crate) fn dock_style(ui: &Ui) -> Style {
 
 impl App for Shell {
     fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
-        self.follow_close(ctx);
+        self.before_frame(ctx);
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {

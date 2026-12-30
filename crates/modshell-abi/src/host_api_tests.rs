@@ -42,6 +42,15 @@ unsafe extern "C" fn canvas(
     status::UNAVAILABLE
 }
 
+unsafe extern "C" fn request_service(
+    _ctx: *mut c_void,
+    _request: *const u8,
+    _len: usize,
+    _id: *mut u64,
+) -> i32 {
+    status::OK
+}
+
 fn table() -> HostApi {
     HostApi {
         size: HostApi::SIZE,
@@ -58,6 +67,8 @@ fn table() -> HostApi {
         open_panel: call_service,
         show_panel: set_selection,
         set_panel: set_selection,
+        request_service,
+        answer: set_selection,
     }
 }
 

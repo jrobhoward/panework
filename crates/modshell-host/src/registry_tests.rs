@@ -121,6 +121,14 @@ proptest! {
     }
 
     #[test]
+    fn requests____arbitrary_bytes____are_refused(bytes: Vec<u8>) {
+        let registry = registry_with_panels();
+
+        prop_assert!(registry.request_service(0, &bytes).is_err());
+        prop_assert_ne!(registry.answer(0, &bytes), status::OK);
+    }
+
+    #[test]
     fn set_panel____arbitrary_bytes____is_taken_or_refused(bytes: Vec<u8>, title: String) {
         let registry = registry_with_panels();
 

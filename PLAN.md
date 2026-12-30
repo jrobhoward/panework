@@ -186,6 +186,9 @@ Rules:
 | 11 | `SAVE_PANEL` | `{ panel_id }`, for a panel that is marked as modified | empty, or an error for the user |
 | 12 | `PANEL_CLOSED` | `{ panel_id }`, for a copy | empty |
 | 13 | `CLOSING` | empty | empty. Older modules may not know it |
+| 14 | `REQUEST` | `{ id, call }`, where `call` is what `SERVICE` gets | empty. The answer comes through `answer`. Older modules may not know it |
+| 15 | `ANSWER` | `{ id, result }`: the bytes of the service, or why there are none | empty |
+| 16 | `WOKEN` | empty | empty. Older modules may not know it |
 
 ### 5.3 Host function table (module to host)
 
@@ -215,6 +218,10 @@ pub struct HostApi {
     ) -> i32,
     pub show_panel: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
     pub set_panel: unsafe extern "C" fn(ctx: *mut c_void, state: *const u8, len: usize) -> i32,
+    pub request_service: unsafe extern "C" fn(
+        ctx: *mut c_void, request: *const u8, len: usize, id: *mut u64,
+    ) -> i32,
+    pub answer: unsafe extern "C" fn(ctx: *mut c_void, answer: *const u8, len: usize) -> i32,
     // Only ever append new functions here.
 }
 ```
@@ -292,6 +299,15 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
   the copy disappears from its saved state too.
 - Unsaved changes don't belong in the saved state, since the user can still decide against them. When the shell closes,
   `CLOSING` comes after the last `SAVE_STATE`.
+- `request_service` is for what takes a while. It returns the ID of the request at once. After the frame, the provider
+  gets `REQUEST`, and calls `answer` right then or at any later time. The caller gets `ANSWER` after the frame in which
+  that happened. So neither of them can be `busy`.
+- Each request is answered once. If the provider fails, the caller gets an error with the reason. If the caller fails,
+  the answer is dropped. 1000 requests of a module can wait. When the shell closes, open requests get no answer.
+- After `request_repaint`, a module gets `WOKEN`, also if none of its panels can be seen. That is how a thread hands
+  over what it has done: it keeps the result, asks for a repaint, and the module picks it up on the UI thread. So
+  `request_repaint` stays the only function for other threads.
+- Requests, answers and changes are passed on after each frame, and also while the window is minimized.
 - `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
   the user did something, and when the shell closes. An empty state changes nothing.
 - State that a module refuses, or that makes it panic, is moved to another file name and reported. A
@@ -558,14 +574,14 @@ and finds both tabs after a restart. A test does the same with a module on egui 
 still work without a new build. The memory of closed copies is given back, which is measured.
 
 **Status, 2026-12-30:** the tests pass on Linux, also with a module on egui 0.35. Bundles from before this phase work
-there unchanged, and the memory of closed copies is given back (`FINDINGS.md`). What a person has to try is still open:
-rows 14 to 17 in `docs/LINUX.md`. Nothing was run on macOS or Windows.
+there unchanged, and the memory of closed copies is given back (`FINDINGS.md`). The project owner tried it by hand on
+Linux and reported that it works. The single steps were not recorded. Nothing was run on macOS or Windows.
 
 ### Phase 11: dialogs, progress and later answers
 Everything runs on one thread, so no call can wait for the user, a disk or a database. Answers have to come later.
 
-- [ ] A service can answer later, with a new message to the caller. If the provider fails meanwhile, the caller gets an
-      error. If the caller fails, the answer is dropped.
+- [x] A service can answer later, with a new message to the caller. If the provider fails meanwhile, the caller gets an
+      error. If the caller fails, the answer is dropped. Section 5.5 has the rules.
 - [ ] The shell provides services of its own. Modules list them in `requires` like any other, so an older shell refuses
       the module with a clear reason, and `HostApi` does not grow with each of them.
 - [ ] `shell.dialogs`: messages, questions, and the system's dialogs to open and save files, with `rfd`.

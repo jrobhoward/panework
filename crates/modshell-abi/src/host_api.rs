@@ -192,11 +192,19 @@ pub struct HostApi {
     /// `state` points to `len` bytes holding an encoded [`PanelState`](crate::message::PanelState). A copy has
     /// to be open.
     pub set_panel: unsafe extern "C" fn(ctx: *mut c_void, state: *const u8, len: usize) -> i32,
+    /// Asks a service that can answer later. `request` points to `len` bytes holding an encoded
+    /// [`ServiceRequest`](crate::message::ServiceRequest). The ID of the request is written to `id`. The provider
+    /// gets it after the frame, and the answer comes with [`message::ANSWER`](crate::message::ANSWER).
+    pub request_service:
+        unsafe extern "C" fn(ctx: *mut c_void, request: *const u8, len: usize, id: *mut u64) -> i32,
+    /// Answers a request that came with [`message::REQUEST`](crate::message::REQUEST). `answer` points to `len`
+    /// bytes holding an encoded [`Answer`](crate::message::Answer). `NOT_FOUND` if nobody waits for it any more.
+    pub answer: unsafe extern "C" fn(ctx: *mut c_void, answer: *const u8, len: usize) -> i32,
     // Only ever append new functions here.
 }
 
-// `as_bytes` relies on this: two `u32` and twelve pointers leave no room for padding.
-const _: () = assert!(size_of::<HostApi>() == 8 + size_of::<[usize; 12]>());
+// `as_bytes` relies on this: two `u32` and fourteen pointers leave no room for padding.
+const _: () = assert!(size_of::<HostApi>() == 8 + size_of::<[usize; 14]>());
 
 impl HostApi {
     /// Size of this version's table in bytes, for the `size` field.

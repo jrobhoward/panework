@@ -2,11 +2,17 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 
-use modshell_abi::message::{DragStart, PanelState, Selection, SelectionItem, ServiceRequest};
+use modshell_abi::message::{
+    Answer, AnswerResult, DragStart, PanelState, Selection, SelectionItem, ServiceRequest,
+};
 use modshell_abi::{HostApi, encode, status};
 
 use crate::egui::Rect;
-use crate::{CallError, DropZone, drag};
+use crate::{CallError, DropZone, ServiceError, drag};
+
+/// Tells the requests of a module apart. See [`Host::request_service`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RequestId(pub(crate) u64);
 
 /// The shell, as seen by a module. Cheap to clone, and can be moved to other threads.
 #[derive(Debug, Clone)]
@@ -38,12 +44,7 @@ impl Host {
         method: &str,
         request: &[u8],
     ) -> Result<Vec<u8>, CallError> {
-        let request = ServiceRequest {
-            service: service.to_owned(),
-            method: method.to_owned(),
-            payload: request.to_owned(),
-        };
-        let request = encode(&request).map_err(|_| CallError::Internal)?;
+        let request = service_request(service, method, request)?;
         let mut response: Option<Vec<u8>> = None;
         let sink_ctx = (&raw mut response).cast();
         // SAFETY: the table is valid until the process exits. `request` and `response` live until the
@@ -59,6 +60,49 @@ impl Host {
         };
         check(code)?;
         response.ok_or(CallError::Internal)
+    }
+
+    /// Asks a service of another module for something that can take a while. The service has to be in this
+    /// module's `requires`. Returns at once. The other module gets the request after the frame, and is loaded if
+    /// needed. [`UiModule::answered`](crate::UiModule::answered) gets the answer, with the ID returned here.
+    ///
+    /// Each request is answered once, also if the other module fails. Only when the shell closes, there may be no
+    /// answer any more.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError::NotFound`] if the service is not in the module's `requires`, and
+    /// [`CallError::Internal`] if 1000 requests of this module wait for an answer.
+    pub fn request_service(
+        &self,
+        service: &str,
+        method: &str,
+        request: &[u8],
+    ) -> Result<RequestId, CallError> {
+        let request = service_request(service, method, request)?;
+        let mut id = 0;
+        // SAFETY: the table is valid until the process exits, and `request` and `id` until the call returns.
+        let code = unsafe {
+            (self.api.request_service)(self.api.ctx, request.as_ptr(), request.len(), &raw mut id)
+        };
+        check(code)?;
+        Ok(RequestId(id))
+    }
+
+    /// Answers a request of another module. Used by [`Reply`](crate::Reply).
+    pub(crate) fn answer(
+        &self,
+        id: u64,
+        answer: Result<Vec<u8>, ServiceError>,
+    ) -> Result<(), CallError> {
+        let result = match answer {
+            Ok(answer) => AnswerResult::Done(answer),
+            Err(error) => AnswerResult::Failed(error.to_string()),
+        };
+        let answer = encode(&Answer { id, result }).map_err(|_| CallError::Internal)?;
+        // SAFETY: the table is valid until the process exits, and `answer` until the call returns.
+        let code = unsafe { (self.api.answer)(self.api.ctx, answer.as_ptr(), answer.len()) };
+        check(code)
     }
 
     /// Runs a command of another module, as if it were chosen in a menu. The shell then shows the panel
@@ -243,12 +287,22 @@ impl Host {
         check(code)
     }
 
-    /// Asks the shell to draw the module's panels again soon. Can be called on any thread.
+    /// Asks the shell to draw the module's panels again soon, and to call
+    /// [`UiModule::woken`](crate::UiModule::woken). Can be called on any thread.
     pub fn request_repaint(&self) {
         // SAFETY: the table came from the host through `ATTACH`, so the function and `ctx` are valid
         // until the process exits, and this function may be called on any thread.
         unsafe { (self.api.request_repaint)(self.api.ctx) }
     }
+}
+
+fn service_request(service: &str, method: &str, payload: &[u8]) -> Result<Vec<u8>, CallError> {
+    let request = ServiceRequest {
+        service: service.to_owned(),
+        method: method.to_owned(),
+        payload: payload.to_owned(),
+    };
+    encode(&request).map_err(|_| CallError::Internal)
 }
 
 fn check(code: i32) -> Result<(), CallError> {
@@ -287,4 +341,4 @@ unsafe extern "C" fn store(sink_ctx: *mut c_void, data: *const u8, len: usize) {
 
 #[cfg(test)]
 #[path = "host_tests.rs"]
-mod host_tests;
+pub(crate) mod host_tests;

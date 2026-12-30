@@ -17,8 +17,8 @@ window opens on one computer, but nobody has gone through `docs/LINUX.md` yet. W
 built. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
 macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window yet. Phase 8
 (GPU canvas) has been started: modules can draw with wgpu on macOS (Metal) and Linux (Vulkan). The other tasks in
-`PLAN.md` are open. From phase 10 on, a data historian drives the roadmap. The tasks of phase 10 (several panels of one
-kind) are done and pass their tests on Linux; a person still has to try its gate. Phase 11 has not been started.
+`PLAN.md` are open. From phase 10 on, a data historian drives the roadmap. Phase 10 (several panels of one
+kind) passed on Linux. Phase 11 has been started: services can answer later. The dialogs and the status line are open.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan

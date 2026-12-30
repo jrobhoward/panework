@@ -96,6 +96,30 @@ fn panel_functions____null_or_not_text____are_refused() {
 }
 
 #[test]
+fn request_functions____null____are_refused() {
+    let registry = Registry::new(Context::default(), Trust::Anyone, None, vec![], vec![]);
+    let caller = Caller {
+        registry: registry.id,
+        module: 0,
+    };
+    let context: &'static HostContext =
+        Box::leak(Box::new(HostContext::new(Context::default(), Some(caller))));
+    let api = context.table();
+    let mut id = 0;
+
+    // SAFETY: the context is valid. Null is allowed, and `id` can be written to.
+    let codes = unsafe {
+        [
+            (api.request_service)(api.ctx, ptr::null(), 1, &raw mut id),
+            (api.request_service)(api.ctx, [0_u8].as_ptr(), 1, ptr::null_mut()),
+            (api.answer)(api.ctx, ptr::null(), 1),
+        ]
+    };
+
+    assert_eq!(codes, [status::INTERNAL; 3]);
+}
+
+#[test]
 fn request_repaint____called_by_module____reaches_egui() {
     let context: &'static HostContext =
         Box::leak(Box::new(HostContext::new(Context::default(), None)));

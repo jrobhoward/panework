@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 use egui::Context;
-use modshell_abi::message::{DragStart, PanelState, Selection, ServiceRequest};
+use modshell_abi::message::{Answer, DragStart, PanelState, Request, Selection, ServiceRequest};
 use modshell_abi::{Canvas, decode, encode, status};
 use modshell_manifest::{Command, ModuleManifest, PanelInfo};
 use tracing::{debug, warn};
@@ -13,6 +13,7 @@ use crate::canvas::Canvases;
 use crate::drag::Drags;
 use crate::host_api::Caller;
 use crate::panel_states::PanelStates;
+use crate::requests::Requests;
 use crate::{HostError, Module, Problem, StateDir, Trust};
 
 /// Largest selection, in bytes, since it is copied to every loaded module. Also the limit for a drag.
@@ -40,6 +41,7 @@ pub(crate) struct Registry {
     pub(crate) drags: Drags,
     pub(crate) canvases: Canvases,
     pub(crate) panel_states: PanelStates,
+    requests: Requests,
 }
 
 /// A usable module.
@@ -133,6 +135,7 @@ impl Registry {
             drags: Drags::default(),
             canvases: Canvases::default(),
             panel_states: PanelStates::default(),
+            requests: Requests::default(),
         });
         REGISTRIES.with(|registries| {
             registries.borrow_mut().insert(id, Rc::downgrade(&registry));
@@ -510,6 +513,17 @@ impl Registry {
                     selection.0.items.clear();
                     self.selection_changed.set(true);
                 }
+                drop(selection);
+                let reason = failure(&entry.manifest.id);
+                self.requests.module_failed(index, &reason);
+            }
+        }
+        // Before the rest, since a module that was waiting for a thread can have something to tell others now.
+        for entry in &self.entries {
+            if let Some(module) = entry.loaded()
+                && module.take_woken()
+            {
+                self.tell(&module, Module::woken);
             }
         }
         // What modules change in response is left for the next time, so that this always ends.
@@ -532,6 +546,33 @@ impl Registry {
                 }
             }
         }
+        for (provider, request) in self.requests.take_new() {
+            self.send_request(provider, &request);
+        }
+        // Includes what was answered at once.
+        for (caller, answer) in self.requests.take_answers() {
+            if let Some(module) = self.entries[caller].loaded() {
+                self.tell(&module, |module| module.answer(&answer));
+            }
+        }
+    }
+
+    fn send_request(&self, provider: usize, request: &Request) {
+        let id = &self.entries[provider].manifest.id;
+        let reason = match self.activate(provider) {
+            Ok(module) if module.has_failed() => failure(id),
+            Ok(module) => match module.request(request) {
+                Ok(()) => return,
+                Err(error) if module.has_failed() => {
+                    self.report(id, error);
+                    failure(id)
+                }
+                // For example a module that was built before it could answer later.
+                Err(error) => error.to_string(),
+            },
+            Err(error) => error.to_string(),
+        };
+        self.requests.fail(request.id, reason);
     }
 
     /// Tells a module that was just loaded what is selected, if anything is.
@@ -574,22 +615,9 @@ impl Registry {
     /// Passes a request from one module to the one that provides the service. The error is a code from
     /// [`status`].
     pub(crate) fn call_service(&self, caller: usize, request: &[u8]) -> Result<Vec<u8>, i32> {
+        let (provider, header) = self.find_service(caller, request)?;
         let caller = &self.entries[caller].manifest;
-        let header: ServiceRequest = decode(request).map_err(|error| {
-            warn!(module = %caller.id, "sent a service request that can't be read: {error}");
-            status::INTERNAL
-        })?;
         let service = &header.service;
-        // Only then is it certain that there is a provider, in a version that fits.
-        if !caller.requires.iter().any(|r| r.service == *service) {
-            warn!(module = %caller.id, service, "called a service that its manifest does not require");
-            return Err(status::NOT_FOUND);
-        }
-        let provider = self.entries.iter().position(|entry| {
-            let mut provides = entry.manifest.provides.iter();
-            provides.any(|provided| provided.service == *service)
-        });
-        let provider = provider.ok_or(status::NOT_FOUND)?;
         let result = self
             .activate(provider)
             .and_then(|module| module.service(request));
@@ -608,6 +636,63 @@ impl Registry {
             }
         }
     }
+
+    /// Notes a request to a service that can answer later, and returns its ID. The error is a code from
+    /// [`status`].
+    pub(crate) fn request_service(&self, caller: usize, request: &[u8]) -> Result<u64, i32> {
+        let (provider, call) = self.find_service(caller, request)?;
+        let Some(id) = self.requests.add(caller, provider, call) else {
+            let id = &self.entries[caller].manifest.id;
+            warn!(module = %id, "made too many requests that were not answered yet");
+            return Err(status::INTERNAL);
+        };
+        // It is passed on after a frame, and there may be none under way.
+        self.ctx.request_repaint();
+        Ok(id)
+    }
+
+    /// Notes the answer of a module to a request. Returns a code from [`status`].
+    pub(crate) fn answer(&self, provider: usize, answer: &[u8]) -> i32 {
+        let answer: Answer = match decode(answer) {
+            Ok(answer) => answer,
+            Err(error) => {
+                let id = &self.entries[provider].manifest.id;
+                warn!(module = %id, "gave an answer that can't be read: {error}");
+                return status::INTERNAL;
+            }
+        };
+        if !self.requests.answer(provider, answer) {
+            // Perhaps the caller has failed.
+            return status::NOT_FOUND;
+        }
+        self.ctx.request_repaint();
+        status::OK
+    }
+
+    /// Reads a request, and finds the module that provides the service. The error is a code from [`status`].
+    fn find_service(&self, caller: usize, request: &[u8]) -> Result<(usize, ServiceRequest), i32> {
+        let caller = &self.entries[caller].manifest;
+        let header: ServiceRequest = decode(request).map_err(|error| {
+            warn!(module = %caller.id, "sent a service request that can't be read: {error}");
+            status::INTERNAL
+        })?;
+        let service = &header.service;
+        // Only then is it certain that there is a provider, in a version that fits.
+        if !caller.requires.iter().any(|r| r.service == *service) {
+            warn!(module = %caller.id, service, "called a service that its manifest does not require");
+            return Err(status::NOT_FOUND);
+        }
+        let provider = self.entries.iter().position(|entry| {
+            let mut provides = entry.manifest.provides.iter();
+            provides.any(|provided| provided.service == *service)
+        });
+        Ok((provider.ok_or(status::NOT_FOUND)?, header))
+    }
+}
+
+/// What callers hear if a module failed before it could answer.
+fn failure(module_id: &str) -> String {
+    format!("the module {module_id} has failed")
 }
 
 #[cfg(test)]

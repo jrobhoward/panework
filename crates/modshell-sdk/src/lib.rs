@@ -34,6 +34,7 @@ mod input;
 mod output;
 mod panel;
 mod plugin;
+mod reply;
 #[cfg(feature = "egui-035")]
 #[path = "v035.rs"]
 mod version;
@@ -54,9 +55,10 @@ pub use egui_035 as egui;
 #[cfg(all(feature = "egui-038", not(feature = "egui-035")))]
 pub use egui_038 as egui;
 pub use error::{CallError, SaveError, ServiceError, StateError};
-pub use host::Host;
+pub use host::{Host, RequestId};
 pub use modshell_abi::message::{SelectionItem, kind};
 pub use plugin::ModulePlugin;
+pub use reply::Reply;
 #[cfg(feature = "wgpu")]
 pub use wgpu_31 as wgpu;
 
@@ -90,7 +92,8 @@ pub trait UiModule: Default + 'static {
     ///
     /// # Errors
     ///
-    /// The caller only learns that the call failed. The shell logs the reason at the debug level.
+    /// After [`Host::call_service`], the caller only learns that the call failed. The shell logs the reason at
+    /// the debug level. After [`Host::request_service`], the caller gets the reason.
     fn service(
         &mut self,
         service: &str,
@@ -100,6 +103,27 @@ pub trait UiModule: Default + 'static {
     ) -> Result<Vec<u8>, ServiceError> {
         Err(ServiceError::new(format!("no method {service}/{method}")))
     }
+
+    /// Answers a request that another module made with [`Host::request_service`]. Unlike in
+    /// [`UiModule::service`], the answer can come later: keep `reply` until it is there, for example while a
+    /// thread is working on it. When the thread is done, it calls [`Host::request_repaint`], and
+    /// [`UiModule::woken`] is the place to send the answer.
+    ///
+    /// By default, [`UiModule::service`] answers at once.
+    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
+        reply.send(self.service(service, method, request, host));
+    }
+
+    /// The answer to a request that this module made with [`Host::request_service`]. It is an error if the
+    /// service refused the request, or if its module failed. By default, nothing happens.
+    fn answered(&mut self, _id: RequestId, _answer: Result<Vec<u8>, ServiceError>, _host: &Host) {}
+
+    /// Something in this module has called [`Host::request_repaint`], for example a thread that is done. This
+    /// comes even if none of the module's panels can be seen. By default, nothing happens.
+    ///
+    /// Several calls can lead to only one of this. Calling [`Host::request_repaint`] in here leads to the next
+    /// one, so don't do that each time.
+    fn woken(&mut self, _host: &Host) {}
 
     /// A service in this module's `requires` would answer differently now, or the module that provides it
     /// has failed. By default, nothing happens.

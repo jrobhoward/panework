@@ -38,6 +38,17 @@ pub const PANEL_CLOSED: u32 = 12;
 /// Tells a module that the shell closes. Its state was saved right before. Request: empty. Response: empty.
 /// A module may not know this message.
 pub const CLOSING: u32 = 13;
+/// Calls a service the module provides, which can answer later. Request: [`Request`]. Response: empty. The
+/// answer goes to [`HostApi::answer`](crate::HostApi::answer), during this call or at any time after it. An
+/// error counts as the answer. A module may not know this message.
+pub const REQUEST: u32 = 14;
+/// Brings the answer to a request that the module made with
+/// [`HostApi::request_service`](crate::HostApi::request_service). Request: [`Answer`]. Response: empty.
+pub const ANSWER: u32 = 15;
+/// Tells a module that it has called [`HostApi::request_repaint`](crate::HostApi::request_repaint), perhaps on
+/// another thread. It comes even if none of its panels can be seen. Request: empty. Response: empty. A module
+/// may not know this message.
+pub const WOKEN: u32 = 16;
 
 /// Kinds of items that don't belong to a module. Any module can offer and accept them.
 pub mod kind {
@@ -82,6 +93,37 @@ pub struct PanelState {
     pub title: String,
     /// Whether the panel has changes that are not saved.
     pub modified: bool,
+}
+
+/// Request of [`REQUEST`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Request {
+    /// Says which request an [`Answer`] belongs to.
+    pub id: u64,
+    /// What is asked for.
+    pub call: ServiceRequest,
+}
+
+/// Request of [`ANSWER`] and [`HostApi::answer`](crate::HostApi::answer).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Answer {
+    /// ID of the request.
+    pub id: u64,
+    /// The answer itself.
+    pub result: AnswerResult,
+}
+
+/// How a request ended.
+#[allow(
+    clippy::exhaustive_enums,
+    reason = "a new variant changes the wire format, which is an ABI change"
+)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AnswerResult {
+    /// The answer, in a format the service defines.
+    Done(#[serde(with = "serde_bytes")] Vec<u8>),
+    /// Why there is no answer, as text for the user.
+    Failed(String),
 }
 
 /// Request of [`SERVICE_CHANGED`].

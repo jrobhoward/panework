@@ -2,7 +2,7 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::slice;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, ThreadId};
 
 use egui::Context;
@@ -19,6 +19,8 @@ pub(crate) struct HostContext {
     egui: Context,
     /// Counts the reasons to draw the module's panels again.
     redraws: AtomicU64,
+    /// Whether the module has asked for a repaint since it was last told so.
+    woken: AtomicBool,
     ui_thread: ThreadId,
     /// `None` for a module that was loaded without a catalogue, and so can reach no others.
     caller: Option<Caller>,
@@ -39,6 +41,7 @@ impl HostContext {
         Self {
             egui,
             redraws: AtomicU64::new(0),
+            woken: AtomicBool::new(false),
             ui_thread: thread::current().id(),
             caller,
         }
@@ -51,6 +54,10 @@ impl HostContext {
         let before = self.redraws.fetch_add(1, Ordering::AcqRel);
         self.egui.request_repaint();
         before
+    }
+
+    pub(crate) fn take_woken(&self) -> bool {
+        self.woken.swap(false, Ordering::AcqRel)
     }
 
     /// The registry and the index of the module in it. `None` on other threads, since registries are kept
@@ -82,6 +89,8 @@ impl HostContext {
             open_panel,
             show_panel,
             set_panel,
+            request_service,
+            answer,
         }
     }
 }
@@ -195,6 +204,7 @@ unsafe extern "C" fn request_repaint(ctx: *mut c_void) {
     // SAFETY: passed on from the caller.
     unsafe {
         with_context(ctx, |context| {
+            context.woken.store(true, Ordering::Release);
             context.request_redraw();
             status::OK
         })
@@ -349,6 +359,53 @@ unsafe extern "C" fn set_panel(ctx: *mut c_void, state: *const u8, len: usize) -
     let body = |context: &HostContext| {
         with_registry(context, |registry, module| match state {
             Some(state) => registry.set_panel(module, state),
+            None => status::INTERNAL,
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `request` is null or points to `len` bytes. `id` is null or can be
+/// written to.
+unsafe extern "C" fn request_service(
+    ctx: *mut c_void,
+    request: *const u8,
+    len: usize,
+    id: *mut u64,
+) -> i32 {
+    // SAFETY: the caller keeps the request unchanged until this function returns.
+    let request = unsafe { bytes(request, len) };
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| {
+            let Some(request) = request.filter(|_| !id.is_null()) else {
+                return status::INTERNAL;
+            };
+            match registry.request_service(module, request) {
+                Ok(new) => {
+                    // SAFETY: not null, checked above. The caller guarantees that it can be written to.
+                    unsafe { id.write_unaligned(new) };
+                    status::OK
+                }
+                Err(code) => code,
+            }
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `answer` is null or points to `len` bytes.
+unsafe extern "C" fn answer(ctx: *mut c_void, answer: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the bytes unchanged until this function returns.
+    let answer = unsafe { bytes(answer, len) };
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| match answer {
+            Some(answer) => registry.answer(module, answer),
             None => status::INTERNAL,
         })
     };

@@ -39,6 +39,8 @@ Notable changes to modshell. The format follows
   tab and a mark for changes that are not saved. The shell asks before it closes such a tab, or itself: save, discard or
   cancel. Copies are open again after a restart. Modules are told when a copy or the shell closes.
 - `File/Open note in a tab`, or a double click on a note, opens it in a tab of its own.
+- A service can answer later, for example when a thread is done. The caller gets an error if the other module fails.
+- After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.
 - `cargo xtask measure` measures frame times, memory and startup. `FINDINGS.md` has the results, and what

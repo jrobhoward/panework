@@ -21,6 +21,7 @@ mod paint;
 mod panel;
 mod panel_states;
 mod registry;
+mod requests;
 mod state;
 #[cfg(target_os = "linux")]
 mod vulkan;

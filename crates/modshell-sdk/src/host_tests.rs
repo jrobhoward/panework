@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 
+use std::cell::RefCell;
 use std::ptr;
 
 use modshell_abi::{ABI_VERSION, Sink};
@@ -50,7 +51,34 @@ unsafe extern "C" fn no_canvas(
     status::UNAVAILABLE
 }
 
-fn host(code: &mut i32) -> Host {
+thread_local! {
+    /// The answers that the shell got on this thread.
+    pub(crate) static ANSWERS: RefCell<Vec<Answer>> = RefCell::default();
+}
+
+unsafe extern "C" fn keep_answer(ctx: *mut c_void, answer: *const u8, len: usize) -> i32 {
+    // SAFETY: the SDK passes a valid slice.
+    let answer = unsafe { slice::from_raw_parts(answer, len) };
+    let answer = modshell_abi::decode(answer).unwrap();
+    ANSWERS.with_borrow_mut(|answers| answers.push(answer));
+    // SAFETY: the tests pass a pointer to a number.
+    unsafe { *ctx.cast::<i32>() }
+}
+
+unsafe extern "C" fn number_7(
+    ctx: *mut c_void,
+    _request: *const u8,
+    _len: usize,
+    id: *mut u64,
+) -> i32 {
+    // SAFETY: the tests pass a pointer to a number, and the SDK one that can be written to.
+    unsafe {
+        *id = 7;
+        *ctx.cast::<i32>()
+    }
+}
+
+pub(crate) fn host(code: &mut i32) -> Host {
     Host::new(HostApi {
         size: HostApi::SIZE,
         abi: ABI_VERSION,
@@ -66,6 +94,8 @@ fn host(code: &mut i32) -> Host {
         open_panel: echo,
         show_panel: no_command,
         set_panel: no_change,
+        request_service: number_7,
+        answer: keep_answer,
     })
 }
 
@@ -102,6 +132,8 @@ fn calls____refused____return_the_reason() {
         assert_eq!(host.open_panel("a"), Err(reason));
         assert_eq!(host.show_panel("a"), Err(reason));
         assert_eq!(host.set_panel("a", "", true), Err(reason));
+        assert_eq!(host.request_service("a", "b", b""), Err(reason));
+        assert_eq!(host.answer(1, Ok(Vec::new())), Err(reason));
     }
 }
 
@@ -112,4 +144,13 @@ fn open_panel____answered____returns_the_id_of_the_copy() {
     let copy = host(&mut code).open_panel("a#1");
 
     assert_eq!(copy.as_deref(), Ok("a#1"));
+}
+
+#[test]
+fn request_service____accepted____returns_the_id_from_the_shell() {
+    let mut code = status::OK;
+
+    let id = host(&mut code).request_service("a", "b", b"");
+
+    assert_eq!(id, Ok(RequestId(7)));
 }

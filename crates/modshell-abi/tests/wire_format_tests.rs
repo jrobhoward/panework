@@ -9,8 +9,8 @@ use std::fmt::Debug;
 
 use modshell_abi::cursor;
 use modshell_abi::message::{
-    self, CommandRequest, Drag, DragEnd, DragStart, PanelRequest, PanelState, Selection,
-    SelectionItem, ServiceChange, ServiceRequest,
+    self, Answer, AnswerResult, CommandRequest, Drag, DragEnd, DragStart, PanelRequest, PanelState,
+    Request, Selection, SelectionItem, ServiceChange, ServiceRequest,
 };
 use modshell_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
@@ -48,9 +48,12 @@ fn constants____abi_version_1____keep_their_values() {
             message::DRAG_ENDED,
             message::SAVE_PANEL,
             message::PANEL_CLOSED,
-            message::CLOSING
+            message::CLOSING,
+            message::REQUEST,
+            message::ANSWER,
+            message::WOKEN
         ],
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     );
     assert_eq!(
         [
@@ -343,6 +346,26 @@ fn decode____huge_declared_lengths____are_malformed() {
     assert_eq!(result, Err(AbiError::Malformed));
 }
 
+#[test]
+fn request_messages____encoded____have_pinned_bytes() {
+    let request = Request {
+        id: 300,
+        call: ServiceRequest {
+            service: "s".into(),
+            method: "m".into(),
+            payload: vec![1, 2],
+        },
+    };
+    let answer = |result| Answer { id: 1, result };
+
+    assert_encoding(&request, b"\xac\x02\x01s\x01m\x02\x01\x02");
+    assert_encoding(&answer(AnswerResult::Done(vec![9])), b"\x01\x00\x01\x09");
+    assert_encoding(
+        &answer(AnswerResult::Failed("é".into())),
+        b"\x01\x01\x02\xc3\xa9",
+    );
+}
+
 proptest! {
     #[test]
     fn decode____arbitrary_bytes____never_panics(bytes in vec(any::<u8>(), 0..512)) {
@@ -352,5 +375,7 @@ proptest! {
         let _ = decode::<CommandRequest>(&bytes);
         let _ = decode::<PanelRequest>(&bytes);
         let _ = decode::<PanelState>(&bytes);
+        let _ = decode::<Request>(&bytes);
+        let _ = decode::<Answer>(&bytes);
     }
 }
