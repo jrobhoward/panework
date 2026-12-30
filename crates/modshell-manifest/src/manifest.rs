@@ -1,0 +1,245 @@
+use std::collections::HashSet;
+use std::fmt;
+
+use semver::{Version, VersionReq};
+use serde::Deserialize;
+
+use crate::{MANIFEST_VERSION, ManifestError};
+
+/// Longest ID, in bytes.
+const MAX_ID: usize = 128;
+/// Longest text shown to the user, in bytes.
+const MAX_TEXT: usize = 256;
+/// Most parts of a menu path. Deeper menus are hard to use and cost stack space.
+const MAX_MENU_DEPTH: usize = 5;
+
+/// The contents of `module.json`. Unknown fields are ignored, so that the format can grow.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct ModuleManifest {
+    /// Version of the format.
+    pub manifest_version: u32,
+    /// Unique ID, such as `com.example.search`.
+    pub id: String,
+    /// Version of the module.
+    pub version: Version,
+    /// The number of the shell's contract that the module was built for.
+    pub abi: u32,
+    /// Services of other modules that it can't work without.
+    #[serde(default)]
+    pub requires: Vec<Requirement>,
+    /// Services that it offers.
+    #[serde(default)]
+    pub provides: Vec<Provided>,
+    /// What it adds to the shell. Using any of it loads the module.
+    #[serde(default)]
+    pub contributes: Contributions,
+}
+
+/// A service that a module needs.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Requirement {
+    /// Name of the service, such as `notes.store`.
+    pub service: String,
+    /// The versions that will do, such as `^1.0`.
+    pub version: VersionReq,
+}
+
+/// A service that a module offers.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Provided {
+    /// Name of the service.
+    pub service: String,
+    /// Its version.
+    pub version: Version,
+}
+
+/// What a module adds to the shell.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Contributions {
+    /// Actions of the module.
+    #[serde(default)]
+    pub commands: Vec<Command>,
+    /// Menu items, each of which runs a command.
+    #[serde(default)]
+    pub menus: Vec<MenuItem>,
+    /// Panels, shown as tabs.
+    #[serde(default)]
+    pub panels: Vec<PanelInfo>,
+}
+
+/// An action of a module.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Command {
+    /// Unique ID, such as `search.open`.
+    pub id: String,
+    /// Name to show.
+    pub title: String,
+    /// A panel of the module that the shell shows, with the keyboard focus, when the command runs.
+    #[serde(default)]
+    pub panel: Option<String>,
+}
+
+/// A menu item.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct MenuItem {
+    /// The menu, any submenus and the item, separated by `/`, such as `Edit/Find`.
+    pub path: String,
+    /// ID of a command of the same module.
+    pub command: String,
+}
+
+/// A panel of a module.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct PanelInfo {
+    /// Unique ID, such as `search.results`.
+    pub id: String,
+    /// Title of the tab.
+    pub title: String,
+    /// Where it opens.
+    #[serde(default)]
+    pub dock: Dock,
+    /// Whether it is open when the shell starts.
+    #[serde(default)]
+    pub open: bool,
+}
+
+/// The part of the window where a panel opens. The user can move it from there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum Dock {
+    /// The main area.
+    #[default]
+    Center,
+    /// Left of the main area.
+    Left,
+    /// Right of the main area.
+    Right,
+    /// Below the main area.
+    Bottom,
+}
+
+/// Read before the rest, since another version of the format can have other fields.
+#[derive(Deserialize)]
+struct VersionOnly {
+    manifest_version: u32,
+}
+
+impl ModuleManifest {
+    /// Reads a manifest and checks all that can be checked without knowing the other modules.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ManifestError`] if it can't be read, is for another version of the format, or has a
+    /// value that is not allowed.
+    pub fn parse(json: &[u8]) -> Result<Self, ManifestError> {
+        let syntax = |error: serde_json::Error| ManifestError::Syntax(error.to_string());
+        let version: VersionOnly = serde_json::from_slice(json).map_err(syntax)?;
+        if version.manifest_version != MANIFEST_VERSION {
+            return Err(ManifestError::UnsupportedVersion(version.manifest_version));
+        }
+        let manifest: Self = serde_json::from_slice(json).map_err(syntax)?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    fn validate(&self) -> Result<(), ManifestError> {
+        let Contributions {
+            commands,
+            menus,
+            panels,
+        } = &self.contributes;
+        check_id("module", &self.id)?;
+        check_ids("command", commands.iter().map(|command| &command.id))?;
+        check_ids("panel", panels.iter().map(|panel| &panel.id))?;
+        check_ids("provided service", self.provides.iter().map(|p| &p.service))?;
+        check_ids("required service", self.requires.iter().map(|r| &r.service))?;
+        for command in commands {
+            check_text("title", &command.title)?;
+            if let Some(id) = &command.panel
+                && !panels.iter().any(|panel| panel.id == *id)
+            {
+                return invalid(format!(
+                    "the command {} shows the panel {id:?}, which the module does not have",
+                    command.id
+                ));
+            }
+        }
+        for panel in panels {
+            check_text("title", &panel.title)?;
+        }
+        for menu in menus {
+            menu.validate()?;
+            if !commands.iter().any(|command| command.id == menu.command) {
+                return invalid(format!(
+                    "the menu item {:?} runs the command {:?}, which the module does not have",
+                    menu.path, menu.command
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl MenuItem {
+    /// The names of the menu, any submenus and the item.
+    pub fn parts(&self) -> impl Iterator<Item = &str> {
+        self.path.split('/').map(str::trim)
+    }
+
+    fn validate(&self) -> Result<(), ManifestError> {
+        if !(2..=MAX_MENU_DEPTH).contains(&self.parts().count()) {
+            return invalid(format!(
+                "the menu path {:?} needs 2 to {MAX_MENU_DEPTH} parts, such as \"Edit/Find\"",
+                self.path
+            ));
+        }
+        self.parts().try_for_each(|part| check_text("menu", part))
+    }
+}
+
+fn invalid<T>(message: String) -> Result<T, ManifestError> {
+    Err(ManifestError::Invalid(message))
+}
+
+fn check_id(kind: impl fmt::Display, id: &str) -> Result<(), ManifestError> {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+    if id.is_empty() || id.len() > MAX_ID || !id.chars().all(allowed) {
+        return invalid(format!(
+            "the {kind} ID {id:?} must have 1 to {MAX_ID} letters, digits, '.', '_' or '-'"
+        ));
+    }
+    Ok(())
+}
+
+/// Checks each ID, and that none is used twice.
+fn check_ids<'a>(kind: &str, ids: impl Iterator<Item = &'a String>) -> Result<(), ManifestError> {
+    let mut seen = HashSet::new();
+    for id in ids {
+        check_id(kind, id)?;
+        if !seen.insert(id) {
+            return invalid(format!("the {kind} {id} is listed twice"));
+        }
+    }
+    Ok(())
+}
+
+fn check_text(kind: &str, text: &str) -> Result<(), ManifestError> {
+    if text.trim().is_empty() || text.len() > MAX_TEXT || text.chars().any(char::is_control) {
+        return invalid(format!(
+            "the {kind} {text:?} must have 1 to {MAX_TEXT} bytes, and no line breaks"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "manifest_tests.rs"]
+mod manifest_tests;

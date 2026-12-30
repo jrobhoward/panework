@@ -1,0 +1,117 @@
+#![allow(non_snake_case)]
+
+use proptest::prelude::*;
+use rstest::rstest;
+use serde_json::{Value, json};
+
+use super::*;
+
+fn valid() -> Value {
+    json!({
+        "manifest_version": 1,
+        "id": "com.example.search",
+        "version": "0.1.0",
+        "abi": 1,
+        "requires": [{ "service": "notes.store", "version": "^1.0" }],
+        "provides": [{ "service": "search.query", "version": "1.0.0" }],
+        "contributes": {
+            "commands": [
+                { "id": "search.open", "title": "Search notes", "panel": "search.results" }
+            ],
+            "menus": [{ "path": "Edit/Find", "command": "search.open" }],
+            "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }]
+        }
+    })
+}
+
+fn parse(json: &Value) -> Result<ModuleManifest, ManifestError> {
+    ModuleManifest::parse(json.to_string().as_bytes())
+}
+
+#[test]
+fn parse____valid____returns_contents() {
+    let manifest = parse(&valid()).unwrap();
+
+    let contributes = &manifest.contributes;
+    assert_eq!(manifest.id, "com.example.search");
+    assert!(manifest.requires[0].version.matches(&Version::new(1, 4, 0)));
+    assert_eq!(contributes.panels[0].dock, Dock::Bottom);
+    assert!(!contributes.panels[0].open);
+    assert!(contributes.menus[0].parts().eq(["Edit", "Find"]));
+}
+
+#[test]
+fn parse____only_required_fields____is_accepted() {
+    let json = json!({ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1 });
+
+    let manifest = parse(&json).unwrap();
+
+    assert_eq!(manifest.contributes, Contributions::default());
+}
+
+#[test]
+fn parse____unknown_fields____are_ignored() {
+    let mut json = valid();
+    json["later"] = json!({ "a": [1] });
+    json["contributes"]["panels"][0]["icon"] = json!("lens");
+
+    assert_eq!(parse(&json), parse(&valid()));
+}
+
+#[test]
+fn parse____later_format____names_the_version() {
+    let json = json!({ "manifest_version": 2, "id": ["other", "type"] });
+
+    assert_eq!(parse(&json), Err(ManifestError::UnsupportedVersion(2)));
+}
+
+#[rstest]
+#[case::empty_id("/id", json!(""), "module ID")]
+#[case::id_with_slash("/id", json!("a/b"), "module ID")]
+#[case::long_id("/id", json!("a".repeat(129)), "module ID")]
+#[case::blank_title("/contributes/panels/0/title", json!(" "), "title")]
+#[case::line_break("/contributes/commands/0/title", json!("a\nb"), "title")]
+#[case::unknown_command("/contributes/menus/0/command", json!("x"), "does not have")]
+#[case::unknown_panel("/contributes/commands/0/panel", json!("x"), "does not have")]
+#[case::menu_without_item("/contributes/menus/0/path", json!("Edit"), "2 to 5 parts")]
+#[case::empty_menu_part("/contributes/menus/0/path", json!("Edit//Find"), "menu")]
+#[case::deep_menu("/contributes/menus/0/path", json!("a/b/c/d/e/f"), "2 to 5 parts")]
+#[case::bad_version("/version", json!("one"), "can't be read")]
+#[case::unknown_dock("/contributes/panels/0/dock", json!("top"), "can't be read")]
+#[case::repeated_panel(
+    "/contributes/panels",
+    json!([{ "id": "p", "title": "P" }, { "id": "p", "title": "Q" }]),
+    "listed twice"
+)]
+fn parse____bad_value____says_what_is_wrong(
+    #[case] pointer: &str,
+    #[case] value: Value,
+    #[case] expected: &str,
+) {
+    let mut json = valid();
+    *json.pointer_mut(pointer).unwrap() = value;
+    if pointer == "/contributes/panels" {
+        json["contributes"]["commands"][0]["panel"] = Value::Null;
+    }
+
+    let error = parse(&json).unwrap_err().to_string();
+
+    assert!(error.contains(expected), "{error}");
+}
+
+proptest! {
+    #[test]
+    fn parse____arbitrary_bytes____does_not_panic(bytes: Vec<u8>) {
+        let _ = ModuleManifest::parse(&bytes);
+    }
+
+    #[test]
+    fn parse____arbitrary_strings____does_not_panic(id: String, title: String, path: String) {
+        let mut json = valid();
+        json["id"] = id.into();
+        json["contributes"]["panels"][0]["title"] = title.into();
+        json["contributes"]["menus"][0]["path"] = path.into();
+
+        let _ = parse(&json);
+    }
+}

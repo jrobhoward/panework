@@ -1,0 +1,35 @@
+# Known limitations
+
+- `search` gets all notes from `notes` in every frame. With 1000 notes of 500
+  characters, a frame takes about 1.5 ms.
+- A service call that hangs freezes the shell, like any other code of a module.
+- Any module can run any command of another one, and read what a service returns.
+- Data of modules is saved 30 seconds after a change and when the shell closes. A crash of the shell or of
+  a module can lose the changes since then. If two shells run at once, the last one to save wins.
+- Saved data is not encrypted.
+- The size and place of the shell's own window are not saved.
+- Without `--trusted-key`, bundles are not checked for who made them. Whoever can write to the modules
+  directory can then run code in the shell. The shell logs a warning.
+- Modules are found when the shell starts. Changes to the directory need a restart.
+- Loading a module holds up the window, for about 0.15 seconds on the one Mac that was measured. With 20
+  modules shown at the start, that is 3 seconds. `FINDINGS.md` has the cause and a way out.
+- Libraries are unpacked to a temporary directory. On Windows, or if the shell is killed, it stays there.
+- Only macOS on Apple Silicon has been run. Linux and Windows have not been built.
+- Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
+  to the shell. Modules never see these keys.
+- The menus can't be opened from the keyboard with a shortcut, and commands have no shortcuts.
+- A module with one small panel takes about 11 MB, and each further panel about 4 MB. A closed panel keeps
+  its memory, and its module stays loaded.
+- Popups and menus of a module are cut off at the edge of its panel.
+- Not passed on to modules: pinch zoom, touch, dropped files, pasted images, middle-click paste, and
+  the part of an input method's text being converted. Not passed on to the shell: copied images and
+  the selection for middle-click paste.
+- Moving the text cursor within a panel does not interrupt an input method's unfinished text.
+- A repaint requested on a clone of a module's egui context, from another thread, does not wake the
+  shell. `Host::request_repaint` does.
+- Modules are not told when the shell closes.
+- Screen readers cannot see inside module panels.
+- The only font is Roboto Regular. Monospace text is not monospaced, and characters outside Latin,
+  Greek and Cyrillic, such as Japanese, show as boxes.
+- On Wayland, compositors that leave title bars to the application, such as GNOME, may show the window
+  without one: the winit feature that draws it is off. Not tested.

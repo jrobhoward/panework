@@ -1,0 +1,25 @@
+[package]
+name = "modshell-sdk"
+description = "What modshell modules are built with"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["egui-038"]
+# The egui version of the module. Exactly one of them has to be on.
+egui-035 = ["dep:egui-035"]
+egui-038 = ["dep:egui-038"]
+
+[dependencies]
+egui-035 = { workspace = true, optional = true }
+egui-038 = { workspace = true, optional = true }
+modshell-abi.workspace = true
+modshell-fonts.workspace = true
+rustbridge.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

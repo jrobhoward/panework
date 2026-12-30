@@ -1,0 +1,194 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::fmt;
+use std::marker::PhantomData;
+
+use modshell_abi::message::{CommandRequest, ServiceRequest};
+use modshell_abi::{FrameIn, HostApi, decode, encode, message};
+use rustbridge::{
+    Plugin, PluginContext, PluginError, PluginHandle, PluginResult, async_trait,
+    register_binary_handler,
+};
+
+use crate::panel::PanelContext;
+use crate::{Host, ServiceError, StateError, UiModule, egui};
+
+/// Connects a [`UiModule`] to rustbridge. Used by [`export_module!`](crate::export_module).
+pub struct ModulePlugin<M>(PhantomData<fn() -> M>);
+
+impl<M> Default for ModulePlugin<M> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<M> fmt::Debug for ModulePlugin<M> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ModulePlugin")
+    }
+}
+
+#[async_trait]
+impl<M: UiModule> Plugin for ModulePlugin<M> {
+    async fn on_start(&self, _ctx: &PluginContext) -> PluginResult<()> {
+        register_binary_handler(message::ATTACH, attach::<M>);
+        register_binary_handler(message::FRAME, frame);
+        register_binary_handler(message::COMMAND, command);
+        register_binary_handler(message::SERVICE, service);
+        register_binary_handler(message::SAVE_STATE, save_state);
+        register_binary_handler(message::RESTORE_STATE, restore_state);
+        Ok(())
+    }
+
+    async fn handle_request(
+        &self,
+        _ctx: &PluginContext,
+        type_tag: &str,
+        _payload: &[u8],
+    ) -> PluginResult<Vec<u8>> {
+        Err(PluginError::UnknownMessageType(type_tag.to_owned()))
+    }
+
+    async fn on_stop(&self, _ctx: &PluginContext) -> PluginResult<()> {
+        Ok(())
+    }
+}
+
+/// The part of [`UiModule`] that works without knowing the type.
+trait DynModule {
+    fn ui(&mut self, panel_id: &str, ui: &mut egui::Ui, host: &Host);
+    fn command(&mut self, command_id: &str, host: &Host);
+    fn service(
+        &mut self,
+        service: &str,
+        method: &str,
+        request: &[u8],
+        host: &Host,
+    ) -> Result<Vec<u8>, ServiceError>;
+    fn save_state(&mut self) -> Vec<u8>;
+    fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError>;
+}
+
+impl<M: UiModule> DynModule for M {
+    fn ui(&mut self, panel_id: &str, ui: &mut egui::Ui, host: &Host) {
+        UiModule::ui(self, panel_id, ui, host);
+    }
+
+    fn command(&mut self, command_id: &str, host: &Host) {
+        UiModule::command(self, command_id, host);
+    }
+
+    fn service(
+        &mut self,
+        service: &str,
+        method: &str,
+        request: &[u8],
+        host: &Host,
+    ) -> Result<Vec<u8>, ServiceError> {
+        UiModule::service(self, service, method, request, host)
+    }
+
+    fn save_state(&mut self) -> Vec<u8> {
+        UiModule::save_state(self)
+    }
+
+    fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError> {
+        UiModule::restore_state(self, state)
+    }
+}
+
+struct Runtime {
+    module: Box<dyn DynModule>,
+    host: Host,
+    panels: HashMap<String, PanelContext>,
+}
+
+thread_local! {
+    /// The state lives here because rustbridge's binary handlers are plain functions. It belongs to
+    /// the shell's UI thread, the only one that sends these messages.
+    static RUNTIME: RefCell<Option<Runtime>> = const { RefCell::new(None) };
+}
+
+fn handler_error(message: impl fmt::Display) -> PluginError {
+    PluginError::HandlerError(message.to_string())
+}
+
+fn attach<M: UiModule>(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    // SAFETY: only the host sends `ATTACH`, and it sends the bytes of its own table.
+    let api = unsafe { HostApi::from_bytes(request) }.map_err(handler_error)?;
+    RUNTIME.with(|cell| {
+        let mut runtime = cell.try_borrow_mut().map_err(handler_error)?;
+        if runtime.is_some() {
+            // The system maps a library once per process, so a second load shares this state.
+            return Err(handler_error("this module library is already in use"));
+        }
+        *runtime = Some(Runtime {
+            module: Box::new(M::default()),
+            host: Host::new(api),
+            panels: HashMap::new(),
+        });
+        Ok(Vec::new())
+    })
+}
+
+/// Runs `body` with the module. The state stays borrowed meanwhile. If that leads to another message
+/// for this module, the borrow fails and the message is refused, instead of panicking. The host refuses
+/// it before that.
+fn with_runtime<T>(
+    body: impl FnOnce(&mut Runtime) -> Result<T, PluginError>,
+) -> Result<T, PluginError> {
+    RUNTIME.with(|cell| {
+        let mut runtime = cell.try_borrow_mut().map_err(handler_error)?;
+        let runtime = runtime.as_mut();
+        body(runtime.ok_or_else(|| handler_error("not attached on this thread"))?)
+    })
+}
+
+fn frame(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let input: FrameIn = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        let Runtime {
+            module,
+            host,
+            panels,
+        } = runtime;
+        let panel_id = input.panel_id.clone();
+        let panel = panels
+            .entry(panel_id.clone())
+            .or_insert_with(PanelContext::new);
+        let output = panel.run(input, |ui| module.ui(&panel_id, ui, host));
+        encode(&output).map_err(handler_error)
+    })
+}
+
+fn command(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let CommandRequest { command_id } = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        runtime.module.command(&command_id, &runtime.host);
+        Ok(Vec::new())
+    })
+}
+
+fn service(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let ServiceRequest {
+        service,
+        method,
+        payload,
+    } = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        let Runtime { module, host, .. } = runtime;
+        let response = module.service(&service, &method, &payload, host);
+        response.map_err(handler_error)
+    })
+}
+
+fn save_state(_handle: &PluginHandle, _request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    with_runtime(|runtime| Ok(runtime.module.save_state()))
+}
+
+fn restore_state(_handle: &PluginHandle, state: &[u8]) -> Result<Vec<u8>, PluginError> {
+    with_runtime(|runtime| {
+        let restored = runtime.module.restore_state(state);
+        restored.map(|()| Vec::new()).map_err(handler_error)
+    })
+}

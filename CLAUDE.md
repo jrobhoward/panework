@@ -1,0 +1,239 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+modshell (working name) is a prototype of a modular desktop shell, in the spirit of the NetBeans
+Platform. The shell gains its features from separately compiled native modules, loaded through the
+`rustbridge` crate, with a UI built on egui. Targets: macOS, Linux (X11 and Wayland) and Windows.
+
+**Read `PLAN.md` first.** It holds the goal, architecture, module contract, risks, phases and open
+questions. This file holds the rules for working on it.
+
+**Current state:** phases 1 to 4 passed on macOS. Phase 5 is done except for what needs a person or another
+system: Japanese input, several monitors, and everything on Linux and Windows, where nothing has been
+built. `FINDINGS.md` has the results and what to do next. CI is deferred until the user asks for it, and
+the git repository has no remote yet. Update this section and the commands below as that changes.
+
+## Working through the plan
+
+- Do one phase at a time, and stop at its gate. Report what passed, what failed and what was not
+  tested. Do not start the next phase until the user agrees.
+- `PLAN.md` section 11 lists open questions with defaults. Questions 1 (who writes modules)
+  and 4 (GPU content) are decided.
+- Tick off tasks in `PLAN.md` as they are done. If the design changes, change the plan too.
+- Never report a platform as working because it compiles. Say which systems were run, and by whom.
+  Looking at a window, IME and multi-monitor checks need the user.
+
+## The spike
+
+`spike/` proves the core design without a window: a host on egui 0.38 loads a module built with egui
+0.35. It has its own workspace and lock file. Treat it as reference code: it uses `unwrap`, has no
+input validation, and must not be copied into production crates as it is.
+
+```bash
+# macOS. On Linux the library is libmodule.so, on Windows module.dll (neither has been tried).
+cd spike
+cargo build --release
+cp target/release/libmodule.dylib target/release/libmodule_b.dylib   # a second, separate instance
+target/release/host "$PWD/target/release/libmodule.dylib" "$PWD/target/release/libmodule_b.dylib"
+```
+
+Expect `typed` to show `text="héllo"`, `clicked` to show `svc="svc:héllo"`, and the panic to leave one
+module `Failed` and the other `Active`. A `repaint_ms` of 18446744073709551615 means "no repaint".
+
+## Design rules
+
+These hold the design together. Do not break one without asking.
+
+- **No egui type crosses the module boundary.** Only the bytes and `#[repr(C)]` types in
+  `modshell-abi` do. That crate must not depend on egui.
+- **No Rust ABI across the boundary.** No trait objects, `String`, `Vec` or Rust references.
+- **Memory is freed by the side that allocated it.** Host functions return data through the caller's
+  sink callback.
+- **The ABI is additive.** Append to `HostApi`, never reorder or change a field. Check `size` and `abi`
+  before using it. A breaking change bumps `abi`.
+- **Frames and `HostApi` calls run on the UI thread**, except `request_repaint`.
+- **Never discard a `FrameOut`.** Its texture patches are incremental.
+- **Modules are never unloaded.** Keep every `NativePlugin` until the process exits.
+- **A module's failure stays in its own panel.** A bad manifest, missing dependency or panic is shown
+  to the user and never stops the shell.
+- **Everything a module returns is untrusted input.** Validate lengths, indices, texture sizes and IDs
+  before painting. This guards against bugs; it is not a sandbox, since modules are native code.
+- **Use the published `rustbridge` crates, unmodified.** If something seems to need a change there,
+  stop and propose it. Do not fork it or edit `~/git/rustbridge`.
+- **Modules stay outside the shell's workspace**, each with its own `Cargo.lock`. The root manifest
+  must `exclude` `spike` and each directory in `modules/`.
+
+## FFI safety
+
+Every function crossing the boundary:
+
+1. Is `unsafe extern "C"` with a `# Safety` section.
+2. Checks pointers for null, and lengths, before reading.
+3. Wraps its body in `catch_unwind`. A panic that reaches the boundary aborts the process.
+4. Returns a stable numeric code for errors.
+
+Never set `panic = "abort"` in any profile: it removes all isolation between modules.
+
+**Never call external code while holding a lock or a `RefCell` borrow.** That includes module calls,
+host callbacks and logging. Copy out what is needed, release, then call. For the same reason, never
+call back into an egui `Context` from inside a `ctx.input(|i| ...)` closure: it takes the lock again
+and freezes the window.
+
+The module side has one unavoidable case: a panel calls the host while its own UI state is borrowed.
+That is why the host must refuse re-entrant calls with `busy` (see the risks in `PLAN.md`).
+
+## Licensing
+
+- The project is `MIT OR Apache-2.0`, like rustbridge, allocmap and anyprobe. Workspace crates use
+  `license.workspace = true`; each module states it in its own manifest.
+- Phase 0 adds `LICENSE-MIT` ("Copyright (c) 2026 James Howard", as in allocmap) and `LICENSE-APACHE`.
+  Copy the Apache text from rustbridge: allocmap's copy differs from it in a few words.
+- **Dependencies must be permissive only.** `deny.toml` is an allow-list. MPL, LGPL, GPL, CDDL and EPL
+  are left out on purpose. Needing one is a decision for the user, never a silent `exceptions` entry.
+- egui's bundled fonts are under OFL-1.1 and Ubuntu-font-1.0. Whether to accept them is open question 3.
+  Until it is answered, turn off `default_fonts`.
+- Do not copy code from projects under other licences.
+- Modules are outside the workspace, so run `cargo deny check` in each one too.
+
+## Toolchain and workspace
+
+- Edition 2024, `resolver = "3"`, `rust-version = "1.95"` (needed by rustbridge 3.2 and egui 0.38).
+- Shared versions go in `[workspace.dependencies]`, package fields in `[workspace.package]`, lints in
+  `[workspace.lints]`. Every crate has `[lints] workspace = true`. Relax a lint with a scoped
+  `#[allow]` and a reason, not a crate-local table. Modules, being outside the workspace, repeat the
+  lints in their own manifests.
+- `Cargo.lock` is committed.
+- Starting lints:
+
+```toml
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+await_holding_lock = "deny"
+undocumented_unsafe_blocks = "warn"
+cognitive_complexity = "warn"
+exhaustive_enums = "warn"
+cast_possible_truncation = "warn"
+cast_ptr_alignment = "warn"
+```
+
+- `clippy.toml`: `allow-unwrap-in-tests = true`, `allow-expect-in-tests = true`, `msrv = "1.95"`.
+- `deny.toml`: start from `~/git/rustbridge/deny.toml`, and check its allow-list against the rules above.
+- `#![forbid(unsafe_code)]` in every crate that does not need `unsafe`. Only the ABI, host and SDK
+  crates should.
+
+## Commands
+
+```bash
+cargo xtask run                                           # bundle the modules, open them in the shell
+cargo xtask bundle                                        # only bundle them, into target/modules
+cargo run --release -p modshell -- target/modules         # open the bundles that are there
+cargo xtask measure                                       # frame times, memory, startup; about a minute
+cargo xtask check                                         # all the checks below, in modules too
+cargo build --workspace
+cargo test --workspace --locked
+cargo test -p modshell-host some____test____name          # one test
+cargo fmt --all
+cargo clippy --workspace --all-targets --locked -- -Dwarnings
+cargo deny check
+cargo +1.95 check --workspace --all-targets --locked      # MSRV
+RUSTDOCFLAGS="-Dwarnings" cargo doc --workspace --no-deps --locked
+```
+
+`cargo xtask bundle` needs `cargo install rustbridge-cli`. Bundles are unsigned unless `--sign-key <path>`
+is added; the shell checks signatures only with `--trusted-key <public key file>`.
+
+The shell saves the notes and layout in the user's application data (on macOS
+`~/Library/Application Support/modshell`). For trials, use `--state <directory>` to leave those alone.
+
+`modshell-sdk` supports two egui versions through Cargo features that exclude each other, so
+`--all-features` can't be used. The default is `egui-038`. The other one needs its own runs of clippy and
+the tests: `-p modshell-sdk --no-default-features --features egui-035`.
+
+Linux build packages for egui: `sudo apt-get install -y libxkbcommon-dev libgtk-3-dev` (from allocmap).
+
+CI runs on macOS, Linux and Windows. **Never set `RUSTFLAGS=-Dwarnings`** there: it applies to
+dependencies too. Pass `-Dwarnings` to clippy. Multi-line `run:` steps need `shell: bash` on Windows.
+
+## Conventions
+
+**Errors.** `thiserror` in library crates, `anyhow` only in binaries and `xtask`. Use `?`: no `unwrap`,
+`expect` or `panic!` in production code. The test module `crashy`, which panics on purpose, is the
+exception. Do not expose a dependency's error type in a public API.
+
+**Public API.** Default to `pub(crate)`. New public enums and public-field structs are
+`#[non_exhaustive]`, except `#[repr(C)]` types and the serialized types in `modshell-abi`. No stubs for
+later. The SDK is the one place that exposes egui to module authors, on purpose.
+
+**Serialized types.** `postcard` is not self-describing: adding, removing or reordering a field or enum
+variant changes the format. Treat that as an ABI change and pin the encoding with a test.
+
+**Unsafe.** Every `unsafe` block has a `// SAFETY:` comment saying why it is sound: what the pointer
+refers to, who owns it and how long it lives.
+
+**Style.** Prefer imports over fully qualified paths. Prefer `parking_lot` over `std::sync` locks.
+Platform code goes behind `#[cfg(...)]`, and the project must compile on all three systems.
+
+**Tests.**
+- Unit tests go in a separate `foo_tests.rs`, registered at the bottom of `foo.rs`:
+  ```rust
+  #[cfg(test)]
+  #[path = "foo_tests.rs"]
+  mod foo_tests;
+  ```
+- Integration tests go in `crates/<crate>/tests/*_tests.rs`.
+- Names are `subject____condition____result`, with **four** underscores, as in allocmap and anyprobe
+  (rustbridge uses three). Test files start with `#![allow(non_snake_case)]`.
+- Arrange, act, assert, separated by blank lines.
+- `rstest` for parameterized tests, `proptest` for properties, `tempfile` for files.
+- Anything decoded from a module or a bundle gets a test with arbitrary input: it must never crash or
+  hang the shell.
+- Keep drawing one frame separate from `eframe::App`, so tests can run real frames on a headless
+  `egui::Context`. Tests can't judge how it looks: take a screenshot or ask the user.
+- A test that cannot run says why. It does not pass silently.
+
+**Performance.** The target is under 2 ms per frame at p99 for a typical panel, in a release build.
+Report measured numbers with the machine they came from. Never invent output or numbers.
+
+**Documentation.** Plain words and short sentences. State limits plainly, and say what was not tested.
+No selling and no decorative icons. In `README.md`, `docs/` and rustdoc, describe the project rather
+than addressing "you" or saying "we". Known limitations go in `docs/GAPS.md`, user-visible changes in
+`CHANGELOG.md`.
+
+## Git
+
+The user controls git.
+
+- Do not run `git init`, `git commit` or `git push`, or create branches, tags or pull requests, unless
+  asked.
+- Work in modest steps: one feature, fix or doc change each, with its tests and docs. Each step builds
+  and passes. Stop after each one so it can be committed.
+- When a step is done, `git add` its files by name (once there is a repository) and suggest a message.
+- Messages: one plain imperative subject line that says what changes, with no `type:` prefix and no
+  trailers. Add a short body only when the reason is not clear.
+
+## Definition of done
+
+- Tests, clippy, `cargo fmt --all -- --check`, `cargo doc`, `cargo deny check` and the MSRV check pass.
+- The same checks pass in every module that changed, or that uses a changed SDK or ABI.
+- No `unwrap`, `expect` or `panic!` in production code.
+- `PLAN.md`, `CHANGELOG.md` and `docs/` match the change.
+- What was verified on each system, and what was not, is stated plainly.
+
+## Reference projects
+
+Same author and conventions. Read them for patterns; do not modify them.
+
+- `~/git/rustbridge`: `docs/ARCHITECTURE.md`, `docs/BUNDLE_FORMAT.md`, `docs/PLUGIN_LIFECYCLE.md`,
+  `docs/MEMORY_MODEL.md`, `docs/SKILLS.md`, `docs/TESTING_RUST_CONSUMER.md`, and
+  `examples/hello-plugin` for binary message handlers.
+- `~/git/allocmap`: `crates/allocmap-gui` for an egui app with headless frame tests (on egui 0.33, so
+  APIs differ), and `.github/workflows/ci.yml`.
+- anyprobe (<https://github.com/jrobhoward/anyprobe>): lint, CI and documentation conventions.

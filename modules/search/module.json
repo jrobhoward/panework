@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "id": "modshell.search",
+  "version": "0.1.0",
+  "abi": 1,
+  "requires": [{ "service": "notes.store", "version": "^1.0" }],
+  "contributes": {
+    "commands": [{ "id": "search.open", "title": "Search notes", "panel": "search.results" }],
+    "menus": [{ "path": "Edit/Find", "command": "search.open" }],
+    "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }]
+  }
+}

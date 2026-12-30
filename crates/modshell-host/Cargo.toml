@@ -1,0 +1,29 @@
+[package]
+name = "modshell-host"
+description = "Loads modshell modules and shows their panels"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+modshell-abi.workspace = true
+modshell-manifest.workspace = true
+rustbridge-bundle.workspace = true
+rustbridge-consumer.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+modshell-fonts.workspace = true
+modshell-testing.workspace = true
+minisign.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+rustbridge-bundle = { workspace = true, features = ["sign"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

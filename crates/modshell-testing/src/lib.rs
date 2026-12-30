@@ -1,0 +1,233 @@
+//! Helpers for tests that load real modules without a window.
+#![forbid(unsafe_code)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "only tests use this crate, and a failure should fail them"
+)]
+
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use egui::{
+    Event, FullOutput, Key, Modifiers, MouseWheelSource, MouseWheelUnit, OutputCommand,
+    PointerButton, Pos2, Shape, TouchPhase, vec2,
+};
+use rustbridge_bundle::{BundleBuilder, Manifest, Platform};
+use tempfile::TempDir;
+
+/// A module library that only one test uses.
+///
+/// The system loads a file only once per process, so tests can't share one.
+#[derive(Debug)]
+pub struct ModuleLibrary {
+    path: PathBuf,
+    _dir: TempDir,
+}
+
+impl ModuleLibrary {
+    /// Builds the module in `modules/<name>` if needed, and copies its library. Modules have their own
+    /// workspaces and target directories, so cargo can run inside cargo.
+    ///
+    /// # Panics
+    ///
+    /// If the module can't be built or copied.
+    #[must_use]
+    pub fn build(name: &str) -> Self {
+        let module = modules().join(name);
+        let status = Command::new(env!("CARGO"))
+            .args(["build", "--quiet", "--locked", "--target-dir", "target"])
+            .current_dir(&module)
+            .status()
+            .expect("cargo should run");
+        assert!(status.success(), "the module {name} should build");
+        let file = format!("{DLL_PREFIX}{name}{DLL_SUFFIX}");
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(&file);
+        fs::copy(module.join("target/debug").join(&file), &path).unwrap();
+        Self { path, _dir: dir }
+    }
+
+    /// The copied library. Deleted with `self`.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// A modules directory that only one test uses.
+#[derive(Debug)]
+pub struct ModulesDir {
+    dir: TempDir,
+}
+
+impl ModulesDir {
+    /// An empty directory.
+    ///
+    /// # Panics
+    ///
+    /// If it can't be created.
+    #[must_use]
+    pub fn new() -> Self {
+        let dir = TempDir::new().unwrap();
+        Self { dir }
+    }
+
+    /// Adds the bundle `<name>.rbp` of the module in `modules/<name>`, which is built if needed.
+    ///
+    /// # Panics
+    ///
+    /// If the module can't be built or bundled.
+    #[must_use]
+    pub fn with_module(self, name: &str) -> Self {
+        let library = ModuleLibrary::build(name);
+        let manifest = modules().join(name).join("module.json");
+        self.with_bundle(name, &fs::read_to_string(manifest).unwrap(), library.path())
+    }
+
+    /// Adds the bundle `<name>.rbp` with the library of the module in `modules/<module>`, but with
+    /// another manifest. The bundles of one module are separate instances of it.
+    ///
+    /// # Panics
+    ///
+    /// If the module can't be built or bundled.
+    #[must_use]
+    pub fn with_module_as(self, name: &str, module: &str, manifest: &str) -> Self {
+        let library = ModuleLibrary::build(module);
+        self.with_bundle(name, manifest, library.path())
+    }
+
+    /// Adds a bundle whose library is not one, so that loading it fails.
+    ///
+    /// # Panics
+    ///
+    /// If it can't be bundled.
+    #[must_use]
+    pub fn with_broken_library(self, name: &str, manifest: &str) -> Self {
+        let library = self.dir.path().join("not-a-library");
+        fs::write(&library, "not a library").unwrap();
+        self.with_bundle(name, manifest, &library)
+    }
+
+    /// Adds the bundle `<name>.rbp` with this manifest and library.
+    ///
+    /// # Panics
+    ///
+    /// If it can't be bundled.
+    #[must_use]
+    pub fn with_bundle(self, name: &str, manifest: &str, library: &Path) -> Self {
+        bundle_builder(name, manifest, library)
+            .write(self.bundle(name))
+            .unwrap();
+        self
+    }
+
+    /// The path of a bundle in the directory.
+    #[must_use]
+    pub fn bundle(&self, name: &str) -> PathBuf {
+        self.path().join(format!("{name}.rbp"))
+    }
+
+    /// The directory. Deleted with `self`.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        self.dir.path()
+    }
+}
+
+impl Default for ModulesDir {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A bundle for this system, with `manifest` as its `module.json`.
+///
+/// # Panics
+///
+/// If the library can't be read, or this system is not one that bundles support.
+#[must_use]
+pub fn bundle_builder(name: &str, manifest: &str, library: &Path) -> BundleBuilder {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("module.json");
+    fs::write(&file, manifest).unwrap();
+    let platform = Platform::current().expect("bundles should support this system");
+    BundleBuilder::new(Manifest::new(name, "0.1.0"))
+        .add_library(platform, library)
+        .unwrap()
+        .add_schema_file(&file, "module.json")
+        .unwrap()
+}
+
+fn modules() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../modules")
+}
+
+/// A press or release of the primary button.
+#[must_use]
+pub fn button(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// The events of a click, one for each frame. egui finds the widget under the pointer from the frame
+/// before, so the pointer moves there first.
+#[must_use]
+pub fn click(pos: Pos2) -> [Event; 4] {
+    [
+        Event::PointerMoved(pos),
+        Event::PointerMoved(pos),
+        button(pos, true),
+        button(pos, false),
+    ]
+}
+
+/// A press or release of a key.
+#[must_use]
+pub fn key(key: Key, pressed: bool, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers,
+    }
+}
+
+/// Vertical scrolling. Negative moves further down in the content.
+#[must_use]
+pub fn wheel(points: f32) -> Event {
+    Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, points),
+        phase: TouchPhase::Move,
+        source: MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// The text put on the clipboard in this frame.
+#[must_use]
+pub fn copied(output: &FullOutput) -> Option<String> {
+    let commands = &output.platform_output.commands;
+    commands.iter().find_map(|command| match command {
+        OutputCommand::CopyText(text) => Some(text.clone()),
+        _ => None,
+    })
+}
+
+/// The meshes painted in this frame, which is how the output of modules is painted.
+#[must_use]
+pub fn meshes(output: &FullOutput) -> Vec<Shape> {
+    let shapes = output.shapes.iter().map(|clipped| &clipped.shape);
+    shapes
+        .filter(|shape| matches!(shape, Shape::Mesh(_)))
+        .cloned()
+        .collect()
+}

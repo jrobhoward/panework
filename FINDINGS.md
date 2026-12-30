@@ -1,0 +1,124 @@
+# Findings
+
+What the prototype showed, as of 2026-12-30, against the success criteria in `PLAN.md`.
+
+## Verdict
+
+**Go on macOS. Open for Linux and Windows**, where nothing has been built or run.
+
+The main idea holds: separately compiled modules, each with its own egui version, can share one window at
+a small cost per frame, and one that fails does not take the others along. No change to rustbridge or egui
+was needed.
+
+Before building on it, in this order:
+
+1. Build and try it on Linux (X11 and Wayland) and Windows. This is the largest unknown.
+2. Choose a font that covers Japanese, or whatever else is needed, and then test input methods by hand.
+3. Keep unpacked libraries between runs. See "Startup".
+4. Decide whether screen readers must be supported. It is possible, but it changes the module contract.
+
+## Success criteria
+
+"Tests" are automatic tests that run real modules without a window. "By hand" means that the project owner
+tried the phase on a Mac and reported that it works. The single steps were not recorded.
+
+| # | Criterion | macOS (Apple Silicon) | How it was checked |
+|---|---|---|---|
+| 1 | No feature code in the shell | Passed | Menus and panels come from the manifests. Tests, by hand |
+| 2 | Two egui versions side by side | Passed | `search` on 0.35, `notes` and the shell on 0.38. Tests, by hand |
+| 3 | Text fields work | Passed, except input methods | Tests, by hand. Input methods only with simulated events |
+| 4 | A module calls another's service | Passed | Tests, by hand. A cycle of calls is refused with `busy` |
+| 5 | Code is loaded only when needed | Passed | Tests, by hand |
+| 6 | A panic stays in its panel | Passed | Tests, by hand |
+| 7 | Under 2 ms per frame at p99 | Passed | Measured, see below |
+| 8 | All of this on three systems | **Not tested** | Only macOS was run |
+
+## Measurements
+
+Apple M1 with 16 GB, macOS 27.3, rustc 1.101, release build, on battery. `cargo xtask measure` repeats
+them. They were run three times, and the frame times at p99 differed by at most 0.1 ms.
+
+They were taken without a window, at 1024 x 700 points and 2 pixels per point. They end with the triangles
+for the GPU, so drawing on the screen and the shell's tabs and menus are not included.
+
+### Frame time
+
+3000 frames each, with the pointer moving in every frame. Times are in ms, from the last run.
+
+| Panel | Panel p50 | Panel p99 | Panel max | Whole frame p99 |
+|---|---|---|---|---|
+| `notes`, 20 notes | 0.08 | 0.15 | 0.16 | 0.16 |
+| `notes`, 20 notes, typing | 0.11 | 0.23 | 0.25 | 0.23 |
+| `search`, 10 notes of 500 characters | 0.03 | 0.08 | 0.11 | 0.09 |
+| `search`, 100 notes of 500 characters | 0.18 | 0.25 | 0.29 | 0.26 |
+| `search`, 1000 notes of 500 characters | 1.42 | 1.55 | 1.72 | 1.56 |
+
+`search` gets all notes through the service in every frame, so its time grows with them: at about 1300 such
+notes it would pass 2 ms. A module with more data should be told when it changes instead of asking in every
+frame. The contract has no such message yet.
+
+### Startup and memory
+
+Each module has one or more small panels, and all of them are shown at once. The modules are copies of one
+library, `crashy`, on egui 0.38. Each number is the median of three processes, from the last run.
+
+| Modules | Panels each | Find, ms | Load, ms | First frame, ms | Frame p99, ms | Memory, MB |
+|---|---|---|---|---|---|---|
+| 0 | 0 | 0.1 | 0.0 | 0.0 | 0.0 | 11.9 |
+| 1 | 1 | 0.3 | 183.6 | 3.4 | 0.1 | 27.9 |
+| 5 | 1 | 0.4 | 815.4 | 30.2 | 0.2 | 73.5 |
+| 20 | 1 | 1.2 | 2955.4 | 89.8 | 0.6 | 232.3 |
+| 1 | 5 | 0.3 | 182.9 | 12.4 | 0.2 | 45.7 |
+| 1 | 20 | 0.3 | 185.4 | 47.9 | 0.4 | 112.0 |
+
+- **Memory:** about 11 MB for each further module with one panel, and about 4.4 MB for each further panel of
+  the same module. Every panel has its own egui state and font texture.
+- **Startup:** finding modules costs almost nothing. Loading costs about 150 ms for each module, while the
+  window stands still. It applies only to modules with a visible panel, but 20 of those take 3 seconds.
+
+Most of the loading time comes from macOS, which takes about 120 ms to load a library file it has not seen
+before. Loading the same file again, even in a new process, took about 2 ms. A copy with the same content
+counts as new. The shell unpacks every library to a new temporary file at each start, so it always pays.
+Unpacking and checking takes another 30 ms.
+
+Keeping the unpacked libraries in a private directory, named by checksum, should avoid most of this after
+the first start. rustbridge's `extract_library_verified` can unpack to such a directory. The checksum of a
+kept file has to be verified before each load, or whoever can write there could run code in the shell. This
+was not built, and other systems were not measured.
+
+## Input methods and several monitors
+
+- Simulated input method events work: unfinished text, committed text and the place of the candidate
+  window. **No real input method was tried.**
+- Japanese text shows as boxes, since Roboto has no such characters. A test by hand needs another font
+  first. Open question 3 in `PLAN.md` is about font licences.
+- A change of scaling while a panel is in use works in a test: the text is drawn at the new resolution, and
+  the text field keeps its content and focus. **Moving a real window between monitors was not tried.**
+
+## Accessibility
+
+Today a screen reader finds nothing inside module panels. An experiment outside this repository, without a
+screen reader, asked whether that can be changed. It can:
+
+- A module on egui 0.35 (AccessKit 0.24) produced its tree, and the shell's AccessKit 0.25 could read it as
+  JSON. That these two versions agree is luck, not a promise. The contract would need its own node type, as
+  it has for meshes.
+- eframe passes on one tree update per frame. A module's nodes can be added to it in `Plugin::output_hook`,
+  part of egui's public API. Two copies of a panel ended up in one valid tree, with their widgets in the
+  right places.
+- The IDs must be changed for each panel, since two panels can use the same ones.
+- A click sent through AccessKit reached the button in the module.
+
+Not tried: a real screen reader, moving the focus, and the cost per frame. It would add fields to `FrameIn`
+and `FrameOut`, which is a breaking change of the contract. It is cheaper to make before others write modules.
+
+## What else was learned
+
+- Panels can't be handed the focus in the frame of a click, since egui takes it away again. Menu actions run
+  after the panels are drawn.
+- egui_dock can't restore its own saved state reliably, so the shell has its own format for the layout.
+- An error returned by a module leaves it usable. After a panic, rustbridge refuses all further calls, so the
+  module's unsaved data is lost.
+- A module that hangs freezes the shell. Running modules in the same process can't prevent that.
+
+The optional tray icon was not built. All known limitations are in `docs/GAPS.md`.

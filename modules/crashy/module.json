@@ -1,0 +1,11 @@
+{
+  "manifest_version": 1,
+  "id": "modshell.crashy",
+  "version": "0.1.0",
+  "abi": 1,
+  "contributes": {
+    "commands": [{ "id": "crashy.panic", "title": "Crash", "panel": "crashy.main" }],
+    "menus": [{ "path": "Tools/Crash the test module", "command": "crashy.panic" }],
+    "panels": [{ "id": "crashy.main", "title": "Crashy", "dock": "bottom" }]
+  }
+}

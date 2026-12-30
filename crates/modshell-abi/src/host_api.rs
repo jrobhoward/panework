@@ -1,0 +1,133 @@
+use std::ffi::c_void;
+use std::{ptr, slice};
+
+use crate::{ABI_VERSION, AbiError};
+
+/// Return codes of the functions in [`HostApi`].
+pub mod status {
+    /// The call worked.
+    pub const OK: i32 = 0;
+    /// No such service, method or command.
+    pub const NOT_FOUND: i32 = 1;
+    /// The target is already running further up the call stack.
+    pub const BUSY: i32 = 2;
+    /// The call did not come from the UI thread.
+    pub const WRONG_THREAD: i32 = 3;
+    /// The module that provides the service failed.
+    pub const PROVIDER_FAILED: i32 = 4;
+    /// Something went wrong in the host.
+    pub const INTERNAL: i32 = 5;
+}
+
+/// Receives data from a host function.
+///
+/// The host calls it with the `sink_ctx` it was given. `data` points to `len` bytes that belong to the
+/// host and are valid only during the call, so the sink copies them. A sink must not unwind.
+pub type Sink = unsafe extern "C" fn(sink_ctx: *mut c_void, data: *const u8, len: usize);
+
+/// Functions a module can call in the host.
+///
+/// The host sends the bytes of this table with [`ATTACH`](crate::message::ATTACH). New functions are
+/// only ever added at the end, and existing fields never change.
+///
+/// All functions except `request_repaint` must be called on the UI thread. They return a code from
+/// [`status`].
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct HostApi {
+    /// Size of the host's table in bytes: [`HostApi::SIZE`] as the host was built.
+    pub size: u32,
+    /// The host's [`ABI_VERSION`].
+    pub abi: u32,
+    /// Identifies the calling module. Passed to every function. Valid until the process exits.
+    pub ctx: *mut c_void,
+    /// Calls a service in another module. `request` points to `len` bytes holding an encoded
+    /// [`ServiceRequest`](crate::message::ServiceRequest). The response goes to `sink`.
+    pub call_service: unsafe extern "C" fn(
+        ctx: *mut c_void,
+        request: *const u8,
+        len: usize,
+        sink: Sink,
+        sink_ctx: *mut c_void,
+    ) -> i32,
+    /// Runs a command. `id` points to `len` bytes of UTF-8.
+    pub run_command: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
+    /// Asks for the module's panels to be drawn again. Can be called on any thread.
+    pub request_repaint: unsafe extern "C" fn(ctx: *mut c_void),
+    // Only ever append new functions here.
+}
+
+// `as_bytes` relies on this: two `u32` and four pointers leave no room for padding.
+const _: () = assert!(size_of::<HostApi>() == 8 + 4 * size_of::<usize>());
+
+impl HostApi {
+    /// Size of this version's table in bytes, for the `size` field.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the assertion above keeps the size far below u32::MAX"
+    )]
+    pub const SIZE: u32 = size_of::<Self>() as u32;
+
+    /// The table as bytes, for sending with [`ATTACH`](crate::message::ATTACH).
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        // SAFETY: the pointer comes from `self`, which stays borrowed for as long as the slice lives.
+        // The type has no padding (asserted above), so all of its bytes are initialized.
+        unsafe { slice::from_raw_parts(ptr::from_ref(self).cast::<u8>(), size_of::<Self>()) }
+    }
+
+    /// Copies the table out of the bytes received with [`ATTACH`](crate::message::ATTACH).
+    ///
+    /// The bytes need no alignment. A newer host can send a larger table: the extra functions are
+    /// ignored. The `size` of the result is the host's.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AbiError::AbiVersion`] if the host uses another version, and
+    /// [`AbiError::HostApiSize`] if the table is smaller than this version's or was cut short.
+    ///
+    /// # Safety
+    ///
+    /// If `bytes` starts with a matching size and version, the rest must come from a valid `HostApi`.
+    /// The function pointers cannot be checked.
+    pub unsafe fn from_bytes(bytes: &[u8]) -> Result<Self, AbiError> {
+        let (Some(size), Some(abi)) = (read_u32(bytes, 0), read_u32(bytes, 4)) else {
+            return Err(AbiError::HostApiSize {
+                expected: size_of::<Self>(),
+                actual: bytes.len(),
+            });
+        };
+        // First, because the size means nothing if the version differs.
+        if abi != ABI_VERSION {
+            return Err(AbiError::AbiVersion {
+                expected: ABI_VERSION,
+                actual: abi,
+            });
+        }
+        if size < Self::SIZE {
+            return Err(AbiError::HostApiSize {
+                expected: size_of::<Self>(),
+                actual: size as usize,
+            });
+        }
+        if bytes.len() < size as usize {
+            return Err(AbiError::HostApiSize {
+                expected: size as usize,
+                actual: bytes.len(),
+            });
+        }
+        // SAFETY: `bytes` holds at least `size_of::<Self>()` bytes, checked above, and the read allows
+        // any alignment. The caller guarantees that they come from a valid table, so the function
+        // pointers are not null.
+        Ok(unsafe { ptr::read_unaligned(bytes.as_ptr().cast::<Self>()) })
+    }
+}
+
+fn read_u32(bytes: &[u8], at: usize) -> Option<u32> {
+    let field = bytes.get(at..at + 4)?;
+    Some(u32::from_ne_bytes(field.try_into().ok()?))
+}
+
+#[cfg(test)]
+#[path = "host_api_tests.rs"]
+mod host_api_tests;

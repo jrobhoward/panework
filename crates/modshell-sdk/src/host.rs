@@ -1,0 +1,119 @@
+use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::slice;
+
+use modshell_abi::message::ServiceRequest;
+use modshell_abi::{HostApi, encode, status};
+
+use crate::CallError;
+
+/// The shell, as seen by a module. Cheap to clone, and can be moved to other threads.
+#[derive(Debug, Clone)]
+pub struct Host {
+    api: HostApi,
+}
+
+// SAFETY: `ctx` is never dereferenced here, only handed back to the host, which keeps it valid until
+// the process exits. `request_repaint` may be called on any thread by contract.
+unsafe impl Send for Host {}
+// SAFETY: as above. There is no interior state.
+unsafe impl Sync for Host {}
+
+impl Host {
+    pub(crate) fn new(api: HostApi) -> Self {
+        Self { api }
+    }
+
+    /// Calls a service of another module, which is loaded if needed. The service has to be in this
+    /// module's `requires`. Returns when the other module has answered.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError`] if the call did not get an answer. This is part of normal operation: the
+    /// other module may have failed, or may be waiting for this one.
+    pub fn call_service(
+        &self,
+        service: &str,
+        method: &str,
+        request: &[u8],
+    ) -> Result<Vec<u8>, CallError> {
+        let request = ServiceRequest {
+            service: service.to_owned(),
+            method: method.to_owned(),
+            payload: request.to_owned(),
+        };
+        let request = encode(&request).map_err(|_| CallError::Internal)?;
+        let mut response: Option<Vec<u8>> = None;
+        let sink_ctx = (&raw mut response).cast();
+        // SAFETY: the table is valid until the process exits. `request` and `response` live until the
+        // call returns, and `store` is the sink that expects a pointer to such a `response`.
+        let code = unsafe {
+            (self.api.call_service)(
+                self.api.ctx,
+                request.as_ptr(),
+                request.len(),
+                store,
+                sink_ctx,
+            )
+        };
+        check(code)?;
+        response.ok_or(CallError::Internal)
+    }
+
+    /// Runs a command of another module, as if it were chosen in a menu. The shell then shows the panel
+    /// that belongs to the command.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError`] if the command did not run. A module's own commands are always refused with
+    /// [`CallError::Busy`], since the module is running already.
+    pub fn run_command(&self, command_id: &str) -> Result<(), CallError> {
+        // SAFETY: the table is valid until the process exits, and `command_id` until the call returns.
+        let code =
+            unsafe { (self.api.run_command)(self.api.ctx, command_id.as_ptr(), command_id.len()) };
+        check(code)
+    }
+
+    /// Asks the shell to draw the module's panels again soon. Can be called on any thread.
+    pub fn request_repaint(&self) {
+        // SAFETY: the table came from the host through `ATTACH`, so the function and `ctx` are valid
+        // until the process exits, and this function may be called on any thread.
+        unsafe { (self.api.request_repaint)(self.api.ctx) }
+    }
+}
+
+fn check(code: i32) -> Result<(), CallError> {
+    match code {
+        status::OK => Ok(()),
+        status::NOT_FOUND => Err(CallError::NotFound),
+        status::BUSY => Err(CallError::Busy),
+        status::WRONG_THREAD => Err(CallError::WrongThread),
+        status::PROVIDER_FAILED => Err(CallError::ProviderFailed),
+        _ => Err(CallError::Internal),
+    }
+}
+
+/// Copies the response of a service out of the host's memory.
+///
+/// # Safety
+///
+/// `sink_ctx` is null or points to an `Option<Vec<u8>>` that nothing else uses. `data` is null or
+/// points to `len` bytes.
+unsafe extern "C" fn store(sink_ctx: *mut c_void, data: *const u8, len: usize) {
+    // A panic must not reach the host. The response is then missing, which is an error.
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller guarantees that a pointer that is not null can be used like this.
+        let response = unsafe { sink_ctx.cast::<Option<Vec<u8>>>().as_mut() };
+        if let Some(response) = response
+            && !data.is_null()
+            && isize::try_from(len).is_ok()
+        {
+            // SAFETY: not null and not too long, checked above. The caller guarantees the rest.
+            *response = Some(unsafe { slice::from_raw_parts(data, len) }.to_vec());
+        }
+    }));
+}
+
+#[cfg(test)]
+#[path = "host_tests.rs"]
+mod host_tests;

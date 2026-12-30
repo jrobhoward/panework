@@ -1,0 +1,71 @@
+#![allow(non_snake_case)]
+
+use std::ptr;
+
+use modshell_abi::{ABI_VERSION, Sink};
+
+use super::*;
+
+/// Answers with the request, or with the status that `ctx` points to if that is not `OK`.
+unsafe extern "C" fn echo(
+    ctx: *mut c_void,
+    request: *const u8,
+    len: usize,
+    sink: Sink,
+    sink_ctx: *mut c_void,
+) -> i32 {
+    // SAFETY: the tests pass a pointer to a number.
+    let code = unsafe { *ctx.cast::<i32>() };
+    if code == status::OK {
+        // SAFETY: passed on from the caller.
+        unsafe { sink(sink_ctx, request, len) };
+    }
+    code
+}
+
+unsafe extern "C" fn no_command(ctx: *mut c_void, _id: *const u8, _len: usize) -> i32 {
+    // SAFETY: the tests pass a pointer to a number.
+    unsafe { *ctx.cast::<i32>() }
+}
+
+unsafe extern "C" fn no_repaint(_ctx: *mut c_void) {}
+
+fn host(code: &mut i32) -> Host {
+    Host::new(HostApi {
+        size: HostApi::SIZE,
+        abi: ABI_VERSION,
+        ctx: ptr::from_mut(code).cast(),
+        call_service: echo,
+        run_command: no_command,
+        request_repaint: no_repaint,
+    })
+}
+
+#[test]
+fn call_service____answered____returns_a_copy() {
+    let mut code = status::OK;
+
+    let response = host(&mut code).call_service("a", "b", b"payload").unwrap();
+
+    let request: ServiceRequest = modshell_abi::decode(&response).unwrap();
+    assert_eq!(request.method, "b");
+    assert_eq!(request.payload, b"payload");
+}
+
+#[test]
+fn calls____refused____return_the_reason() {
+    let reasons = [
+        (status::NOT_FOUND, CallError::NotFound),
+        (status::BUSY, CallError::Busy),
+        (status::WRONG_THREAD, CallError::WrongThread),
+        (status::PROVIDER_FAILED, CallError::ProviderFailed),
+        (status::INTERNAL, CallError::Internal),
+        (99, CallError::Internal),
+    ];
+    for (mut code, reason) in reasons {
+        let host = host(&mut code);
+
+        assert_eq!(host.call_service("a", "b", b""), Err(reason));
+        assert_eq!(host.run_command("a"), Err(reason));
+    }
+}

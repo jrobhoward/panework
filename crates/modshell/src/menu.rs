@@ -1,0 +1,129 @@
+use egui::containers::menu::{MenuBar, SubMenuButton};
+use egui::{Button, RichText, Ui};
+use modshell_host::{Catalogue, Problem};
+
+/// The menu that lists all panels, along with what modules add to it.
+const VIEW: &str = "View";
+/// Width of the list of problems, in points.
+const PROBLEMS_WIDTH: f32 = 420.0;
+
+/// What the user chose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Action {
+    RunCommand(String),
+    ShowPanel(String),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Item {
+    title: String,
+    content: Content,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Content {
+    Menu(Vec<Item>),
+    Action(Action),
+}
+
+/// The menus, built once from the manifests.
+#[derive(Debug, Default)]
+pub(crate) struct Menus {
+    items: Vec<Item>,
+}
+
+impl Menus {
+    pub(crate) fn new(catalogue: &Catalogue) -> Self {
+        let mut items = Vec::new();
+        for manifest in catalogue.manifests() {
+            for menu in &manifest.contributes.menus {
+                let path: Vec<&str> = menu.parts().collect();
+                insert(&mut items, &path, Action::RunCommand(menu.command.clone()));
+            }
+        }
+        for manifest in catalogue.manifests() {
+            for panel in &manifest.contributes.panels {
+                let action = Action::ShowPanel(panel.id.clone());
+                insert(&mut items, &[VIEW, &panel.title], action);
+            }
+        }
+        // The usual order. The others go between, in the order the modules were found.
+        items.sort_by_key(|item| match item.title.as_str() {
+            "File" => 0,
+            "Edit" => 1,
+            VIEW => 2,
+            "Help" => 4,
+            _ => 3,
+        });
+        Self { items }
+    }
+
+    /// Shows the menu bar and returns what was chosen in it. Problems have a menu of their own.
+    pub(crate) fn show(&self, ui: &mut Ui, problems: &[Problem]) -> Option<Action> {
+        let mut chosen = None;
+        MenuBar::new().ui(ui, |ui| {
+            show(ui, &self.items, true, &mut chosen);
+            if !problems.is_empty() {
+                let title = format!("Problems ({})", problems.len());
+                let title = RichText::new(title).color(ui.visuals().warn_fg_color);
+                ui.menu_button(title, |ui| {
+                    ui.set_width(PROBLEMS_WIDTH);
+                    for problem in problems {
+                        ui.label(problem.to_string());
+                    }
+                });
+            }
+        });
+        chosen
+    }
+}
+
+/// Adds an item, and the menus on the way to it if they are not there yet.
+fn insert(items: &mut Vec<Item>, path: &[&str], action: Action) {
+    let Some((title, rest)) = path.split_first() else {
+        return;
+    };
+    let title = (*title).to_owned();
+    if rest.is_empty() {
+        let content = Content::Action(action);
+        items.push(Item { title, content });
+        return;
+    }
+    let submenu = items.iter_mut().find_map(|item| match &mut item.content {
+        Content::Menu(submenu) if item.title == title => Some(submenu),
+        _ => None,
+    });
+    if let Some(submenu) = submenu {
+        insert(submenu, rest, action);
+    } else {
+        let mut submenu = Vec::new();
+        insert(&mut submenu, rest, action);
+        let content = Content::Menu(submenu);
+        items.push(Item { title, content });
+    }
+}
+
+fn show(ui: &mut Ui, items: &[Item], bar: bool, chosen: &mut Option<Action>) {
+    for (index, item) in items.iter().enumerate() {
+        // Two items can have the same title.
+        ui.push_id(index, |ui| match &item.content {
+            Content::Action(action) => {
+                if ui.button(&item.title).clicked() {
+                    *chosen = Some(action.clone());
+                }
+            }
+            Content::Menu(items) if bar => {
+                ui.menu_button(&item.title, |ui| show(ui, items, false, chosen));
+            }
+            Content::Menu(items) => {
+                // egui's own arrow is not in the font.
+                let button = Button::new(&item.title).right_text("›");
+                SubMenuButton::from_button(button).ui(ui, |ui| show(ui, items, false, chosen));
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+#[path = "menu_tests.rs"]
+mod menu_tests;

@@ -1,0 +1,34 @@
+use std::path::PathBuf;
+
+use thiserror::Error;
+
+/// Why a module could not be loaded or used.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum HostError {
+    /// The library or bundle could not be opened or started.
+    #[error("could not load the module {path}: {reason}", path = .path.display())]
+    Load {
+        /// The library or bundle.
+        path: PathBuf,
+        /// What went wrong.
+        reason: String,
+    },
+    /// No usable module has a panel with this ID.
+    #[error("there is no panel {0}")]
+    UnknownPanel(String),
+    /// No usable module has a command with this ID.
+    #[error("there is no command {0}")]
+    UnknownCommand(String),
+    /// The module is already running further up the call stack, so it can't be called again.
+    #[error("the module {0} is busy")]
+    Busy(String),
+    /// The module failed while handling a message, or had failed before.
+    #[error("the module {module} failed: {reason}")]
+    Call {
+        /// Name of the module.
+        module: String,
+        /// What went wrong.
+        reason: String,
+    },
+}

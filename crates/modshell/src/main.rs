@@ -1,0 +1,126 @@
+//! The modshell shell: a window with docked panels, all of which come from modules.
+//!
+//! The modules are bundles in a directory. Their manifests say what the menus and panels are.
+#![forbid(unsafe_code)]
+
+mod fonts;
+mod layout;
+mod menu;
+mod shell;
+
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::path::PathBuf;
+
+use anyhow::{Context as _, Result, anyhow, bail};
+use eframe::NativeOptions;
+use egui::ViewportBuilder;
+use modshell_host::{Catalogue, StateDir, Trust};
+use tracing::Level;
+
+use crate::shell::Shell;
+
+const USAGE: &str = "usage: modshell [--trusted-key <public key file>] [--state <directory>] [<modules directory>]
+
+Without a trusted key, the signatures of modules are not checked. Without a directory, the modules are
+taken from the directory `modules` beside the program. The layout and the modules' data are kept in the
+state directory, which is by default the usual place for the user's application data.";
+
+fn main() -> Result<()> {
+    tracing_subscriber::fmt().with_max_level(Level::INFO).init();
+    let args = Args::parse(env::args_os().skip(1))?;
+    let (modules, trust) = (args.modules()?, args.trust()?);
+    let state = StateDir::new(args.state()?);
+    let options = NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_title("modshell")
+            .with_inner_size([1024.0, 700.0]),
+        // It needs eframe's `system_fonts` feature, which is off.
+        system_font_fallback: false,
+        ..NativeOptions::default()
+    };
+    eframe::run_native(
+        "modshell",
+        options,
+        Box::new(move |cc| {
+            let state = Some(state);
+            let catalogue = Catalogue::scan(&cc.egui_ctx, &modules, trust, state.clone());
+            Ok(Box::new(Shell::new(&cc.egui_ctx, catalogue, state)))
+        }),
+    )
+    // Not `?`: eframe's error is not `Send`, which anyhow requires.
+    .map_err(|error| anyhow!("could not run the shell window: {error}"))
+}
+
+/// What was given on the command line.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Args {
+    /// `None` stands for the directory `modules` beside the program.
+    modules: Option<PathBuf>,
+    trusted_key: Option<PathBuf>,
+    /// `None` stands for the usual place on this system.
+    state: Option<PathBuf>,
+}
+
+impl Args {
+    fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self> {
+        let mut parsed = Self::default();
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            if arg == "--trusted-key" && parsed.trusted_key.is_none() {
+                parsed.trusted_key = Some(args.next().context(USAGE)?.into());
+            } else if arg == "--state" && parsed.state.is_none() {
+                parsed.state = Some(args.next().context(USAGE)?.into());
+            } else if !arg.to_string_lossy().starts_with('-') && parsed.modules.is_none() {
+                parsed.modules = Some(arg.into());
+            } else {
+                bail!("{USAGE}");
+            }
+        }
+        Ok(parsed)
+    }
+
+    fn modules(&self) -> Result<PathBuf> {
+        if let Some(modules) = &self.modules {
+            return Ok(modules.clone());
+        }
+        let program = env::current_exe().context("could not find the program's directory")?;
+        Ok(program.with_file_name("modules"))
+    }
+
+    fn state(&self) -> Result<PathBuf> {
+        let state = self.state.clone().or_else(default_state);
+        state.context("could not find a place for the state; choose one with --state")
+    }
+
+    /// A key that can't be read is an error, not a reason to trust everyone.
+    fn trust(&self) -> Result<Trust> {
+        let Some(path) = &self.trusted_key else {
+            return Ok(Trust::Anyone);
+        };
+        let contents = fs::read_to_string(path)
+            .with_context(|| format!("could not read the key {}", path.display()))?;
+        Trust::from_key_file(&contents)
+            .with_context(|| format!("there is no key in {}", path.display()))
+    }
+}
+
+/// Where applications keep data of the user on this system.
+fn default_state() -> Option<PathBuf> {
+    let parent = if cfg!(target_os = "macos") {
+        env::home_dir()?.join("Library/Application Support")
+    } else if cfg!(windows) {
+        env::var_os("LOCALAPPDATA")?.into()
+    } else {
+        let state = env::var_os("XDG_STATE_HOME").map(PathBuf::from);
+        // The XDG rules say to ignore relative paths.
+        let state = state.filter(|state| state.is_absolute());
+        state.or_else(|| Some(env::home_dir()?.join(".local/state")))?
+    };
+    Some(parent.join("modshell"))
+}
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod main_tests;

@@ -1,0 +1,5 @@
+/target
+/spike/target
+/modules/*/target
+.DS_Store
+.idea/

@@ -1,0 +1,391 @@
+# Prototype plan: a modular Rust GUI shell (rustbridge + egui)
+
+Working name: **modshell**. Written 2026-12-29.
+
+## 1. Goal
+
+A small desktop shell, in the spirit of the NetBeans Platform, that gains its features from
+separately compiled modules. It must run on macOS, Linux and Windows.
+
+The prototype answers one question: **can independently built native Rust modules contribute
+real, interactive UI to a shared shell, without sharing a Rust ABI or an egui version?**
+
+### Success criteria
+
+1. The shell binary contains no feature code. Menus and panels come from module manifests.
+2. Two modules built with *different egui versions* show docked panels side by side.
+3. Text fields in module panels work: typing, selection, clipboard, Tab and IME.
+4. One module calls a service provided by another, without either linking to the other.
+5. A module's code isn't loaded until something needs it.
+6. A panic in one module's panel leaves the shell and the other modules running.
+7. A typical module panel costs under 2 ms per frame at p99 in a release build.
+8. All of the above holds on macOS, Linux (X11 and Wayland) and Windows.
+
+### Non-goals
+
+- Unloading or hot-reloading modules. Changing modules means restarting the shell.
+- Sandboxing. Modules are trusted native code.
+- A module marketplace, auto-update or installer.
+- Native-looking widgets.
+- Modules written in other languages. The wire format shouldn't rule this out, but nothing tests it.
+- GPU rendering inside module panels (see section 9).
+
+## 2. What is already verified
+
+A throwaway headless spike (source in `spike/`, run commands in `CLAUDE.md`) was run on macOS (Apple Silicon, rustc 1.101, release build). The host
+used **egui 0.38.1** and `rustbridge-consumer` 3.2. The module used **egui 0.35.0** and
+`rustbridge` 3.2. No rustbridge changes were needed.
+
+| Checked | Result |
+|---|---|
+| Module runs its own egui and returns meshes through `call_raw` | Works |
+| Host turns those meshes and textures into its own egui shapes | Works (types and mesh validity checked; **not looked at on screen**) |
+| Click to focus a module text field, then type `héllo` | Works |
+| Module calls the host mid-frame, and the host calls a second module | Works |
+| Panic inside a module | Contained. That module becomes `Failed`; the other stays `Active` |
+| Frame cost, panel with about 200 labels | Module p50 0.18 ms, p99 0.33 ms; p50 0.22 ms including host conversion |
+| Payload | About 120 KB per frame; 380 KB on the first frame (font texture) |
+| First frame | About 12 ms (font setup) |
+| Loading one module | 130-160 ms (one run each) |
+| Module library size | 6.4 MB |
+
+**Not verified:** a real window, Linux, Windows, IME, clipboard, accessibility, HiDPI changes, and
+loading through a `.rbp` bundle. Phases 1 to 5 cover these.
+
+### Facts about rustbridge 3.2 that shape the design
+
+- `NativePlugin::call_raw(message_id, &[u8])` is **synchronous and runs on the caller's thread**, so
+  it suits per-frame drawing. JSON `call` goes through the async `Plugin` trait: use it for
+  background work, not frames.
+- `register_binary_handler` takes a plain `fn` pointer, not a closure. Per-module UI state therefore
+  lives in a `thread_local!` in the module.
+- The only host callback is for logging. The host's function table can be sent as the first
+  `call_raw` message, so **no fork or upstream change is required**.
+- `BundleLoader` can read a bundle's files without loading its library. That allows lazy activation.
+- A module that has panicked stays `Failed` and refuses further calls.
+- rustbridge advises against unloading, which matches the non-goal above.
+
+## 3. Architecture
+
+```
++------------------------- shell (eframe, egui 0.38) -------------------------+
+|  Module catalogue     Service registry     Menus / commands    egui_dock     |
+|  (reads module.json)  (name -> module)     (from manifests)    (panel tabs)  |
+|                                 |                                            |
+|                     UI bridge: input -> bytes, bytes -> meshes               |
++---------------------------------|--------------------------------------------+
+                C ABI: rustbridge call_raw + HostApi function table
+          +-----------------------+------------------------+
+          |                                                |
+  notes module (egui 0.38)                      search module (egui 0.35)
+  owns its egui::Context                        owns its egui::Context
+  provides "notes.store/v1"                     requires "notes.store/v1"
+```
+
+**Rule: no egui type crosses the boundary.** Only bytes defined in `modshell-abi` do.
+
+### Decisions
+
+| Topic | Decision | Reason |
+|---|---|---|
+| Module UI | Module tessellates its own egui output; the host paints the meshes | Independent of Rust ABI and egui version; proven in the spike |
+| Encoding | `postcard` for structure, raw bytes for vertices and pixels | Fast enough in the spike |
+| Host calls | `#[repr(C)]` function table with `size` and `abi` fields | Can grow without breaking old modules |
+| Returning data from host calls | Host writes into a caller-supplied "sink" callback | Memory is never freed by the wrong allocator |
+| Threading | Frames and `HostApi` calls on the UI thread only, except `request_repaint` | Simplest rule that is safe |
+| Docking | `egui_dock` 0.23 | Uses egui 0.38, updated December 2026 |
+| Manifest | `module.json`, embedded with `rustbridge bundle create --schema` | Gets a checksum in the bundle manifest with no rustbridge change |
+| Dependency on rustbridge | crates.io release, no fork | Keep reusable improvements upstream |
+
+## 4. Workspace
+
+```
+modshell/
+  Cargo.toml                  workspace
+  crates/
+    modshell-abi/             wire types, HostApi, message IDs; no egui dependency
+    modshell-fonts/           the bundled font, as bytes; no egui dependency
+    modshell-manifest/        module.json types, validation, dependency resolution
+    modshell-sdk/             what module authors use; wraps ABI, rustbridge and egui
+    modshell-host/            catalogue, loader, services, UI bridge (library)
+    modshell-testing/         helpers for tests that load real modules
+    modshell/                 the eframe binary; thin
+  modules/                    each excluded from the workspace, with its own Cargo.lock
+    notes/                    egui 0.38
+    search/                   egui 0.35
+    crashy/                   panics on demand
+  xtask/                      builds and bundles modules, runs the shell
+  spike/                      headless proof of concept; its own workspace, excluded here
+```
+
+Modules sit outside the workspace on purpose. This proves they build independently and stops Cargo
+from unifying their dependencies with the shell's.
+
+`modshell-sdk` must support two egui versions. For the prototype, use Cargo features (`egui-035`,
+`egui-038`) with renamed dependencies, and keep the version-specific code in one small file each.
+
+## 5. The contract
+
+### 5.1 `module.json`
+
+```json
+{
+  "manifest_version": 1,
+  "id": "com.example.search",
+  "version": "0.1.0",
+  "abi": 1,
+  "requires": [{ "service": "notes.store", "version": "^1.0" }],
+  "provides": [{ "service": "search.query", "version": "1.0.0" }],
+  "contributes": {
+    "commands": [{ "id": "search.open", "title": "Search notes", "panel": "search.results" }],
+    "menus": [{ "path": "Edit/Find", "command": "search.open" }],
+    "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }]
+  }
+}
+```
+
+Rules:
+
+- IDs are unique across modules. A duplicate rejects the later module, with a visible error.
+- A missing or cyclic `requires` disables the module and shows why. It never stops the shell.
+- Requesting a service activates its provider.
+- Using a command or a visible panel activates its module. There is no list of activation events: it
+  would only repeat what `contributes` says.
+- A command can name a `panel` of its module. The shell shows it, with the keyboard focus.
+- `dock` is `center` (the default), `left`, `right` or `bottom`. `open` says whether the panel is open
+  when the shell starts, which loads the module; the default is no. The View menu lists all panels.
+- A module can only call services that are in its `requires`. That is what makes sure that there is a
+  provider, in a version that fits. Commands need no entry: any module can run any command.
+- IDs that differ only in case count as the same, because of file names on macOS and Windows.
+- A service has one provider. A second module that provides it is a duplicate.
+- Ignore unknown fields, so the format can grow.
+
+### 5.2 Messages (host to module, through `call_raw`)
+
+| ID | Name | Request | Response |
+|---|---|---|---|
+| 1 | `ATTACH` | `HostApi` bytes | empty |
+| 2 | `FRAME` | `FrameIn` | `FrameOut` |
+| 3 | `SERVICE` | `{ service, method, payload }` | bytes |
+| 4 | `COMMAND` | `{ command_id }` | empty |
+| 5 | `SAVE_STATE` | empty | bytes |
+| 6 | `RESTORE_STATE` | bytes | empty |
+
+### 5.3 Host function table (module to host)
+
+```rust
+pub type Sink = unsafe extern "C" fn(sink_ctx: *mut c_void, data: *const u8, len: usize);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct HostApi {
+    pub size: u32,          // size_of::<HostApi>() on the host
+    pub abi: u32,           // breaking-change number
+    pub ctx: *mut c_void,   // identifies the calling module; valid until process exit
+    pub call_service: unsafe extern "C" fn(
+        ctx: *mut c_void, request: *const u8, len: usize, sink: Sink, sink_ctx: *mut c_void,
+    ) -> i32,
+    pub run_command: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
+    pub request_repaint: unsafe extern "C" fn(ctx: *mut c_void), // any thread
+    // Only ever append new functions here.
+}
+```
+
+- Read it with `ptr::read_unaligned`, after checking the received length, `size` and `abi`.
+- `on_start` runs before `ATTACH`, so modules can't call the host from `on_start`.
+- Every host function wraps its body in `catch_unwind`. A panic that reaches an `extern "C"`
+  boundary aborts the process.
+- Return codes: `0` ok, `1` not found, `2` busy (re-entrant), `3` wrong thread, `4` provider failed,
+  `5` internal error.
+
+### 5.4 Frame types
+
+```rust
+struct FrameIn {
+    panel_id: String, size: [f32; 2], pixels_per_point: f32, time: f64,
+    focused: bool, dark_mode: bool, modifiers: u8, max_texture_side: u32, events: Vec<UiEvent>,
+}
+enum UiEvent { // positions relative to the panel's top-left corner
+    PointerMoved([f32; 2]), PointerGone,
+    PointerButton { pos: [f32; 2], button: u8, pressed: bool, modifiers: u8 },
+    Scroll { delta: [f32; 2], unit: u8, modifiers: u8 },
+    Key { key: String, pressed: bool, repeat: bool, modifiers: u8 }, // key by name, not number
+    Text(String), Copy, Cut, Paste(String),
+    ImePreedit(String), ImeCommit(String),
+}
+struct FrameOut {
+    textures_set: Vec<TexturePatch>,  // id, optional position, size, options, RGBA bytes
+    textures_free: Vec<u64>,
+    primitives: Vec<Primitive>,       // clip rect, texture id, u32 indices, 20-byte vertices
+    cursor: u8, ime: Option<ImeArea>, copy_text: Option<String>, open_url: Option<String>,
+    repaint_after_ms: Option<u64>,    // None = no repaint needed
+}
+```
+
+Vertex layout, little-endian: `x, y, u, v` as `f32`, then premultiplied `r, g, b, a` as `u8`. Build it
+field by field. Don't copy epaint's struct memory, because its layout can differ by feature.
+
+### 5.5 Calls between modules, and state
+
+- Services and commands run at once, on the UI thread, inside the call that asked for them. The host
+  marks each module as busy while a message to it is running, and refuses others with `busy`. So a module
+  can't run its own commands.
+- Commands have no arguments. To open a note, `search` first calls `notes.store/select`, then runs
+  `notes.show`, whose manifest entry names the panel to show.
+- The host holds no lock or borrow while it calls a module.
+- `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
+  the user did something, and when the shell closes. An empty state changes nothing.
+- State that a module refuses, or that makes it panic, is moved to another file name and reported. A
+  module that failed keeps the state from before.
+- The layout is saved in a format of its own, not in that of `egui_dock`, which can panic on a damaged
+  file.
+
+## 6. Risks and how to handle them
+
+| Risk | Handling |
+|---|---|
+| **Keyboard focus.** The host's egui could use Tab, arrows or Escape itself | Make each panel one focusable host widget. Use `request_focus` on click and `set_focus_lock_filter` while focused. Send keys only to the focused panel |
+| **IME.** Candidate window in the wrong place, or no composition | Copy the module's `ime` area into the host's output, shifted by the panel position. Only the focused panel gets IME events |
+| **Re-entrancy.** Search calls Notes, which calls Search mid-frame: double borrow and panic | Host tracks modules on the call stack and returns `busy` |
+| **Texture lifetime** | Keep a map per *(module, texture ID)*. Apply `set` before painting and drop freed textures after the frame |
+| **Skipped frames.** egui can run several passes, or a tab can be hidden | Call `FRAME` at most once per host frame per visible panel. **Never discard a `FrameOut`**: its texture patches are incremental |
+| **Several panels in one module** | One `egui::Context` per panel for the prototype. Measure the font memory this costs |
+| **Blurry text** | Snap the panel origin to whole physical pixels and pass the host's `pixels_per_point` |
+| **Popups cut off** at the panel edge | Accept and document. A later overlay layer could fix it |
+| **Accessibility.** Module widgets are invisible to screen readers | Known gap. Investigate in phase 5; **treat it as a blocker for a real product** |
+| **Panics** | Show an error page in the tab. Build with `panic = "unwind"`: `abort` removes all isolation |
+| **Hangs.** A slow module freezes the shell | Log frames over 8 ms with the module's name. In-process code can't be interrupted safely |
+| **Tokio threads per module** | Set `worker_threads` to 1 |
+| **macOS signing** | A hardened, signed app may refuse libraries signed by another team. Check before distributing |
+
+## 7. Phases
+
+Each phase ends with something runnable. Stop and reassess if a gate fails.
+
+### Phase 0: scaffold
+- [x] Create the workspace, `modshell-abi` and `xtask`.
+- [ ] (Deferred until the prototype works locally) CI on macOS, Linux and Windows: build, test, `clippy`, `cargo deny check licenses`.
+- [x] Open an empty shell window.
+- [x] Turn off egui's `default_fonts` in the shell, and supply a font under an accepted licence:
+      Roboto 2.138, Apache-2.0. The SDK gives modules the same font.
+
+**Done when** CI is green on all three systems with an empty shell window.
+
+### Phase 1: one module in a real window (main risk)
+- [x] `modshell-sdk`: `ATTACH`, `FRAME`, the thread-local state and an author-facing trait. It began with
+      `ui`. `command` came with phase 3, the rest with phase 4:
+      ```rust
+      pub trait UiModule: Default + 'static {
+          fn ui(&mut self, panel_id: &str, ui: &mut egui::Ui, host: &Host);
+          fn command(&mut self, _id: &str, _host: &Host) {}
+          fn service(&mut self, _svc: &str, _method: &str, _req: &[u8], _host: &Host)
+              -> Result<Vec<u8>, ServiceError>;
+          fn save_state(&mut self) -> Vec<u8> { Vec::new() }
+          fn restore_state(&mut self, _state: &[u8]) -> Result<(), StateError> { Ok(()) }
+      }
+      ```
+- [x] `modshell-host`: load a library by path, convert input, paint meshes, manage textures.
+- [x] Focus, keyboard, scrolling, clipboard, cursor icon and repaint requests.
+- [x] `notes` module: a list and a multi-line text field.
+- [x] A person tries the gate below on macOS: the project owner, 2026-12-29, one machine.
+- [ ] The same on Linux and Windows.
+
+**Gate:** on all three systems, a person can type, select, copy, paste and scroll in the panel, text is
+sharp at 1x and 2x, and an idle window doesn't repaint continuously.
+
+### Phase 2: two modules, two egui versions
+- [x] `search` module on egui 0.35. It searches built-in sample notes until phase 4 adds services.
+- [x] `egui_dock` layout with both panels; drag tabs and resize.
+- [x] Focus moves correctly between shell and module widgets. F6 and Shift+F6 step through the panels
+      and the shell, since a panel keeps Tab for itself.
+- [x] A person tries the gate below on macOS: the project owner, 2026-12-29, one machine.
+- [ ] The same on Linux and Windows.
+
+**Gate:** both panels work together, and only the focused one receives keys.
+
+### Phase 3: manifests and lazy loading
+- [x] `modshell-manifest`: parsing, validation, dependency ordering, clear errors.
+- [x] `xtask bundle`: build a module and run `rustbridge bundle create` with
+      `--schema module.json:module.json`.
+- [x] Scan a `modules/` directory and read `schema/module.json` with `BundleLoader::read_file`,
+      without loading any library.
+- [x] Verify the manifest signature, then check `module.json` against its recorded checksum yourself:
+      `read_file` does not do it. Signatures are checked only when the shell is given a trusted key.
+- [x] Build menus and panel tabs from manifests; activate on first use.
+- [x] `UiModule::command`, and tabs that can be closed and opened again from the View menu.
+- [x] A person tries the gate below on macOS: the project owner, 2026-12-30, one machine.
+- [ ] The same on Linux and Windows.
+
+**Gate:** removing a bundle and restarting removes its menus and panels, with no shell change. A log
+proves unused modules were never loaded.
+
+### Phase 4: services
+- [x] Service registry, `call_service`, version matching and the re-entrancy guard.
+- [x] `notes` provides `notes.store` 1.0. `search` uses it and opens a result with `run_command`.
+- [x] `crashy` module, the error page, and behaviour when a provider has failed.
+- [x] Save and restore the dock layout and module state.
+- [x] A person tries the gate below (macOS, 2026-12-30).
+
+**Gate:** success criteria 4 and 6 pass, including a deliberate call cycle that returns `busy`.
+
+### Phase 5: hardening and verdict
+- [ ] IME test with Japanese input on all three systems, plus X11 and Wayland. Needs a person, and first
+      a font with Japanese characters (open question 3).
+- [ ] Move the window between monitors with different scaling. Needs a person. A change of scaling is
+      covered by a test.
+- [x] Measure frame time, memory per module and startup with 1, 5 and 20 modules (macOS only).
+- [x] Accessibility investigation: can AccessKit trees from modules be merged into the host's? Yes, see
+      `FINDINGS.md`.
+- [ ] Optional: tray icon with `tray-icon` (`ksni` feature on Linux).
+- [x] Write `FINDINGS.md`: results against each success criterion, and a go or no-go.
+
+## 8. Tests
+
+- **ABI:** encode/decode round trips; reject a wrong `size`, wrong `abi` or truncated message.
+- **Manifest:** duplicates, missing dependencies, cycles, unknown fields.
+- **Headless integration:** load real module libraries, send events, assert on state and meshes, as the
+  spike did. Needs no display, so it runs in CI on all three systems.
+- **UI:** `egui_kittest` for the shell.
+- **Boundary safety:** the host checks index ranges, vertex byte length, texture sizes and unknown
+  texture IDs before painting. Fuzz `FrameOut` decoding.
+- **Manual checklist:** IME, clipboard, focus, multi-monitor. CI can't cover these well.
+
+## 9. After the prototype
+
+- **Declarative UI** for settings and simple forms: the module sends a description and the host draws it.
+- **GPU content** in panels: not possible through this mesh protocol. The likely route is a CPU-rendered
+  texture first, then shared GPU textures per platform.
+- **WASM modules** using the same messages, if untrusted third-party modules are needed.
+- **Possible rustbridge contributions:** a general host function table, a namespaced extension section in
+  the bundle manifest, and a checksum-verifying `read_file`.
+
+## 10. Implementation notes from the spike
+
+- Module side, per frame: build `RawInput`; set `native_pixels_per_point` on the root viewport;
+  `ctx.run_ui(...)`; then `ctx.tessellate(shapes, pixels_per_point)`.
+- `textures_delta.set` changed type between egui 0.35 (a `Vec`) and 0.38 (a map holding several patches
+  per texture). This belongs in the SDK's version-specific files.
+- egui 0.38 can panic if a `TexturesDelta` is dropped unapplied. Headless tests should call
+  `FullOutput::drop_without_applying_deltas()`.
+- Host side: `ctx.load_texture` for a full image, `TextureHandle::set_partial` for a patch, then
+  `Shape::Mesh` painted with the clip rect moved to the panel's position.
+- "No repaint needed" arrives as `Duration::MAX`. Convert it to `None`, not a large number.
+- The entry macro needs `pub use rustbridge::ffi_exports::*;` at the end of the module's `lib.rs`.
+- The OS normally maps a library file only once per process, so loading it twice shares its statics and
+  thread-locals. Tests that need two copies should copy the file first, as the spike did.
+- rustbridge 3.2 and egui 0.38 both need Rust 1.95 or later.
+
+## 11. Open questions
+
+Defaults apply unless changed.
+
+1. **Who writes modules?** Decided: the project owner or people they trust. Untrusted authors would
+   favour WASM and change the design.
+2. **Where should the project live?** Decided: `~/git/modshell`.
+3. **Are the OFL and Ubuntu font licences acceptable?** Default: no; supply a different font. The
+   shell uses Roboto 2.138 (Apache-2.0) for now, with no monospace font.
+   allocmap's `deny.toml` already accepts both for egui's bundled fonts, so "yes" would match it.
+4. **Do modules need GPU or OpenGL content?** Decided: not in the prototype.
+5. **Is accessibility required?** Default: investigate only. If it is a hard requirement, move that work
+   up to phase 2.
+6. **May small additions go into rustbridge?** Default: not needed; keep it unmodified.

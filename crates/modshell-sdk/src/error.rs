@@ -1,0 +1,46 @@
+use thiserror::Error;
+
+/// Why a call through [`Host`](crate::Host) did not work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum CallError {
+    /// There is no such command or service, or the service is not in the module's `requires`.
+    #[error("not found")]
+    NotFound,
+    /// The other module is already running, further up the call stack.
+    #[error("busy")]
+    Busy,
+    /// The call did not come from the shell's UI thread.
+    #[error("called on the wrong thread")]
+    WrongThread,
+    /// The other module could not be loaded, has failed, or refused the request.
+    #[error("the other module failed")]
+    ProviderFailed,
+    /// Something went wrong in the shell.
+    #[error("internal error in the shell")]
+    Internal,
+}
+
+/// Why a service refused a request.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{0}")]
+pub struct ServiceError(String);
+
+impl ServiceError {
+    /// An error with this reason.
+    pub fn new(reason: impl ToString) -> Self {
+        Self(reason.to_string())
+    }
+}
+
+/// Why a module can't use a saved state.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{0}")]
+pub struct StateError(String);
+
+impl StateError {
+    /// An error with this reason, which is shown to the user.
+    pub fn new(reason: impl ToString) -> Self {
+        Self(reason.to_string())
+    }
+}

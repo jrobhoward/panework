@@ -1,0 +1,112 @@
+//! What modshell modules are built with.
+//!
+//! A module is a `cdylib` crate that depends on this crate and on `rustbridge` (the generated entry
+//! point refers to it by name). It implements [`UiModule`] and ends with [`export_module!`]:
+//!
+//! ```ignore
+//! use modshell_sdk::{Host, UiModule, egui};
+//!
+//! #[derive(Default)]
+//! struct Hello;
+//!
+//! impl UiModule for Hello {
+//!     fn ui(&mut self, _panel_id: &str, ui: &mut egui::Ui, _host: &Host) {
+//!         egui::CentralPanel::default().show(ui, |ui| ui.label("Hello"));
+//!     }
+//! }
+//!
+//! modshell_sdk::export_module!(Hello);
+//! ```
+//!
+//! The module uses egui 0.38 by default. For egui 0.35, turn off the default features and turn on
+//! `egui-035`. The shell and other modules can use other versions.
+//!
+//! Never build a module with `panic = "abort"`: a panic would then end the whole shell.
+
+mod error;
+mod host;
+mod input;
+mod output;
+mod panel;
+mod plugin;
+#[cfg(feature = "egui-035")]
+#[path = "v035.rs"]
+mod version;
+#[cfg(all(feature = "egui-038", not(feature = "egui-035")))]
+#[path = "v038.rs"]
+mod version;
+
+#[cfg(all(feature = "egui-035", feature = "egui-038"))]
+compile_error!("turn on only one egui version; `egui-038` is a default feature");
+#[cfg(not(any(feature = "egui-035", feature = "egui-038")))]
+compile_error!("turn on the feature of one egui version");
+
+#[cfg(feature = "egui-035")]
+pub use egui_035 as egui;
+#[cfg(all(feature = "egui-038", not(feature = "egui-035")))]
+pub use egui_038 as egui;
+pub use error::{CallError, ServiceError, StateError};
+pub use host::Host;
+pub use plugin::ModulePlugin;
+
+/// A module that draws panels.
+///
+/// One value is created when the shell attaches the module. All methods run on the shell's UI thread.
+pub trait UiModule: Default + 'static {
+    /// Draws one frame of a panel.
+    ///
+    /// `ui` covers the whole panel and has no background or margin: wrap the content in an
+    /// [`egui::CentralPanel`]. Each panel has its own [`egui::Context`]. To have a panel drawn again
+    /// from another thread, use [`Host::request_repaint`]: a repaint requested through a clone of the
+    /// egui context does not reach the shell until the next frame.
+    fn ui(&mut self, panel_id: &str, ui: &mut egui::Ui, host: &Host);
+
+    /// Runs a command from the module's manifest. By default, nothing happens.
+    ///
+    /// If the manifest names a panel for the command, the shell shows it. The panel can be drawn for
+    /// the first time after this call.
+    fn command(&mut self, _command_id: &str, _host: &Host) {}
+
+    /// Answers a call from another module to a service that this one provides. The service defines the
+    /// format of the request and the response.
+    ///
+    /// # Errors
+    ///
+    /// The caller only learns that the call failed. The shell logs the reason at the debug level.
+    fn service(
+        &mut self,
+        service: &str,
+        method: &str,
+        _request: &[u8],
+        _host: &Host,
+    ) -> Result<Vec<u8>, ServiceError> {
+        Err(ServiceError::new(format!("no method {service}/{method}")))
+    }
+
+    /// The state to keep until the shell runs again. It is asked for now and then, and when the shell
+    /// closes. An empty result leaves the state that was saved before as it is.
+    fn save_state(&mut self) -> Vec<u8> {
+        Vec::new()
+    }
+
+    /// Takes back what [`UiModule::save_state`] returned, maybe in an older version of the module. It is
+    /// called before anything else, and only if there is a saved state.
+    ///
+    /// # Errors
+    ///
+    /// The shell then tells the user, and moves the state away instead of replacing it. The module goes
+    /// on, so it has to be usable.
+    fn restore_state(&mut self, _state: &[u8]) -> Result<(), StateError> {
+        Ok(())
+    }
+}
+
+/// Makes a [`UiModule`] type the module of this library. Use it once, in the crate root.
+#[macro_export]
+macro_rules! export_module {
+    ($module:ty) => {
+        type ModshellPlugin = $crate::ModulePlugin<$module>;
+        ::rustbridge::rustbridge_entry!(ModshellPlugin::default);
+        pub use ::rustbridge::ffi_exports::*;
+    };
+}

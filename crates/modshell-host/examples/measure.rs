@@ -1,0 +1,265 @@
+//! Measures frame times, memory and startup with real modules, without a window. Run it with
+//! `cargo xtask measure`, which makes release builds of everything.
+//!
+//! Drawing on the screen is not part of the numbers: they end with the triangles for the GPU.
+#![forbid(unsafe_code)]
+
+use std::env;
+use std::error::Error;
+use std::fmt::Write as _;
+use std::path::Path;
+use std::process::{self, Command};
+use std::time::{Duration, Instant};
+
+use egui::{Context, Event, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
+use modshell_host::{Catalogue, Panel, StateDir, Trust};
+use modshell_testing::{ModulesDir, click};
+use rustbridge_bundle::BundleLoader;
+use tempfile::TempDir;
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+const SIZE: egui::Vec2 = vec2(1024.0, 700.0);
+/// Frames before measuring, in which fonts are prepared and animations end.
+const WARM_UP: u16 = 120;
+const FRAMES: u16 = 3000;
+
+fn main() -> Result<()> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [bundles] => all(Path::new(bundles)),
+        // Started by `all`, since memory can only be measured in a new process.
+        [bundles, modules, panels] => scale(Path::new(bundles), modules.parse()?, panels.parse()?),
+        _ => Err("usage: measure <directory with bundles>".into()),
+    }
+}
+
+fn all(bundles: &Path) -> Result<()> {
+    println!(
+        "Time for one frame, {FRAMES} frames each, in ms. The pointer moves in every frame.\n"
+    );
+    println!("| Panel | Panel p50 | Panel p99 | Panel max | Whole frame p99 |");
+    println!("|---|---|---|---|---|");
+    frames(bundles, "notes, 20 notes", "notes.main", 20, false)?;
+    frames(bundles, "notes, 20 notes, typing", "notes.main", 20, true)?;
+    for notes in [10, 100, 1000] {
+        let name = format!("search, {notes} notes of 500 characters");
+        frames(bundles, &name, "search.results", notes, false)?;
+    }
+
+    println!("\nModules with one small panel each, all shown at once. Median of 3 processes.\n");
+    println!(
+        "| Modules | Panels each | Find, ms | Load, ms | First frame, ms | Frame p99, ms | Memory, MB |"
+    );
+    println!("|---|---|---|---|---|---|---|");
+    for (modules, panels) in [(0, 0), (1, 1), (5, 1), (20, 1), (1, 5), (1, 20)] {
+        let mut runs: Vec<Vec<f64>> = Vec::new();
+        for _ in 0..3 {
+            let output = Command::new(env::current_exe()?)
+                .arg(bundles)
+                .args([modules.to_string(), panels.to_string()])
+                .output()?;
+            if !output.status.success() {
+                return Err(String::from_utf8_lossy(&output.stderr).into());
+            }
+            let line = String::from_utf8(output.stdout)?;
+            let values = line.split_whitespace().map(str::parse);
+            runs.push(values.collect::<std::result::Result<_, _>>()?);
+        }
+        let mut row = format!("| {modules} | {panels} |");
+        for column in 0..5 {
+            let mut values: Vec<f64> = runs.iter().map(|run| run[column]).collect();
+            values.sort_by(f64::total_cmp);
+            write!(row, " {:.1} |", values[1])?;
+        }
+        println!("{row}");
+    }
+    Ok(())
+}
+
+/// Measures one panel that fills the window.
+fn frames(bundles: &Path, name: &str, panel_id: &str, notes: usize, typing: bool) -> Result<()> {
+    let state = TempDir::new()?;
+    let text = "Some words to fill a note with. ".repeat(16);
+    let notes: Vec<String> = (1..=notes)
+        .map(|id| format!(r#"{{"id":{id},"text":"Note {id}\n{}"}}"#, &text[..490]))
+        .collect();
+    let notes = format!(
+        r#"{{"version":1,"selected":1,"notes":[{}]}}"#,
+        notes.join(",")
+    );
+    let state = StateDir::new(state.path());
+    state.write("module-modshell.notes.state", notes.as_bytes())?;
+    let ctx = Context::default();
+    let catalogue = Catalogue::scan(&ctx, bundles, Trust::Anyone, Some(state));
+    let mut panels = vec![catalogue.create_panel(panel_id)?];
+    let mut window = Window { ctx, time: 0.0 };
+    // In the editor, for the panel that has one.
+    for event in click(pos2(600.0, 300.0)) {
+        window.frame(&mut panels, vec![event])?;
+    }
+    for _ in 0..WARM_UP {
+        window.frame(&mut panels, Vec::new())?;
+    }
+    let mut times = Vec::new();
+    for frame in 0..FRAMES {
+        let x = 300.0 + f32::from(frame % 400);
+        let mut events = vec![Event::PointerMoved(pos2(x, 250.0))];
+        if typing && frame % 4 == 0 {
+            events.push(Event::Text("a".to_owned()));
+        }
+        times.push(window.frame(&mut panels, events)?);
+    }
+    let (mut panel, mut whole): (Vec<Duration>, Vec<Duration>) = times.into_iter().unzip();
+    panel.sort_unstable();
+    whole.sort_unstable();
+    let last = panel.len() - 1;
+    println!(
+        "| {name} | {:.2} | {:.2} | {:.2} | {:.2} |",
+        ms(panel[last / 2]),
+        ms(panel[last * 99 / 100]),
+        ms(panel[last]),
+        ms(whole[last * 99 / 100]),
+    );
+    Ok(())
+}
+
+/// Measures many small panels, and prints the numbers for `all`.
+fn scale(bundles: &Path, modules: usize, panels: usize) -> Result<()> {
+    let dir = bundle_copies(bundles, modules, panels)?;
+    let ctx = Context::default();
+    // egui loads its own fonts in the first frame. That is not the modules' doing.
+    let mut window = Window { ctx, time: 0.0 };
+    window.frame(&mut [], Vec::new())?;
+
+    let start = Instant::now();
+    let catalogue = Catalogue::scan(&window.ctx, dir.path(), Trust::Anyone, None);
+    let find = start.elapsed();
+    if let Some(problem) = catalogue.problems().first() {
+        return Err(problem.to_string().into());
+    }
+    let start = Instant::now();
+    let ids = catalogue.manifests().flat_map(|m| &m.contributes.panels);
+    let created: std::result::Result<Vec<Panel>, _> =
+        ids.map(|panel| catalogue.create_panel(&panel.id)).collect();
+    let mut created = created?;
+    let load = start.elapsed();
+    let (_, first) = window.frame(&mut created, Vec::new())?;
+    for _ in 0..WARM_UP {
+        window.frame(&mut created, Vec::new())?;
+    }
+    let mut times = Vec::new();
+    for frame in 0..1000_u16 {
+        let x = f32::from(frame % 1000);
+        times.push(
+            window
+                .frame(&mut created, vec![Event::PointerMoved(pos2(x, 250.0))])?
+                .1,
+        );
+    }
+    times.sort_unstable();
+    println!(
+        "{} {} {} {} {}",
+        ms(find),
+        ms(load),
+        ms(first),
+        ms(times[times.len() * 99 / 100]),
+        memory_mb()?
+    );
+    Ok(())
+}
+
+/// Bundles the library of the `crashy` module several times, under different IDs. It draws the same for
+/// any panel ID.
+fn bundle_copies(bundles: &Path, modules: usize, panels: usize) -> Result<ModulesDir> {
+    let unpacked = TempDir::new()?;
+    let mut bundle = BundleLoader::open(bundles.join("crashy.rbp"))?;
+    let library = bundle.extract_library_for_current_platform(unpacked.path())?;
+    let mut dir = ModulesDir::new();
+    for module in 0..modules {
+        let panels: Vec<String> = (0..panels)
+            .map(|panel| format!(r#"{{"id":"m{module}.p{panel}","title":"Panel"}}"#))
+            .collect();
+        let manifest = format!(
+            r#"{{"manifest_version":1,"id":"m{module}","version":"1.0.0","abi":1,
+                "contributes":{{"panels":[{}]}}}}"#,
+            panels.join(",")
+        );
+        dir = dir.with_bundle(&format!("m{module}"), &manifest, &library);
+    }
+    Ok(dir)
+}
+
+struct Window {
+    ctx: Context,
+    time: f64,
+}
+
+impl Window {
+    /// Draws the panels in a grid. Returns the time for the panels, and for the whole frame up to and
+    /// including the triangles.
+    fn frame(&mut self, panels: &mut [Panel], events: Vec<Event>) -> Result<(Duration, Duration)> {
+        self.time += 1.0 / 60.0;
+        let mut input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
+            time: Some(self.time),
+            focused: true,
+            max_texture_side: Some(16 * 1024),
+            events,
+            ..RawInput::default()
+        };
+        let viewport = input.viewports.entry(input.viewport_id).or_default();
+        viewport.native_pixels_per_point = Some(2.0);
+        let columns: u16 = if panels.len() > 1 { 5 } else { 1 };
+        let rows = u16::try_from(panels.len())?.div_ceil(columns).max(1);
+        let cell = SIZE / vec2(columns.into(), rows.into());
+        let mut in_panels = Duration::ZERO;
+        let start = Instant::now();
+        let output = self.ctx.run_ui(input, |ui| {
+            let start = Instant::now();
+            for (index, panel) in (0_u16..).zip(panels.iter_mut()) {
+                let place = vec2((index % columns).into(), (index / columns).into());
+                let rect = Rect::from_min_size((place * cell).to_pos2(), cell);
+                panel.show(&mut ui.new_child(UiBuilder::new().max_rect(rect)));
+            }
+            in_panels += start.elapsed();
+        });
+        let mut output = output;
+        output.textures_delta.clear();
+        let triangles = self.ctx.tessellate(output.shapes, output.pixels_per_point);
+        let whole = start.elapsed();
+        // An empty frame would make the numbers meaningless.
+        if triangles.is_empty() && !panels.is_empty() {
+            return Err("nothing was drawn".into());
+        }
+        match panels.iter().find_map(Panel::error) {
+            Some(error) => Err(error.to_string().into()),
+            None => Ok((in_panels, whole)),
+        }
+    }
+}
+
+fn ms(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.0
+}
+
+/// Memory of this process that no other one shares, on macOS. Elsewhere, the resident set.
+fn memory_mb() -> Result<f64> {
+    let id = process::id().to_string();
+    if cfg!(target_os = "macos") {
+        let output = Command::new("footprint")
+            .args(["-f", "bytes", &id])
+            .output()?;
+        let text = String::from_utf8(output.stdout)?;
+        let mut words = text
+            .split_whitespace()
+            .skip_while(|word| *word != "Footprint:");
+        let bytes: f64 = words.nth(1).ok_or("footprint printed no number")?.parse()?;
+        return Ok(bytes / 1e6);
+    }
+    let output = Command::new("ps")
+        .args(["-o", "rss=", "-p", &id])
+        .output()?;
+    let kilobytes: f64 = String::from_utf8(output.stdout)?.trim().parse()?;
+    Ok(kilobytes * 1024.0 / 1e6)
+}

@@ -1,0 +1,15 @@
+{
+  "manifest_version": 1,
+  "id": "modshell.notes",
+  "version": "0.1.0",
+  "abi": 1,
+  "provides": [{ "service": "notes.store", "version": "1.0.0" }],
+  "contributes": {
+    "commands": [
+      { "id": "notes.new", "title": "New note", "panel": "notes.main" },
+      { "id": "notes.show", "title": "Show notes", "panel": "notes.main" }
+    ],
+    "menus": [{ "path": "File/New note", "command": "notes.new" }],
+    "panels": [{ "id": "notes.main", "title": "Notes", "dock": "center", "open": true }]
+  }
+}

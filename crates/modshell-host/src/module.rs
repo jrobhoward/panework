@@ -1,0 +1,175 @@
+use std::cell::Cell;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use egui::Context;
+use modshell_abi::message::CommandRequest;
+use modshell_abi::{FrameIn, FrameOut, decode, encode, message};
+use rustbridge_consumer::{
+    ConsumerResult, LifecycleState, LogCallbackFn, LogLevel, NativePlugin, NativePluginLoader,
+    PluginConfig,
+};
+use tracing::{debug, error, info, trace, warn};
+
+use crate::host_api::{Caller, HostContext};
+use crate::{HostError, Trust};
+
+/// A frame that takes longer than this is logged, since it holds up the whole shell.
+const SLOW_FRAME: Duration = Duration::from_millis(8);
+
+/// A loaded module. Clones refer to the same one.
+///
+/// It stays loaded until the process exits, even when all clones are gone.
+#[derive(Debug, Clone)]
+pub struct Module {
+    // The `Rc` also keeps the type on the UI thread.
+    name: Rc<str>,
+    plugin: &'static NativePlugin,
+    /// Whether a call is running. Modules can call each other, and so reach one that is waiting.
+    busy: Rc<Cell<bool>>,
+}
+
+/// Marks a module as busy for as long as it lives.
+struct Running<'a>(&'a Cell<bool>);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
+impl Module {
+    /// Loads a module library and hands it the host functions. Call it on the UI thread.
+    ///
+    /// The system maps a library file only once per process, so loading the same file twice fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HostError::Load`] if the library can't be opened, is not a module, or refuses to
+    /// start.
+    pub fn load(path: &Path, ctx: &Context) -> Result<Self, HostError> {
+        let name = path.file_stem().unwrap_or(path.as_os_str());
+        let context = HostContext::new(ctx.clone(), None);
+        Self::start(path, &name.to_string_lossy(), context, |config, log| {
+            NativePluginLoader::load_with_config(path, config, Some(log))
+        })
+    }
+
+    /// Unpacks a module's library from its bundle and loads it, like [`Module::load`]. The bundle's
+    /// signature and checksums are checked again, since it may have changed since it was found.
+    pub(crate) fn load_bundle(
+        path: &Path,
+        name: &str,
+        trust: &Trust,
+        ctx: &Context,
+        caller: Caller,
+    ) -> Result<Self, HostError> {
+        let context = HostContext::new(ctx.clone(), Some(caller));
+        Self::start(path, name, context, |config, log| {
+            NativePluginLoader::load_bundle_with_config(path, config, Some(log), trust.check())
+        })
+    }
+
+    fn start(
+        path: &Path,
+        name: &str,
+        context: HostContext,
+        load: impl FnOnce(&PluginConfig, LogCallbackFn) -> ConsumerResult<NativePlugin>,
+    ) -> Result<Self, HostError> {
+        let load_error = |reason: String| HostError::Load {
+            path: path.to_owned(),
+            reason,
+        };
+        let start = Instant::now();
+        // Frames don't use the module's async runtime, so one thread is enough.
+        let config = PluginConfig::default().with_worker_threads(1);
+        let plugin =
+            load(&config, log_callback(name)).map_err(|error| load_error(error.to_string()))?;
+        // Leaked on purpose: dropping it would unload code that threads may still be running.
+        let plugin: &'static NativePlugin = Box::leak(Box::new(plugin));
+        // Leaked too, since the module may use it for as long as its code is loaded.
+        let context: &'static HostContext = Box::leak(Box::new(context));
+        plugin
+            .call_raw(message::ATTACH, context.table().as_bytes())
+            .map_err(|error| load_error(error.to_string()))?;
+        info!(module = %name, elapsed = ?start.elapsed(), "loaded module");
+        Ok(Self {
+            name: name.into(),
+            plugin,
+            busy: Rc::default(),
+        })
+    }
+
+    /// The module's ID, or the name of the library file if it was loaded without a bundle.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn frame(&self, input: &FrameIn) -> Result<FrameOut, HostError> {
+        let request = encode(input).map_err(|error| self.error(error))?;
+        let start = Instant::now();
+        let response = self.call(message::FRAME, &request);
+        let elapsed = start.elapsed();
+        if elapsed > SLOW_FRAME {
+            warn!(module = %self.name, panel = %input.panel_id, ?elapsed, "slow frame");
+        }
+        decode(&response?).map_err(|error| self.error(error))
+    }
+
+    pub(crate) fn command(&self, command_id: &str) -> Result<(), HostError> {
+        let request = CommandRequest {
+            command_id: command_id.to_owned(),
+        };
+        let request = encode(&request).map_err(|error| self.error(error))?;
+        self.call(message::COMMAND, &request).map(drop)
+    }
+
+    /// `request` is an encoded `ServiceRequest`.
+    pub(crate) fn service(&self, request: &[u8]) -> Result<Vec<u8>, HostError> {
+        self.call(message::SERVICE, request)
+    }
+
+    pub(crate) fn save_state(&self) -> Result<Vec<u8>, HostError> {
+        self.call(message::SAVE_STATE, &[])
+    }
+
+    pub(crate) fn restore_state(&self, state: &[u8]) -> Result<(), HostError> {
+        self.call(message::RESTORE_STATE, state).map(drop)
+    }
+
+    /// Whether the module panicked. It refuses all calls from then on.
+    pub(crate) fn has_failed(&self) -> bool {
+        self.plugin.state() == LifecycleState::Failed
+    }
+
+    fn call(&self, message_id: u32, request: &[u8]) -> Result<Vec<u8>, HostError> {
+        if self.busy.replace(true) {
+            return Err(HostError::Busy(self.name.to_string()));
+        }
+        let _running = Running(&self.busy);
+        let response = self.plugin.call_raw(message_id, request);
+        response.map_err(|error| self.error(error))
+    }
+
+    pub(crate) fn error(&self, reason: impl ToString) -> HostError {
+        HostError::Call {
+            module: self.name.to_string(),
+            reason: reason.to_string(),
+        }
+    }
+}
+
+/// Passes the module's log messages on, with its name.
+fn log_callback(name: &str) -> LogCallbackFn {
+    let module: Arc<str> = name.into();
+    Arc::new(move |level, target, message| match level {
+        LogLevel::Error => error!(%module, target, "{message}"),
+        LogLevel::Warn => warn!(%module, target, "{message}"),
+        LogLevel::Info => info!(%module, target, "{message}"),
+        LogLevel::Debug => debug!(%module, target, "{message}"),
+        _ => trace!(%module, target, "{message}"),
+    })
+}

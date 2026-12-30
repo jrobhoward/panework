@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+# Separate workspaces, each with its own lock file. Add each directory in `modules/` here.
+exclude = ["spike", "modules/crashy", "modules/notes", "modules/search"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+await_holding_lock = "deny"
+undocumented_unsafe_blocks = "warn"
+cognitive_complexity = "warn"
+exhaustive_enums = "warn"
+cast_possible_truncation = "warn"
+cast_ptr_alignment = "warn"
+
+[workspace.dependencies]
+# Internal crates
+modshell-abi = { path = "crates/modshell-abi", version = "0.1.0" }
+modshell-fonts = { path = "crates/modshell-fonts", version = "0.1.0" }
+modshell-host = { path = "crates/modshell-host", version = "0.1.0" }
+modshell-manifest = { path = "crates/modshell-manifest", version = "0.1.0" }
+modshell-testing = { path = "crates/modshell-testing", version = "0.1.0" }
+
+anyhow = "1"
+# No `default_fonts`: see question 3 in PLAN.md.
+eframe = { version = "0.38", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "glow",
+    "links",
+    "wayland",
+    "x11",
+] }
+egui = { version = "0.38", default-features = false }
+# The versions that the SDK supports.
+egui-035 = { package = "egui", version = "0.35", default-features = false }
+egui-038 = { package = "egui", version = "0.38", default-features = false }
+egui_dock = "0.23"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+rustbridge = "3.2"
+rustbridge-bundle = "3.2"
+rustbridge-consumer = "3.2"
+semver = { version = "1", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "tracing-log"] }
+
+# Tests
+minisign = "0.11"
+proptest = { version = "1", default-features = false, features = ["std"] }
+tempfile = "3"
+rstest = { version = "0.29", default-features = false }
+
+# Tests bundle and unpack large debug libraries, which takes many times longer without optimization.
+[profile.dev.package]
+sha2.opt-level = 3
+zip.opt-level = 3
+zlib-rs.opt-level = 3
+crc32fast.opt-level = 3

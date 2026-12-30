@@ -1,0 +1,267 @@
+use std::fmt;
+use std::sync::Arc;
+use std::time::Duration;
+
+use egui::emath::GuiRounding as _;
+use egui::output::IMEOutput;
+use egui::{
+    Context, CursorIcon, Event, EventFilter, Id, Mesh, OpenUrl, Rect, RichText, Sense, Shape, Ui,
+    Vec2, pos2,
+};
+use modshell_abi::{FrameIn, FrameOut, ImeArea};
+use tracing::{error, warn};
+
+use crate::input::{InputTracker, PanelView, modifier_bits};
+use crate::paint::{Textures, cursor_icon};
+use crate::{HostError, Module};
+
+/// One panel of a module, shown as an egui widget.
+pub struct Panel {
+    module: Module,
+    panel_id: String,
+    input: InputTracker,
+    textures: Textures,
+    drawn: Option<Drawn>,
+    error: Option<HostError>,
+}
+
+/// What the module drew last, ready to paint.
+struct Drawn {
+    /// The shell's frame it was drawn in.
+    frame_nr: u64,
+    /// Meshes with their clip rectangles, in window coordinates.
+    meshes: Vec<(Rect, Arc<Mesh>)>,
+    cursor: CursorIcon,
+    ime: Option<IMEOutput>,
+}
+
+impl fmt::Debug for Panel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Panel")
+            .field("module", &self.module)
+            .field("panel_id", &self.panel_id)
+            .field("error", &self.error)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Panel {
+    /// A panel of `module`. Create only one for each panel ID of a module.
+    #[must_use]
+    pub fn new(module: Module, panel_id: impl Into<String>) -> Self {
+        Self {
+            module,
+            panel_id: panel_id.into(),
+            input: InputTracker::default(),
+            textures: Textures::default(),
+            drawn: None,
+            error: None,
+        }
+    }
+
+    /// Why the panel stopped working, if it did. It does not recover.
+    #[must_use]
+    pub fn error(&self) -> Option<&HostError> {
+        self.error.as_ref()
+    }
+
+    /// Gives the panel the keyboard focus. It has to be shown in this frame or the next one.
+    pub fn request_focus(&self, ctx: &Context) {
+        ctx.memory_mut(|memory| memory.request_focus(self.id()));
+    }
+
+    /// Whether the panel has the keyboard focus.
+    #[must_use]
+    pub fn has_focus(&self, ctx: &Context) -> bool {
+        ctx.memory(|memory| memory.has_focus(self.id()))
+    }
+
+    /// Independent of the place in the window, so that a panel can be moved.
+    fn id(&self) -> Id {
+        Id::unique(("modshell panel", self.module.name(), &self.panel_id))
+    }
+
+    /// Shows the panel in all the space that is left in `ui`, or the error if the module failed.
+    pub fn show(&mut self, ui: &mut Ui) {
+        if self.error.is_none()
+            && let Err(error) = self.try_show(ui)
+        {
+            error!(panel = %self.panel_id, "{error}");
+            // The textures may be out of step now, so nothing can be painted from here on.
+            self.textures = Textures::default();
+            self.drawn = None;
+            self.error = Some(error);
+        }
+        if let Some(error) = &self.error {
+            show_error(ui, &error.to_string());
+        }
+    }
+
+    fn try_show(&mut self, ui: &mut Ui) -> Result<(), HostError> {
+        // Text is blurry unless the panel starts on a whole pixel.
+        let rect = ui
+            .available_rect_before_wrap()
+            .round_to_pixels(ui.pixels_per_point());
+        if !rect.is_positive() || !rect.is_finite() {
+            return Ok(());
+        }
+        let id = self.id();
+        let response = ui.interact(rect, id, Sense::click_and_drag());
+        ui.advance_cursor_after_rect(rect);
+
+        // egui can run several passes for one frame. The module draws in the first one only: it has
+        // seen the events by then, and its output must not be thrown away.
+        let frame_nr = ui.ctx().cumulative_frame_nr();
+        let mut focused = response.has_focus();
+        if self.drawn.as_ref().map(|drawn| drawn.frame_nr) != Some(frame_nr) {
+            let view = PanelView {
+                origin: rect.min,
+                hovered: response.hovered(),
+                focused,
+                button_down: ui.input(|input| input.pointer.any_down()),
+            };
+            // Copied out, since the module must not run inside egui's lock.
+            let events: Vec<Event> = ui.input(|input| input.events.clone());
+            let input = self.input.collect(&events, view);
+            if input.pressed && !focused {
+                response.request_focus();
+                focused = true;
+            }
+            let frame_in = self.frame_in(ui, rect, focused, input.events);
+            let frame = self.module.frame(&frame_in)?;
+            self.drawn = Some(self.prepare(ui, rect, frame_nr, frame)?);
+        }
+
+        if focused {
+            // Keys such as Tab and the arrows belong to the module, not to the shell's focus.
+            let filter = EventFilter {
+                tab: true,
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                escape: true,
+            };
+            ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
+        }
+        if let Some(drawn) = &self.drawn {
+            let bounds = rect.intersect(ui.clip_rect());
+            for (clip_rect, mesh) in &drawn.meshes {
+                ui.painter()
+                    .with_clip_rect(clip_rect.intersect(bounds))
+                    .add(Shape::Mesh(Arc::clone(mesh)));
+            }
+            ui.output_mut(|output| {
+                if response.hovered() || response.dragged() {
+                    output.cursor_icon = drawn.cursor;
+                }
+                if focused && drawn.ime.is_some() {
+                    output.ime = drawn.ime;
+                }
+            });
+        }
+        Ok(())
+    }
+
+    fn frame_in(
+        &self,
+        ui: &Ui,
+        rect: Rect,
+        focused: bool,
+        events: Vec<modshell_abi::UiEvent>,
+    ) -> FrameIn {
+        let dark_mode = ui.visuals().dark_mode;
+        let pixels_per_point = ui.pixels_per_point();
+        ui.input(|input| FrameIn {
+            panel_id: self.panel_id.clone(),
+            size: rect.size().into(),
+            pixels_per_point,
+            time: input.time,
+            focused: focused && input.focused,
+            dark_mode,
+            modifiers: modifier_bits(input.modifiers),
+            max_texture_side: u32::try_from(input.max_texture_side).unwrap_or(u32::MAX),
+            events,
+        })
+    }
+
+    /// Checks what the module drew, updates the textures and carries out its requests.
+    fn prepare(
+        &mut self,
+        ui: &Ui,
+        rect: Rect,
+        frame_nr: u64,
+        frame: FrameOut,
+    ) -> Result<Drawn, HostError> {
+        let ctx = ui.ctx();
+        let offset = rect.min.to_vec2();
+        for patch in &frame.textures_set {
+            self.textures
+                .apply(ctx, patch)
+                .map_err(|error| self.module.error(error))?;
+        }
+        let mut meshes = Vec::with_capacity(frame.primitives.len());
+        for primitive in &frame.primitives {
+            let mesh = self
+                .textures
+                .mesh(primitive, offset)
+                .map_err(|error| self.module.error(error))?;
+            meshes.extend(mesh);
+        }
+        self.textures.free(&frame.textures_free);
+
+        if let Some(text) = frame.copy_text {
+            ctx.copy_text(text);
+        }
+        if let Some(url) = frame.open_url {
+            if is_web_address(&url) {
+                ctx.open_url(OpenUrl::new_tab(url));
+            } else {
+                warn!(module = self.module.name(), url, "refused to open address");
+            }
+        }
+        if let Some(delay) = frame.repaint_after_ms {
+            ctx.request_repaint_after(Duration::from_millis(delay));
+        }
+        Ok(Drawn {
+            frame_nr,
+            meshes,
+            cursor: cursor_icon(frame.cursor),
+            ime: frame.ime.and_then(|area| ime_output(area, offset)),
+        })
+    }
+}
+
+fn show_error(ui: &mut Ui, message: &str) {
+    ui.vertical_centered(|ui| {
+        ui.add_space(24.0);
+        ui.label(RichText::new("This panel stopped working").heading());
+        ui.label(message);
+        ui.label("The rest of the shell is not affected. Restart it to try again.");
+    });
+}
+
+/// The system may open other addresses with any program, so only these are passed on.
+fn is_web_address(url: &str) -> bool {
+    let scheme = url.split_once(':').map(|(scheme, _)| scheme);
+    scheme.is_some_and(|scheme| {
+        ["http", "https", "mailto"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+    })
+}
+
+fn ime_output(area: ImeArea, offset: Vec2) -> Option<IMEOutput> {
+    let rect = |[min_x, min_y, max_x, max_y]: [f32; 4]| {
+        let rect = Rect::from_min_max(pos2(min_x, min_y), pos2(max_x, max_y)).translate(offset);
+        rect.is_finite().then_some(rect)
+    };
+    Some(IMEOutput {
+        purpose: Default::default(),
+        rect: rect(area.rect)?,
+        cursor_rect: rect(area.cursor_rect)?,
+        should_interrupt_composition: false,
+    })
+}
+
+#[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;

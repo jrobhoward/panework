@@ -1,0 +1,29 @@
+# Changelog
+
+Notable changes to modshell. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+### Added
+
+- `modshell`: the shell. It finds module bundles in a directory and builds its menus and tabs from
+  their manifests. A module is loaded when it is first used. Tabs can be dragged, resized, closed and
+  opened again. F6 and Shift+F6 move the keyboard focus between panels. A Problems menu says which
+  modules can't be used, and why. With `--trusted-key`, only bundles signed with that key are used.
+  The layout and the data of modules are saved, in the usual place for application data or in the
+  directory given with `--state`.
+- `modshell-abi`: the message IDs, frame types and host function table shared by the shell and its
+  modules.
+- `modshell-manifest`: the `module.json` format, with validation and dependency order.
+- `modshell-host`: finds and loads modules, and shows their panels.
+- `modshell-sdk`: what modules are built with, on egui 0.38 or 0.35.
+- `modshell-fonts`: Roboto (Apache-2.0), for the shell and the SDK.
+- `notes`: a module with a list of notes and an editor. Other modules can read and select notes through
+  its service `notes.store`.
+- `search`: a module on egui 0.35 that searches the notes and opens them.
+- `crashy`: a module that fails on purpose, to see how the shell copes.
+- Modules can call each other's services and run each other's commands.
+- `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.
+- `cargo xtask measure` measures frame times, memory and startup. `FINDINGS.md` has the results, and what
+  the prototype showed.

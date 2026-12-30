@@ -1,0 +1,172 @@
+use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::slice;
+use std::thread::{self, ThreadId};
+
+use egui::Context;
+use modshell_abi::{ABI_VERSION, HostApi, Sink, status};
+use tracing::debug;
+
+use crate::HostError;
+use crate::registry::{self, Registry};
+
+/// What `HostApi::ctx` points to. One for each module.
+pub(crate) struct HostContext {
+    egui: Context,
+    ui_thread: ThreadId,
+    /// `None` for a module that was loaded without a catalogue, and so can reach no others.
+    caller: Option<Caller>,
+}
+
+/// Which module a call comes from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Caller {
+    /// ID of the registry.
+    pub(crate) registry: u64,
+    /// Index of the module in it.
+    pub(crate) module: usize,
+}
+
+impl HostContext {
+    /// Call it on the UI thread.
+    pub(crate) fn new(egui: Context, caller: Option<Caller>) -> Self {
+        Self {
+            egui,
+            ui_thread: thread::current().id(),
+            caller,
+        }
+    }
+
+    /// The table for one module. The context has to live until the process exits, as the module may
+    /// use it from any thread at any time.
+    pub(crate) fn table(&'static self) -> HostApi {
+        HostApi {
+            size: HostApi::SIZE,
+            abi: ABI_VERSION,
+            ctx: std::ptr::from_ref(self).cast_mut().cast(),
+            call_service,
+            run_command,
+            request_repaint,
+        }
+    }
+}
+
+/// Runs the body of a host function with its context. A panic must not reach the module.
+///
+/// # Safety
+///
+/// `ctx` is null or comes from [`HostContext::table`].
+unsafe fn with_context(ctx: *mut c_void, body: impl FnOnce(&HostContext) -> i32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller guarantees that a pointer that is not null comes from a `&'static
+        // HostContext`. It is only ever shared, never changed.
+        match unsafe { ctx.cast::<HostContext>().as_ref() } {
+            Some(context) => body(context),
+            None => status::INTERNAL,
+        }
+    }))
+    .unwrap_or(status::INTERNAL)
+}
+
+/// Runs `body` with the registry and the index of the calling module.
+fn with_registry(context: &HostContext, body: impl FnOnce(&Registry, usize) -> i32) -> i32 {
+    // First, since registries are kept for each thread.
+    if thread::current().id() != context.ui_thread {
+        return status::WRONG_THREAD;
+    }
+    let caller = context.caller;
+    let found = caller.and_then(|caller| Some((registry::find(caller.registry)?, caller.module)));
+    match found {
+        Some((registry, module)) => body(&registry, module),
+        None => status::NOT_FOUND,
+    }
+}
+
+/// The bytes at `data`, or `None` if they can't be a slice.
+///
+/// # Safety
+///
+/// Unless it is null, `data` points to `len` readable bytes that don't change during `'a`.
+unsafe fn bytes<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
+    if data.is_null() || isize::try_from(len).is_err() {
+        return None;
+    }
+    // SAFETY: not null and not too long, checked above. The caller guarantees the rest.
+    Some(unsafe { slice::from_raw_parts(data, len) })
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `request` is null or points to `len` bytes. `sink` can be
+/// called with `sink_ctx`.
+unsafe extern "C" fn call_service(
+    ctx: *mut c_void,
+    request: *const u8,
+    len: usize,
+    sink: Sink,
+    sink_ctx: *mut c_void,
+) -> i32 {
+    // SAFETY: the caller keeps the request unchanged until this function returns.
+    let request = unsafe { bytes(request, len) };
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| {
+            let Some(request) = request else {
+                return status::INTERNAL;
+            };
+            match registry.call_service(module, request) {
+                Ok(response) => {
+                    // SAFETY: the caller guarantees that the sink takes this context. The response
+                    // lives until after the call.
+                    unsafe { sink(sink_ctx, response.as_ptr(), response.len()) };
+                    status::OK
+                }
+                Err(code) => code,
+            }
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `id` is null or points to `len` bytes.
+unsafe extern "C" fn run_command(ctx: *mut c_void, id: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the ID unchanged until this function returns.
+    let id = unsafe { bytes(id, len) }.and_then(|id| str::from_utf8(id).ok());
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, _| {
+            let Some(id) = id else {
+                return status::INTERNAL;
+            };
+            let Err(error) = registry.run_command(id) else {
+                return status::OK;
+            };
+            debug!("a module could not run the command {id}: {error}");
+            match error {
+                HostError::UnknownCommand(_) => status::NOT_FOUND,
+                HostError::Busy(_) => status::BUSY,
+                _ => status::PROVIDER_FAILED,
+            }
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. Can be called on any thread.
+unsafe extern "C" fn request_repaint(ctx: *mut c_void) {
+    // SAFETY: passed on from the caller.
+    unsafe {
+        with_context(ctx, |context| {
+            context.egui.request_repaint();
+            status::OK
+        })
+    };
+}
+
+#[cfg(test)]
+#[path = "host_api_tests.rs"]
+mod host_api_tests;

@@ -1,0 +1,358 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::time::Duration;
+
+use eframe::glow::Context as Glow;
+use eframe::{App, Frame};
+use egui::epaint::MarginF32;
+use egui::{CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Ui, WidgetText};
+use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabPath, TabViewer};
+use modshell_host::{Catalogue, HostError, Panel, StateDir};
+use modshell_manifest::Dock;
+use tracing::error;
+
+use crate::fonts;
+use crate::layout::{Layout, Positions};
+use crate::menu::{Action, Menus};
+
+/// Share of the height for what is above a bottom panel.
+const ABOVE_BOTTOM: f32 = 0.65;
+/// Share of the width for a panel at the side.
+const SIDE: f32 = 0.25;
+
+/// Seconds between a change and the next time that everything is saved.
+const SAVE_DELAY: f64 = 30.0;
+/// Name of the file with the layout.
+const LAYOUT_FILE: &str = "layout.json";
+
+/// The shell's state.
+pub(crate) struct Shell {
+    menus: Menus,
+    /// The open tabs, by panel ID.
+    dock: DockState<String>,
+    /// Where the restored windows belong, until the first frame was drawn.
+    positions: Option<Positions>,
+    panels: Panels,
+    /// Where everything is saved, unless nothing should be.
+    state: Option<StateDir>,
+    /// When to save, in egui's time. `None` if nothing has changed.
+    save_at: Option<f64>,
+    /// Space that a floating window has around its content.
+    window_frame: MarginF32,
+}
+
+/// The modules and the panels used so far. A closed panel stays here: its module goes on where it was
+/// when the panel opens again, and expects the shell to still have its textures.
+struct Panels {
+    catalogue: Catalogue,
+    created: HashMap<String, Result<Panel, HostError>>,
+}
+
+impl fmt::Debug for Shell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let tabs = self.dock.iter_all_tabs().map(|(_, id)| id);
+        f.debug_struct("Shell")
+            .field("tabs", &tabs.collect::<Vec<_>>())
+            .field("catalogue", &self.panels.catalogue)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Panels {
+    /// The panel, created now if this is its first use. That can load its module.
+    fn get(&mut self, panel_id: &str) -> &mut Result<Panel, HostError> {
+        let catalogue = &self.catalogue;
+        self.created
+            .entry(panel_id.to_owned())
+            .or_insert_with(|| catalogue.create_panel(panel_id))
+    }
+
+    fn dock(&self, panel_id: &str) -> Dock {
+        let info = self.catalogue.panel_info(panel_id);
+        info.map(|panel| panel.dock).unwrap_or_default()
+    }
+
+    /// Whether the panel is known not to work. One that was not used yet is not.
+    fn has_failed(&self, panel_id: &str) -> bool {
+        self.created
+            .get(panel_id)
+            .is_some_and(|panel| panel.as_ref().map_or(true, |panel| panel.error().is_some()))
+    }
+
+    fn has_focus(&self, panel_id: &str, ctx: &Context) -> bool {
+        let panel = self.created.get(panel_id);
+        panel.is_some_and(|panel| panel.as_ref().is_ok_and(|panel| panel.has_focus(ctx)))
+    }
+}
+
+impl Shell {
+    /// Prepares `ctx` for drawing. Call it before the first frame, since egui has no fonts until then.
+    ///
+    /// The layout comes from `state`. The modules' state does not: that is up to the catalogue.
+    pub(crate) fn new(ctx: &Context, catalogue: Catalogue, state: Option<StateDir>) -> Self {
+        ctx.set_fonts(fonts::definitions());
+        let layout = state.as_ref().and_then(read_layout);
+        let panels = catalogue.manifests().flat_map(|m| &m.contributes.panels);
+        // Only new panels, since the user may have closed the others.
+        let is_new = |id: &str| layout.as_ref().is_none_or(|layout| !layout.knows(id));
+        let open = panels.filter(|panel| panel.open && is_new(&panel.id));
+        let open: Vec<String> = open.map(|panel| panel.id.clone()).collect();
+        let exists = |id: &str| catalogue.panel_info(id).is_some();
+        let restored = layout.map(|layout| layout.into_dock(exists));
+        let (dock, positions) =
+            restored.unwrap_or_else(|| (DockState::new(Vec::new()), Positions::default()));
+        let mut shell = Self {
+            menus: Menus::new(&catalogue),
+            dock,
+            positions: Some(positions),
+            panels: Panels {
+                catalogue,
+                created: HashMap::new(),
+            },
+            state,
+            save_at: None,
+            window_frame: MarginF32::ZERO,
+        };
+        for panel_id in open {
+            // It can be in the layout all the same, if that was edited by hand.
+            if shell.dock.find_tab(&panel_id).is_none() {
+                shell.open_tab(panel_id);
+            }
+        }
+        shell
+    }
+
+    /// Saves the layout and the state of all loaded modules.
+    pub(crate) fn save(&mut self) {
+        self.save_at = None;
+        let Some(state) = &self.state else {
+            return;
+        };
+        self.panels.catalogue.save();
+        let manifests = self.panels.catalogue.manifests();
+        let known = manifests.flat_map(|m| &m.contributes.panels);
+        let known = known.map(|panel| panel.id.clone()).collect();
+        let layout = Layout::of(&self.dock, self.window_frame, known).encode();
+        let result = layout.and_then(|layout| {
+            let written = state.write(LAYOUT_FILE, &layout);
+            written.map_err(|error| error.to_string())
+        });
+        if let Err(error) = result {
+            error!("could not save the layout: {error}");
+        }
+    }
+
+    /// Saves some time after the user did something, so that a crash can't lose much.
+    fn save_later(&mut self, ctx: &Context) {
+        if self.state.is_none() {
+            return;
+        }
+        let (now, changed) = ctx.input(|input| {
+            // Moving the pointer changes nothing.
+            let changes =
+                |event: &Event| !matches!(event, Event::PointerMoved(_) | Event::PointerGone);
+            (input.time, input.events.iter().any(changes))
+        });
+        if changed && self.save_at.is_none() {
+            self.save_at = Some(now + SAVE_DELAY);
+        }
+        let Some(save_at) = self.save_at else {
+            return;
+        };
+        if now >= save_at {
+            self.save();
+        } else {
+            ctx.request_repaint_after(Duration::from_secs_f64(save_at - now));
+        }
+    }
+
+    /// Draws one frame. Kept apart from [`App`] so that tests can call it without a window.
+    pub(crate) fn draw(&mut self, ui: &mut Ui) {
+        // Taken out of the input before any panel sees it.
+        let shift_f6 = ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::F6));
+        let f6 = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F6));
+        if f6 || shift_f6 {
+            self.move_focus(ui.ctx(), shift_f6);
+        }
+        let problems = self.panels.catalogue.problems();
+        let bar = egui::Panel::top("menu bar");
+        let chosen = bar.show(ui, |ui| self.menus.show(ui, &problems)).inner;
+        self.draw_panels(ui);
+        // All of this comes last because egui takes the focus from a panel that is drawn in the same
+        // frame as a click elsewhere, such as one on the menu.
+        match chosen {
+            None => {}
+            Some(Action::ShowPanel(panel_id)) => self.show_panel(ui.ctx(), &panel_id),
+            Some(Action::RunCommand(command_id)) => {
+                // The catalogue lists a failure as a problem, which the menu bar shows.
+                if let Err(error) = self.panels.catalogue.run_command(&command_id) {
+                    error!("the command {command_id} failed: {error}");
+                }
+            }
+        }
+        // Modules can run commands too, while they draw or answer a command.
+        for panel_id in self.panels.catalogue.take_panels_to_show() {
+            self.show_panel(ui.ctx(), &panel_id);
+        }
+        self.save_later(ui.ctx());
+    }
+
+    fn draw_panels(&mut self, ui: &mut Ui) {
+        if self.dock.iter_all_tabs().next().is_none() {
+            let mut manifests = self.panels.catalogue.manifests();
+            let message = if manifests.next().is_none() {
+                "There are no modules."
+            } else {
+                "No panel is open. The View menu lists them."
+            };
+            CentralPanel::default().show(ui, |ui| ui.weak(message));
+            return;
+        }
+        self.window_frame = egui::Frame::window(ui.style()).total_margin();
+        let mut style = Style::from_egui(ui.style());
+        // Room for the border only. Modules have margins of their own.
+        style.tab.tab_body.inner_margin = Margin::same(1);
+        DockArea::new(&mut self.dock)
+            .style(style)
+            .show_leaf_close_all_buttons(false)
+            .show_inside(ui, &mut self.panels);
+        if let Some(positions) = self.positions.take() {
+            positions.apply(&mut self.dock);
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Opens the panel's tab, or brings it to the front, and gives it the keyboard focus.
+    fn show_panel(&mut self, ctx: &Context, panel_id: &str) {
+        let find = |dock: &DockState<String>| dock.find_tab_from(|id| id == panel_id);
+        if find(&self.dock).is_none() {
+            self.open_tab(panel_id.to_owned());
+        }
+        let Some(path) = find(&self.dock) else {
+            return;
+        };
+        if let Err(error) = self.dock.set_active_tab(path) {
+            error!("could not show the panel {panel_id}: {error}");
+            return;
+        }
+        self.dock.set_focused_node_and_surface(path.node_path());
+        if let Ok(panel) = self.panels.get(panel_id) {
+            panel.request_focus(ctx);
+        }
+        // The panel is drawn, and gets the focus, in the next frame.
+        ctx.request_repaint();
+    }
+
+    /// Adds a tab where the manifest wants it: beside a tab that wants the same place, or else in a new
+    /// part of the window.
+    fn open_tab(&mut self, panel_id: String) {
+        let place = self.panels.dock(&panel_id);
+        let panels = &self.panels;
+        let same_place = |id: &String| panels.dock(id) == place;
+        if let Some(path) = self.dock.find_tab_from(same_place)
+            && let Ok(leaf) = self.dock.leaf_mut(path.node_path())
+        {
+            leaf.append_tab(panel_id);
+            return;
+        }
+        let main = self.dock.main_surface();
+        let first = main.tabs().next().map(|id| panels.dock(id));
+        let Some(first) = first else {
+            // All panels are closed or in windows of their own.
+            self.dock.main_surface_mut().push_to_first_leaf(panel_id);
+            return;
+        };
+        // The fraction is the share of the upper or left part, whichever of them is new.
+        let (split, fraction) = match (place, first) {
+            (Dock::Bottom, _) => (Split::Below, ABOVE_BOTTOM),
+            (Dock::Left, _) => (Split::Left, SIDE),
+            (Dock::Right, _) => (Split::Right, 1.0 - SIDE),
+            // The main area opens after the others.
+            (_, Dock::Left) => (Split::Right, SIDE),
+            (_, Dock::Right) => (Split::Left, 1.0 - SIDE),
+            _ => (Split::Above, ABOVE_BOTTOM),
+        };
+        let main = self.dock.main_surface_mut();
+        main.split_tabs(NodeIndex::root(), split, fraction, vec![panel_id]);
+    }
+
+    /// Moves the keyboard focus to the next panel, or after the last one back to the shell. A panel
+    /// keeps Tab for itself, so this is the way out of it without a mouse.
+    fn move_focus(&mut self, ctx: &Context, backwards: bool) {
+        let tabs = self.dock.iter_all_tabs();
+        let tabs = tabs.filter(|(_, id)| !self.panels.has_failed(id));
+        let tabs: Vec<(TabPath, String)> = tabs.map(|(path, id)| (path, id.clone())).collect();
+        let mut ids = tabs.iter().map(|(_, id)| id);
+        let current = ids.position(|id| self.panels.has_focus(id, ctx));
+        // The shell itself comes after the last panel.
+        let stops = tabs.len() + 1;
+        let step = if backwards { stops - 1 } else { 1 };
+        let next = (current.unwrap_or(tabs.len()) + step) % stops;
+        if let Some((_, panel_id)) = tabs.get(next) {
+            self.show_panel(ctx, panel_id);
+        } else {
+            ctx.memory_mut(|memory| {
+                if let Some(id) = memory.focused() {
+                    memory.surrender_focus(id);
+                }
+            });
+        }
+    }
+}
+
+impl App for Shell {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
+        self.draw(ui);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&Glow>) {
+        self.save();
+    }
+}
+
+/// The saved layout. One that can't be used is moved away, since saving would replace it.
+fn read_layout(state: &StateDir) -> Option<Layout> {
+    let result = state.read(LAYOUT_FILE).map_err(|error| error.to_string());
+    match result.and_then(|json| json.as_deref().map(Layout::decode).transpose()) {
+        Ok(layout) => layout,
+        Err(error) => {
+            error!("the saved layout can't be used: {error}");
+            if let Err(error) = state.set_aside(LAYOUT_FILE) {
+                error!("the saved layout can't be moved away: {error}");
+            }
+            None
+        }
+    }
+}
+
+impl TabViewer for Panels {
+    type Tab = String;
+
+    fn id(&mut self, panel_id: &mut String) -> Id {
+        Id::unique(("modshell tab", panel_id))
+    }
+
+    fn title(&mut self, panel_id: &mut String) -> WidgetText {
+        let info = self.catalogue.panel_info(panel_id);
+        info.map_or(panel_id.as_str(), |panel| &panel.title).into()
+    }
+
+    /// Only called for tabs that can be seen, so a panel in the background loads nothing.
+    fn ui(&mut self, ui: &mut Ui, panel_id: &mut String) {
+        match self.get(panel_id) {
+            Ok(panel) => panel.show(ui),
+            Err(error) => {
+                ui.label(error.to_string());
+            }
+        }
+    }
+
+    /// Modules scroll their own content.
+    fn scroll_bars(&self, _panel_id: &String) -> [bool; 2] {
+        [false, false]
+    }
+}
+
+#[cfg(test)]
+#[path = "shell_tests.rs"]
+mod shell_tests;
