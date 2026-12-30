@@ -54,11 +54,16 @@ pub struct HostApi {
     pub run_command: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
     /// Asks for the module's panels to be drawn again. Can be called on any thread.
     pub request_repaint: unsafe extern "C" fn(ctx: *mut c_void),
+    /// Reports that what a service of the calling module returns has changed. `service` points to `len`
+    /// bytes of UTF-8. The modules that use it are told after the frame, with
+    /// [`SERVICE_CHANGED`](crate::message::SERVICE_CHANGED).
+    pub service_changed:
+        unsafe extern "C" fn(ctx: *mut c_void, service: *const u8, len: usize) -> i32,
     // Only ever append new functions here.
 }
 
-// `as_bytes` relies on this: two `u32` and four pointers leave no room for padding.
-const _: () = assert!(size_of::<HostApi>() == 8 + 4 * size_of::<usize>());
+// `as_bytes` relies on this: two `u32` and five pointers leave no room for padding.
+const _: () = assert!(size_of::<HostApi>() == 8 + 5 * size_of::<usize>());
 
 impl HostApi {
     /// Size of this version's table in bytes, for the `size` field.

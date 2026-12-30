@@ -8,7 +8,7 @@
 use std::fmt::Debug;
 
 use modshell_abi::cursor;
-use modshell_abi::message::{self, CommandRequest, ServiceRequest};
+use modshell_abi::message::{self, CommandRequest, ServiceChange, ServiceRequest};
 use modshell_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
     TexturePatch, TextureWrap, UiEvent, Vertex, button, decode, encode, modifier, scroll_unit,
@@ -38,9 +38,10 @@ fn constants____abi_version_1____keep_their_values() {
             message::SERVICE,
             message::COMMAND,
             message::SAVE_STATE,
-            message::RESTORE_STATE
+            message::RESTORE_STATE,
+            message::SERVICE_CHANGED
         ],
-        [1, 2, 3, 4, 5, 6]
+        [1, 2, 3, 4, 5, 6, 7]
     );
     assert_eq!(
         [
@@ -230,6 +231,15 @@ fn vertex____known_values____has_pinned_layout() {
         [&ONE[..], &TWO, &TWO, &ONE, &[1, 2, 3, 4]].concat()
     );
     assert_eq!(Vertex::from_le_bytes(&bytes), vertex);
+}
+
+#[test]
+fn service_change____encoded____has_pinned_bytes() {
+    let change = ServiceChange {
+        service: "a.b".into(),
+    };
+
+    assert_encoding(&change, &[3, b'a', b'.', b'b']);
 }
 
 #[test]

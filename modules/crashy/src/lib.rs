@@ -5,7 +5,10 @@
 //!
 //! - `panic` panics.
 //! - `cycle` asks the service `peer.relay` to run the same command, which this module is still busy with.
+//! - `announce` reports that the service `peer.relay` changed.
 //! - `peer-refuse` and `peer-panic` ask the service to refuse the request, or to panic.
+//!
+//! When a service changes, it counts that. If the name of the service ends with `.fatal`, it panics.
 //!
 //! The answer to the last call is shown in the panel, and is also the module's saved state. A saved state
 //! that starts with `bad` is refused.
@@ -19,6 +22,8 @@ const PEER: &str = "peer.relay";
 #[derive(Default)]
 struct Crashy {
     answer: String,
+    /// How often a service has changed.
+    changes: u32,
 }
 
 impl UiModule for Crashy {
@@ -41,6 +46,7 @@ impl UiModule for Crashy {
         let result = match command_id.rsplit('.').next() {
             Some("panic") => panic!("the command {command_id} was run"),
             Some("cycle") => host.call_service(PEER, "run_command", command_id.as_bytes()),
+            Some("announce") => host.service_changed(PEER).map(|()| Vec::new()),
             Some("peer-refuse") => host.call_service(PEER, "refuse", b""),
             Some("peer-panic") => host.call_service(PEER, "panic", b""),
             _ => return,
@@ -64,6 +70,12 @@ impl UiModule for Crashy {
             "panic" => panic!("the method panic was called"),
             _ => Err(ServiceError::new("refused on purpose")),
         }
+    }
+
+    fn service_changed(&mut self, service: &str, _host: &Host) {
+        assert!(!service.ends_with(".fatal"), "{service} changed");
+        self.changes += 1;
+        self.answer = format!("{service} changed, number {}", self.changes);
     }
 
     fn save_state(&mut self) -> Vec<u8> {

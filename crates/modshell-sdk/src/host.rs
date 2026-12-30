@@ -74,6 +74,20 @@ impl Host {
         check(code)
     }
 
+    /// Tells the modules that use a service of this one that it would answer differently now. They hear
+    /// it after the frame, through [`UiModule::service_changed`](crate::UiModule::service_changed).
+    /// Calling it often costs little: several changes in one frame are passed on as one.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError::NotFound`] if the service is not in this module's `provides`.
+    pub fn service_changed(&self, service: &str) -> Result<(), CallError> {
+        // SAFETY: the table is valid until the process exits, and `service` until the call returns.
+        let code =
+            unsafe { (self.api.service_changed)(self.api.ctx, service.as_ptr(), service.len()) };
+        check(code)
+    }
+
     /// Asks the shell to draw the module's panels again soon. Can be called on any thread.
     pub fn request_repaint(&self) {
         // SAFETY: the table came from the host through `ATTACH`, so the function and `ctx` are valid

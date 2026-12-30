@@ -16,6 +16,9 @@ pub const COMMAND: u32 = 4;
 pub const SAVE_STATE: u32 = 5;
 /// Gives back bytes from an earlier [`SAVE_STATE`]. Response: empty.
 pub const RESTORE_STATE: u32 = 6;
+/// Tells a module that a service in its `requires` changed, or that its provider failed. Request:
+/// [`ServiceChange`]. Response: empty. A module may not know this message.
+pub const SERVICE_CHANGED: u32 = 7;
 
 /// Request of [`SERVICE`], and of [`HostApi::call_service`](crate::HostApi::call_service).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,4 +37,11 @@ pub struct ServiceRequest {
 pub struct CommandRequest {
     /// ID of the command, from the module's manifest.
     pub command_id: String,
+}
+
+/// Request of [`SERVICE_CHANGED`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceChange {
+    /// Name of the service.
+    pub service: String,
 }

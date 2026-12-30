@@ -170,6 +170,7 @@ Rules:
 | 4 | `COMMAND` | `{ command_id }` | empty |
 | 5 | `SAVE_STATE` | empty | bytes |
 | 6 | `RESTORE_STATE` | bytes | empty |
+| 7 | `SERVICE_CHANGED` | `{ service }` | empty. Older modules may not know it |
 
 ### 5.3 Host function table (module to host)
 
@@ -187,6 +188,7 @@ pub struct HostApi {
     ) -> i32,
     pub run_command: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
     pub request_repaint: unsafe extern "C" fn(ctx: *mut c_void), // any thread
+    pub service_changed: unsafe extern "C" fn(ctx: *mut c_void, service: *const u8, len: usize) -> i32,
     // Only ever append new functions here.
 }
 ```
@@ -233,6 +235,9 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
 - Commands have no arguments. To open a note, `search` first calls `notes.store/select`, then runs
   `notes.show`, whose manifest entry names the panel to show.
 - The host holds no lock or borrow while it calls a module.
+- A module reports a change of its service with `service_changed`. After the frame, the host sends
+  `SERVICE_CHANGED` once to each loaded module that requires it. What changes in response is passed on after
+  the next frame.
 - `RESTORE_STATE` comes right after `ATTACH`, if something was saved. `SAVE_STATE` comes 30 seconds after
   the user did something, and when the shell closes. An empty state changes nothing.
 - State that a module refuses, or that makes it panic, is moved to another file name and reported. A
@@ -348,16 +353,22 @@ asking in every frame.
 
 - [ ] The host keeps the current selection: a list of items, each with a type name and bytes. A module sets it
       through a function appended to `HostApi`.
-- [ ] A module can report that one of its services changed. The host tells the loaded modules that list the
-      service in `requires`. It loads no module just for this.
+- [x] A module can report that one of its services changed. The host tells the loaded modules that list the
+      service in `requires`. It loads no module just for this. They also hear it when the provider fails.
 - [ ] Both arrive as a new message, sent after the frame and never from inside another call, so that they
       can't cause re-entrant calls. Several changes in one frame arrive as one. A module that changes
       something in response is answered in the next frame, so two modules can't loop without end in one.
 - [ ] Commands can name the type of item they need in the manifest. The shell disables them otherwise.
-- [ ] `search` keeps its list and fetches the notes only after a change.
+- [x] `search` keeps its list and fetches the notes only after a change.
+- [ ] The host keeps what a panel drew, and asks for a new frame only if the panel got input, asked for a
+      repaint, or changed its size, scaling, theme or focus. A changed service or selection, a command and
+      a service call count too. Today, one animated panel makes all visible ones run in every frame. The
+      risk is a panel that shows old content because its module forgot to ask for a repaint.
+- [ ] The Problems menu names panels whose frames are often slow. Today, this is only in the log.
 
 **Gate:** a panel in one module follows the selection in another without linking to it. A menu item is
-enabled only while a note is selected. The time for `search` with 1000 notes, measured with
+enabled only while a note is selected. While one panel animates, an idle one beside it is not asked for
+frames, and a test proves that nothing stays out of date. The time for `search` with 1000 notes, measured with
 `cargo xtask measure`, no longer grows with the length of the notes when nothing changes.
 
 ### Phase 7: drag and drop between modules

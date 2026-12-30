@@ -83,6 +83,13 @@ pub trait UiModule: Default + 'static {
         Err(ServiceError::new(format!("no method {service}/{method}")))
     }
 
+    /// A service in this module's `requires` would answer differently now, or the module that provides it
+    /// has failed. By default, nothing happens.
+    ///
+    /// This comes after the frame in which it changed. The panels are drawn again afterwards, so it is
+    /// enough to forget what was fetched before.
+    fn service_changed(&mut self, _service: &str, _host: &Host) {}
+
     /// The state to keep until the shell runs again. It is asked for now and then, and when the shell
     /// closes. An empty result leaves the state that was saved before as it is.
     fn save_state(&mut self) -> Vec<u8> {

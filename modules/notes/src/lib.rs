@@ -1,8 +1,8 @@
 //! A modshell module: a list of notes and an editor. It provides the service `notes.store`.
 //!
-//! # `notes.store` 1.0
+//! # `notes.store` 1.1
 //!
-//! Requests and responses are JSON.
+//! Requests and responses are JSON. Since 1.1, the module reports when the result of `list` changes.
 //!
 //! - `list`: takes nothing. Returns all notes, as `[{ "id": 1, "title": "...", "text": "..." }]`.
 //! - `select`: takes the ID of a note. Selects it in the panel and returns `null`. The command
@@ -25,18 +25,18 @@ struct Notes {
 }
 
 impl UiModule for Notes {
-    fn ui(&mut self, panel_id: &str, ui: &mut Ui, _host: &Host) {
+    fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
         if panel_id != "notes.main" {
             ui.label(format!("The notes module has no panel {panel_id:?}."));
             return;
         }
-        Panel::left("list").show(ui, |ui| self.list(ui));
-        CentralPanel::default().show(ui, |ui| self.editor(ui));
+        Panel::left("list").show(ui, |ui| self.list(ui, host));
+        CentralPanel::default().show(ui, |ui| self.editor(ui, host));
     }
 
-    fn command(&mut self, command_id: &str, _host: &Host) {
+    fn command(&mut self, command_id: &str, host: &Host) {
         match command_id {
-            "notes.new" => self.add(),
+            "notes.new" => self.add(host),
             "notes.show" => self.focus_editor = true,
             _ => {}
         }
@@ -75,19 +75,21 @@ impl UiModule for Notes {
 }
 
 impl Notes {
-    fn add(&mut self) {
+    fn add(&mut self, host: &Host) {
         self.store.add();
         self.focus_editor = true;
+        changed(host);
     }
 
-    fn list(&mut self, ui: &mut Ui) {
+    fn list(&mut self, ui: &mut Ui, host: &Host) {
         ui.horizontal(|ui| {
             if ui.button("New").clicked() {
-                self.add();
+                self.add(host);
             }
             let delete = Button::new("Delete");
             if ui.add_enabled(self.store.can_delete(), delete).clicked() {
                 self.store.delete_selected();
+                changed(host);
             }
         });
         ui.separator();
@@ -108,7 +110,7 @@ impl Notes {
         });
     }
 
-    fn editor(&mut self, ui: &mut Ui) {
+    fn editor(&mut self, ui: &mut Ui, host: &Host) {
         let id = self.store.selected();
         let Some(text) = self.store.selected_text() else {
             return;
@@ -121,11 +123,20 @@ impl Notes {
                 .hint_text("Type a note")
                 .desired_width(f32::INFINITY);
             let editor = ui.add_sized(size, editor);
+            if editor.changed() {
+                changed(host);
+            }
             if mem::take(&mut self.focus_editor) {
                 editor.request_focus();
             }
         });
     }
+}
+
+/// Tells the users of the service that `list` has another result now.
+fn changed(host: &Host) {
+    // Fails only if the manifest does not provide the service, and then it has no users.
+    let _ = host.service_changed("notes.store");
 }
 
 export_module!(Notes);

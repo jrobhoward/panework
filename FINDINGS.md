@@ -57,6 +57,10 @@ for the GPU, so drawing on the screen and the shell's tabs and menus are not inc
 notes it would pass 2 ms. A module with more data should be told when it changes instead of asking in every
 frame. The contract has no such message yet.
 
+**Update, phase 6:** that message exists now, and `search` keeps the notes until they change. With 1000 notes,
+its p99 went from 1.55 ms to 0.93 ms (one run, same machine). What is left is mostly drawing a row for every
+result, also those that are scrolled out of view. The table above is from before this change.
+
 ### Startup and memory
 
 Each module has one or more small panels, and all of them are shown at once. The modules are copies of one

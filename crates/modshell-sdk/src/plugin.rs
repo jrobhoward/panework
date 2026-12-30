@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
 
-use modshell_abi::message::{CommandRequest, ServiceRequest};
+use modshell_abi::message::{CommandRequest, ServiceChange, ServiceRequest};
 use modshell_abi::{FrameIn, HostApi, decode, encode, message};
 use rustbridge::{
     Plugin, PluginContext, PluginError, PluginHandle, PluginResult, async_trait,
@@ -37,6 +37,7 @@ impl<M: UiModule> Plugin for ModulePlugin<M> {
         register_binary_handler(message::SERVICE, service);
         register_binary_handler(message::SAVE_STATE, save_state);
         register_binary_handler(message::RESTORE_STATE, restore_state);
+        register_binary_handler(message::SERVICE_CHANGED, service_changed);
         Ok(())
     }
 
@@ -65,6 +66,7 @@ trait DynModule {
         request: &[u8],
         host: &Host,
     ) -> Result<Vec<u8>, ServiceError>;
+    fn service_changed(&mut self, service: &str, host: &Host);
     fn save_state(&mut self) -> Vec<u8>;
     fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError>;
 }
@@ -86,6 +88,10 @@ impl<M: UiModule> DynModule for M {
         host: &Host,
     ) -> Result<Vec<u8>, ServiceError> {
         UiModule::service(self, service, method, request, host)
+    }
+
+    fn service_changed(&mut self, service: &str, host: &Host) {
+        UiModule::service_changed(self, service, host);
     }
 
     fn save_state(&mut self) -> Vec<u8> {
@@ -179,6 +185,14 @@ fn service(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginErro
         let Runtime { module, host, .. } = runtime;
         let response = module.service(&service, &method, &payload, host);
         response.map_err(handler_error)
+    })
+}
+
+fn service_changed(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let ServiceChange { service } = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        runtime.module.service_changed(&service, &runtime.host);
+        Ok(Vec::new())
     })
 }
 

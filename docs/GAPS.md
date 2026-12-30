@@ -1,7 +1,9 @@
 # Known limitations
 
-- `search` gets all notes from `notes` in every frame. With 1000 notes of 500
-  characters, a frame takes about 1.5 ms.
+- `search` gets all notes again after every change, such as each letter typed into a note. That is slow with
+  many or very long notes.
+- What a service returns can be one frame out of date in the modules that use it.
+- All visible panels are drawn again whenever one of them is.
 - A service call that hangs freezes the shell, like any other code of a module.
 - Any module can run any command of another one, and read what a service returns.
 - Data of modules is saved 30 seconds after a change and when the shell closes. A crash of the shell or of

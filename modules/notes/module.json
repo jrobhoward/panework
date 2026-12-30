@@ -3,7 +3,7 @@
   "id": "modshell.notes",
   "version": "0.1.0",
   "abi": 1,
-  "provides": [{ "service": "notes.store", "version": "1.0.0" }],
+  "provides": [{ "service": "notes.store", "version": "1.1.0" }],
   "contributes": {
     "commands": [
       { "id": "notes.new", "title": "New note", "panel": "notes.main" },

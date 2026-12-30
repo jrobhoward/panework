@@ -15,8 +15,19 @@ struct Search {
     query: String,
     /// Whether the search field should take the focus when it is drawn next.
     focus_field: bool,
+    /// `None` until the notes are needed, and again when they have changed.
+    cache: Option<Cache>,
     /// Why the last result could not be opened.
     error: Option<String>,
+}
+
+/// The notes from the last time they were asked for.
+struct Cache {
+    notes: Vec<Note>,
+    /// The query that `found` belongs to.
+    query: String,
+    /// Indices of the notes that match.
+    found: Vec<usize>,
 }
 
 /// A note, as `notes.store` returns it.
@@ -41,6 +52,10 @@ impl UiModule for Search {
     fn command(&mut self, command_id: &str, _host: &Host) {
         self.focus_field |= command_id == "search.open";
     }
+
+    fn service_changed(&mut self, _service: &str, _host: &Host) {
+        self.cache = None;
+    }
 }
 
 impl Search {
@@ -52,24 +67,32 @@ impl Search {
         if mem::take(&mut self.focus_field) {
             field.request_focus();
         }
-        // Asked for in each frame, so that the results follow the notes.
-        let notes = match list(host) {
-            Ok(notes) => notes,
+        let cache = match self.cache.take() {
+            Some(cache) => Ok(cache),
+            // A failure is not kept, so this tries again in the next frame.
+            None => list(host).map(Cache::new),
+        };
+        let cache = match cache {
+            Ok(cache) => self.cache.insert(cache),
             Err(error) => {
                 ui.label(format!("The notes can't be searched: {error}."));
                 return;
             }
         };
-        let total = notes.len();
-        let found = find(notes, &self.query);
-        ui.weak(format!("{} of {total} notes", found.len()));
+        cache.search(&self.query);
+        let (total, found) = (cache.notes.len(), cache.found.len());
+        ui.weak(format!("{found} of {total} notes"));
         if let Some(error) = &self.error {
             ui.label(error);
         }
         ui.separator();
         ScrollArea::vertical().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            for note in found {
+            for note in cache
+                .found
+                .iter()
+                .filter_map(|index| cache.notes.get(*index))
+            {
                 // Two notes can have the same title.
                 let clicked = ui.push_id(note.id, |ui| ui.selectable_label(false, &note.title));
                 if clicked.inner.clicked() {
@@ -95,14 +118,34 @@ fn open(host: &Host, id: u64) -> Result<(), CallError> {
     host.run_command("notes.show")
 }
 
-/// The notes that contain every word of the query, in any case.
-fn find(mut notes: Vec<Note>, query: &str) -> Vec<Note> {
+impl Cache {
+    fn new(notes: Vec<Note>) -> Self {
+        // An empty query finds everything.
+        Self {
+            found: (0..notes.len()).collect(),
+            query: String::new(),
+            notes,
+        }
+    }
+
+    /// Finds the notes again, if the query is another one.
+    fn search(&mut self, query: &str) {
+        if self.query != query {
+            self.found = find(&self.notes, query);
+            query.clone_into(&mut self.query);
+        }
+    }
+}
+
+/// Indices of the notes that contain every word of the query, in any case.
+fn find(notes: &[Note], query: &str) -> Vec<usize> {
     let query = query.to_lowercase();
-    notes.retain(|note| {
+    let matches = |note: &Note| {
         let text = note.text.to_lowercase();
         query.split_whitespace().all(|word| text.contains(word))
-    });
-    notes
+    };
+    let found = notes.iter().enumerate().filter(|(_, note)| matches(note));
+    found.map(|(index, _)| index).collect()
 }
 
 export_module!(Search);

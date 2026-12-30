@@ -20,6 +20,10 @@ unsafe extern "C" fn run_command(_ctx: *mut c_void, _id: *const u8, len: usize) 
 
 unsafe extern "C" fn request_repaint(_ctx: *mut c_void) {}
 
+unsafe extern "C" fn service_changed(_ctx: *mut c_void, _service: *const u8, _len: usize) -> i32 {
+    status::OK
+}
+
 fn table() -> HostApi {
     HostApi {
         size: HostApi::SIZE,
@@ -28,6 +32,7 @@ fn table() -> HostApi {
         call_service,
         run_command,
         request_repaint,
+        service_changed,
     }
 }
 

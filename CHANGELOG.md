@@ -23,7 +23,8 @@ Notable changes to modshell. The format follows
   its service `notes.store`.
 - `search`: a module on egui 0.35 that searches the notes and opens them.
 - `crashy`: a module that fails on purpose, to see how the shell copes.
-- Modules can call each other's services and run each other's commands.
+- Modules can call each other's services and run each other's commands. A module can report that its service
+  changed, and the modules that use it are told. `search` uses this instead of asking in every frame.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.
 - `cargo xtask measure` measures frame times, memory and startup. `FINDINGS.md` has the results, and what
   the prototype showed.

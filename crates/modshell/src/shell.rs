@@ -190,7 +190,8 @@ impl Shell {
                 }
             }
         }
-        // Modules can run commands too, while they draw or answer a command.
+        self.panels.catalogue.deliver_changes();
+        // Modules can run commands too, whenever they are called.
         for panel_id in self.panels.catalogue.take_panels_to_show() {
             self.show_panel(ui.ctx(), &panel_id);
         }

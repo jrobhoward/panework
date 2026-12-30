@@ -524,6 +524,20 @@ fn search____result_clicked____opens_the_note() {
 }
 
 #[test]
+fn search____notes_change_afterwards____results_follow() {
+    let mut window = Window::with_both_modules();
+    window.click(SEARCH);
+    window.type_text("pears");
+
+    window.click(EDITOR);
+    window.type_text("pears");
+    window.click(RESULT);
+
+    // Without the result there would be nothing to click, and the search panel would have the focus.
+    assert_eq!(window.focused(), ["notes.main"]);
+}
+
+#[test]
 fn search____notes_panel_was_closed____result_opens_it() {
     let mut window = Window::with_both_modules();
     window.click(EDITOR);

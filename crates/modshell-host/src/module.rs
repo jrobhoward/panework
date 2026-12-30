@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::Context;
-use modshell_abi::message::CommandRequest;
+use modshell_abi::message::{CommandRequest, ServiceChange};
 use modshell_abi::{FrameIn, FrameOut, decode, encode, message};
 use rustbridge_consumer::{
     ConsumerResult, LifecycleState, LogCallbackFn, LogLevel, NativePlugin, NativePluginLoader,
@@ -130,6 +130,14 @@ impl Module {
     /// `request` is an encoded `ServiceRequest`.
     pub(crate) fn service(&self, request: &[u8]) -> Result<Vec<u8>, HostError> {
         self.call(message::SERVICE, request)
+    }
+
+    pub(crate) fn service_changed(&self, service: &str) -> Result<(), HostError> {
+        let change = ServiceChange {
+            service: service.to_owned(),
+        };
+        let request = encode(&change).map_err(|error| self.error(error))?;
+        self.call(message::SERVICE_CHANGED, &request).map(drop)
     }
 
     pub(crate) fn save_state(&self) -> Result<Vec<u8>, HostError> {

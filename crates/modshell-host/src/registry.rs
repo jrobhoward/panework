@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
@@ -25,6 +25,8 @@ pub(crate) struct Registry {
     problems: RefCell<Vec<Problem>>,
     /// Panels that commands want to be shown.
     to_show: RefCell<Vec<String>>,
+    /// Services that changed, and whose users don't know it yet.
+    changed: RefCell<BTreeSet<String>>,
 }
 
 /// A usable module.
@@ -34,6 +36,8 @@ pub(crate) struct Entry {
     slot: RefCell<Slot>,
     /// Whether the saved state may be replaced. Not if it could be neither used nor moved away.
     may_save: Cell<bool>,
+    /// Whether the users of its services were told that it failed.
+    failure_told: Cell<bool>,
 }
 
 #[derive(Clone)]
@@ -52,6 +56,7 @@ impl Entry {
             bundle,
             slot: RefCell::new(Slot::Idle),
             may_save: Cell::new(true),
+            failure_told: Cell::new(false),
         }
     }
 
@@ -103,6 +108,7 @@ impl Registry {
             entries,
             problems: RefCell::new(problems),
             to_show: RefCell::default(),
+            changed: RefCell::default(),
         });
         REGISTRIES.with(|registries| {
             registries.borrow_mut().insert(id, Rc::downgrade(&registry));
@@ -236,6 +242,62 @@ impl Registry {
             self.ctx.request_repaint();
         }
         result
+    }
+
+    /// Notes that a service of the calling module changed. Returns a code from [`status`].
+    pub(crate) fn service_changed(&self, caller: usize, service: &str) -> i32 {
+        let caller = &self.entries[caller].manifest;
+        if !caller.provides.iter().any(|p| p.service == service) {
+            warn!(module = %caller.id, service, "reported a change of a service that it does not provide");
+            return status::NOT_FOUND;
+        }
+        self.changed.borrow_mut().insert(service.to_owned());
+        // The change is passed on at the end of a frame, and there may be none under way.
+        self.ctx.request_repaint();
+        status::OK
+    }
+
+    /// Tells the loaded modules which of the services they use have changed. Not while a module runs.
+    pub(crate) fn deliver_changes(&self) {
+        for entry in &self.entries {
+            let has_failed = entry.loaded().is_some_and(|module| module.has_failed());
+            if has_failed && !entry.failure_told.replace(true) {
+                let services = entry.manifest.provides.iter();
+                let services = services.map(|provided| provided.service.clone());
+                self.changed.borrow_mut().extend(services);
+            }
+        }
+        // What modules change in response is left for the next time, so that this always ends.
+        let changed = self.changed.take();
+        for service in &changed {
+            for entry in &self.entries {
+                let mut requires = entry.manifest.requires.iter();
+                if requires.any(|required| required.service == *service) {
+                    self.tell(entry, service);
+                }
+            }
+        }
+    }
+
+    /// Tells a module about a changed service, if it is loaded.
+    fn tell(&self, entry: &Entry, service: &str) {
+        let Some(module) = entry.loaded() else {
+            return;
+        };
+        if module.has_failed() {
+            return;
+        }
+        if let Err(error) = module.service_changed(service) {
+            let id = &entry.manifest.id;
+            if module.has_failed() {
+                self.report(id, error);
+            } else {
+                // Modules built before this message existed don't know it.
+                debug!(module = %id, service, "was not told about a change: {error}");
+            }
+        }
+        // The panels may show something else now.
+        self.ctx.request_repaint();
     }
 
     /// Passes a request from one module to the one that provides the service. The error is a code from

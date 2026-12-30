@@ -47,6 +47,7 @@ impl HostContext {
             call_service,
             run_command,
             request_repaint,
+            service_changed,
         }
     }
 }
@@ -165,6 +166,22 @@ unsafe extern "C" fn request_repaint(ctx: *mut c_void) {
             status::OK
         })
     };
+}
+
+/// # Safety
+///
+/// `ctx` is the one from the module's table. `service` is null or points to `len` bytes.
+unsafe extern "C" fn service_changed(ctx: *mut c_void, service: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the name unchanged until this function returns.
+    let service = unsafe { bytes(service, len) }.and_then(|name| str::from_utf8(name).ok());
+    let body = |context: &HostContext| {
+        with_registry(context, |registry, module| match service {
+            Some(service) => registry.service_changed(module, service),
+            None => status::INTERNAL,
+        })
+    };
+    // SAFETY: passed on from the caller.
+    unsafe { with_context(ctx, body) }
 }
 
 #[cfg(test)]

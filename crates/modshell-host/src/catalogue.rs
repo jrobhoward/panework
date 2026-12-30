@@ -151,6 +151,13 @@ impl Catalogue {
         self.registry.take_panels_to_show()
     }
 
+    /// Tells modules which of the services they use have changed since the last time. A module that fails
+    /// in response is listed as a problem. Call it after every frame, before
+    /// [`Catalogue::take_panels_to_show`].
+    pub fn deliver_changes(&self) {
+        self.registry.deliver_changes();
+    }
+
     /// Saves the state of all loaded modules. A failure is listed as a problem.
     pub fn save(&self) {
         self.registry.save();

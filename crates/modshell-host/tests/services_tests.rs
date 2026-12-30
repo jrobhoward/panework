@@ -207,3 +207,96 @@ fn restore____state_is_refused____is_kept_under_another_name() {
         "{problems:?}"
     );
 }
+
+/// Like [`PEER`], with commands that report a change and fail.
+const ANNOUNCER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+    "provides": [{ "service": "peer.relay", "version": "1.0.0" }],
+    "contributes": { "commands": [
+        { "id": "peer.announce", "title": "A" },
+        { "id": "peer.panic", "title": "P" }
+    ] } }"#;
+
+impl Fixture {
+    /// With a peer that can report a change. The caller is loaded, the peer is not.
+    fn with_announcer() -> Self {
+        let modules = ModulesDir::new()
+            .with_module_as("caller", "crashy", CALLER)
+            .with_module_as("peer", "crashy", ANNOUNCER);
+        let state = TempDir::new().unwrap();
+        let catalogue = scan(&modules, &state);
+        catalogue.create_panel("caller.main").unwrap();
+        Self {
+            catalogue,
+            modules,
+            state,
+        }
+    }
+}
+
+#[test]
+fn deliver_changes____changed_twice____users_hear_it_once() {
+    let fixture = Fixture::with_announcer();
+
+    fixture.catalogue.run_command("peer.announce").unwrap();
+    fixture.catalogue.run_command("peer.announce").unwrap();
+    fixture.catalogue.save();
+    assert_eq!(fixture.saved("caller"), None);
+    fixture.catalogue.deliver_changes();
+    fixture.catalogue.deliver_changes();
+
+    assert_eq!(fixture.answer(), "peer.relay changed, number 1");
+    assert_eq!(fixture.problems(), Vec::<String>::new());
+}
+
+#[test]
+fn deliver_changes____user_not_loaded____stays_unloaded() {
+    let mut fixture = Fixture::with_announcer();
+    fixture.restart();
+
+    fixture.catalogue.run_command("peer.announce").unwrap();
+    fixture.catalogue.deliver_changes();
+
+    assert!(!fixture.catalogue.is_loaded("caller"));
+}
+
+#[test]
+fn deliver_changes____provider_failed____users_hear_it_once() {
+    let fixture = Fixture::with_announcer();
+
+    fixture.catalogue.run_command("peer.panic").unwrap_err();
+    fixture.catalogue.deliver_changes();
+    fixture.catalogue.deliver_changes();
+
+    assert_eq!(fixture.answer(), "peer.relay changed, number 1");
+}
+
+#[test]
+fn deliver_changes____service_not_provided____is_refused() {
+    let caller = CALLER.replace("caller.peer-refuse", "caller.announce");
+    let fixture = Fixture::new(&caller);
+
+    fixture.catalogue.run_command("caller.announce").unwrap();
+    fixture.catalogue.deliver_changes();
+
+    assert_eq!(fixture.answer(), "not found");
+}
+
+#[test]
+fn deliver_changes____user_panics____is_a_problem_and_others_go_on() {
+    let rename = |manifest: &str| manifest.replace("peer.relay", "peer.fatal");
+    let modules = ModulesDir::new()
+        .with_module_as("caller", "crashy", &rename(CALLER))
+        .with_module_as("peer", "crashy", &rename(ANNOUNCER));
+    let state = TempDir::new().unwrap();
+    let catalogue = scan(&modules, &state);
+    catalogue.create_panel("caller.main").unwrap();
+
+    // A provider that fails counts as a change of its service.
+    catalogue.run_command("peer.panic").unwrap_err();
+    catalogue.deliver_changes();
+    catalogue.deliver_changes();
+
+    let problems = catalogue.problems();
+    let sources: Vec<&str> = problems.iter().map(|p| p.source.as_str()).collect();
+    assert_eq!(sources, ["peer", "caller"]);
+}
