@@ -56,9 +56,9 @@ pub(crate) enum Step {
     Save(&'static str),
     /// The user closes a panel.
     Close(&'static str),
-    /// The user clicks "Call itself" in the panel `a.main`.
-    CallItself,
-    /// The user drags "Drag me" in that panel to its middle.
+    /// The user clicks "Call itself" in a panel.
+    CallItself(&'static str),
+    /// The user drags "Drag me" in the panel `a.main` to its middle.
     Drag,
     /// Nothing happens for a while.
     Idle,
@@ -132,7 +132,7 @@ const STEPS: &[Entry] = &[
     see(See::Drawn, "true"),
     act(Step::Idle, ""),
     see(See::Drawn, "false"),
-    act(Step::CallItself, "busy"),
+    act(Step::CallItself("a.main"), "busy"),
     see(See::Drawn, "true"),
     act(Step::Drag, "the drag ended, accepted: true"),
     act(Step::Run("drag-other"), "the drag ended, accepted: true"),
@@ -217,6 +217,13 @@ const STEPS: &[Entry] = &[
     see(See::CanUndo("a.main"), "false"),
     act(Step::Run("modify"), NOT_FOUND),
     act(Step::Run("open-copy"), COPY),
+    // The panels of a module share its state. The first click also moves the pointer from one to the other.
+    act(Step::CallItself(COPY), "busy"),
+    see(See::Drawn, "true"),
+    act(Step::Idle, "busy"),
+    see(See::Drawn, "false"),
+    act(Step::CallItself(COPY), "busy"),
+    see(See::Drawn, "true"),
     see(See::Title(COPY), "Copy, false"),
     act(Step::Run("offer-copy"), "done"),
     see(See::CanUndo(COPY), "true"),

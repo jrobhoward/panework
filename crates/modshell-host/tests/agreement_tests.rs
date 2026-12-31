@@ -9,7 +9,7 @@
 use std::time::{Duration, Instant};
 use std::{fs, mem, thread};
 
-use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};
+use egui::{Context, Event, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
 use modshell_host::{
     Catalogue, DialogChoice, DialogContent, Panel, StandardCommand, StateDir, Trust,
 };
@@ -29,16 +29,19 @@ const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0",
             { "id": "peer.deselect", "title": "T" }],
         "panels": [{ "id": "peer.main", "title": "Main" }] } }"#;
 
-/// Places in the panel `a.main`.
+/// Places in the panels.
 const CALL_ITSELF: Pos2 = pos2(25.0, 71.0);
 const DRAG_ME: Pos2 = pos2(25.0, 92.0);
 const MIDDLE: Pos2 = pos2(400.0, 300.0);
+/// How far the copy is to the right of the first panel.
+const COPY_X: f32 = 800.0;
 
-/// The shell shows the panel `a.main` all the time.
+/// The shell shows the panel `a.main` all the time, and the first copy of the other one to the right of it.
 struct Shell {
     ctx: Context,
     catalogue: Catalogue,
     panel: Panel,
+    copy: Option<Panel>,
     /// How many frames of the panel there were at the last look.
     frames: u64,
     time: f64,
@@ -57,6 +60,7 @@ impl Shell {
         let catalogue = Catalogue::scan(&ctx, modules.path(), Trust::Anyone, dir);
         let mut shell = Self {
             panel: catalogue.create_panel("a.main").unwrap(),
+            copy: None,
             ctx,
             catalogue,
             frames: 0,
@@ -71,12 +75,19 @@ impl Shell {
     fn frame(&mut self, events: Vec<Event>) {
         self.time += 1.0 / 60.0;
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 600.0))),
             time: Some(self.time),
             events,
             ..RawInput::default()
         };
-        let mut output = self.ctx.run_ui(input, |ui| self.panel.show(ui));
+        let left = Rect::from_min_size(Pos2::ZERO, vec2(COPY_X, 600.0));
+        let mut output = self.ctx.run_ui(input, |ui| {
+            ui.scope_builder(UiBuilder::new().max_rect(left), |ui| self.panel.show(ui));
+            if let Some(copy) = &mut self.copy {
+                let right = left.translate(vec2(COPY_X, 0.0));
+                ui.scope_builder(UiBuilder::new().max_rect(right), |ui| copy.show(ui));
+            }
+        });
         output.textures_delta.clear();
         self.catalogue.show_drag();
         self.catalogue.deliver_changes();
@@ -112,9 +123,20 @@ impl Stage for Shell {
                 undone.unwrap();
             }
             Step::Save(id) => catalogue.save_panel(id).unwrap(),
-            Step::Close(id) => catalogue.close_panel(id),
-            Step::CallItself => {
-                for event in click(CALL_ITSELF) {
+            Step::Close(id) => {
+                self.copy = None;
+                self.catalogue.close_panel(id);
+            }
+            Step::CallItself(id) => {
+                let mut place = CALL_ITSELF;
+                if id != "a.main" {
+                    place.x += COPY_X;
+                    if self.copy.is_none() {
+                        self.copy = Some(catalogue.create_panel(id).unwrap());
+                        self.settle();
+                    }
+                }
+                for event in click(place) {
                     self.frame(vec![event]);
                 }
             }

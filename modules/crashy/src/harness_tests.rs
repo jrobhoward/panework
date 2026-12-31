@@ -18,7 +18,7 @@ struct Stand {
 impl Stage for Stand {
     fn act(&mut self, step: Step) {
         match step {
-            Step::CallItself => self.test.panel(MAIN).click("Call itself"),
+            Step::CallItself(id) => self.test.panel(id).click("Call itself"),
             Step::Drag => {
                 let middle = pos2(400.0, 300.0);
                 let dragged = self.test.panel(MAIN).drag("Drag me", middle);
