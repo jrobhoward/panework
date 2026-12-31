@@ -210,11 +210,15 @@ it looks good. The single steps were not recorded.
 - A panel that failed showed its error below its own place for one frame. In a tab nobody could see that, but the window
   with options grew by it. The error has the place of the panel now.
 - winit 0.30 does not say on Linux whether the desktop is light or dark. The XDG desktop portal does. KDE Plasma 6.6
-  answered "dark" on the computer above. A change while the shell runs was not tried.
+  answered "dark" on the computer above. With a small program in place of the portal, the shell followed a change to
+  light while it was running. A change in the settings of a real desktop was not tried.
+- eframe fills the window with almost black before each frame, with any colors. In a light shell, that showed at the
+  rounded corners of tabs. Pictures without a window did not show it. The shell uses the color of panels now.
 - Six runs with random clicks and keys, 2306 steps in all with seven modules, led to no panic, and the shell went idle
   afterwards each time.
 
-Tried in tests, and in pictures drawn without a window, on Linux. Nobody has used it in a window yet.
+Tried in tests, in pictures drawn without a window, and by starting the program in a KWin session without a screen, all
+on Linux. Nobody has used it in a window yet.
 
 ## Input methods and several monitors
 

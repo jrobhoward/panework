@@ -2715,6 +2715,17 @@ fn options____changed____count_at_once_and_after_a_restart() {
     assert!(saved_appearance(&window).contains("light"));
 }
 
+#[rstest]
+#[case::light(egui::Visuals::light())]
+#[case::dark(egui::Visuals::dark())]
+fn clear_color____any_theme____is_the_color_of_panels(#[case] visuals: egui::Visuals) {
+    let window = Window::new(ModulesDir::new());
+
+    let color = window.shell.clear_color(&visuals);
+
+    assert_eq!(color, visuals.panel_fill.to_normalized_gamma_f32());
+}
+
 /// On other systems, winit says it.
 #[cfg(target_os = "linux")]
 #[rstest]

@@ -979,6 +979,12 @@ pub(crate) fn dock_style(ui: &Ui) -> Style {
 }
 
 impl App for Shell {
+    /// What shows where nothing is drawn, such as at the rounded corners of tabs. It would be almost black otherwise, also
+    /// with light colors.
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        visuals.panel_fill.to_normalized_gamma_f32()
+    }
+
     fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
         self.follow_file_dialogs(|dialog| file_dialog::open(dialog, ctx, frame));
         self.before_frame(ctx);
