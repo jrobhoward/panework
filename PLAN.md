@@ -122,6 +122,7 @@ modshell/
     scene/                    draws in 3D, with another wgpu version than the shell
     crashy/                   panics on demand
     tags/                     the tags of the historian, as a tree
+    alarms/                   the alarms of the historian, as a list
     trend/                    charts of the values of the historian
     table/                    the values of a chart as numbers, and as CSV files
     source/                   the values of the historian, on a thread of its own; no panel

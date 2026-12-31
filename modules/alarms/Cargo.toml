@@ -1,0 +1,44 @@
+# A workspace of its own, to prove that modules build independently of the shell.
+[workspace]
+
+[package]
+name = "alarms"
+description = "A modshell module: the alarms of the data historian"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+historian-data = { path = "../../libs/historian-data", version = "0.1.0" }
+jiff = { version = "1.1", default-features = false, features = [
+    "std",
+    "tz-system",
+    "tzdb-bundle-platform",
+    "tzdb-zoneinfo",
+] }
+modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
+rustbridge = "3.2"
+
+[dev-dependencies]
+modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
+rstest = "0.26"
+
+# The same as in the shell's workspace.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+await_holding_lock = "deny"
+undocumented_unsafe_blocks = "warn"
+cognitive_complexity = "warn"
+exhaustive_enums = "warn"
+cast_possible_truncation = "warn"
+cast_ptr_alignment = "warn"

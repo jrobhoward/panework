@@ -1,0 +1,185 @@
+//! The panel, without the shell and without a source.
+#![allow(non_snake_case)]
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use modshell_sdk::testing::Harness;
+use rstest::rstest;
+
+use super::*;
+
+const PANEL: &str = "alarms.main";
+
+fn alarm(name: &str, state: AlarmState) -> Alarm {
+    Alarm {
+        name: name.to_owned(),
+        state,
+        value: "160".to_owned(),
+        changed: Some(0),
+    }
+}
+
+fn harness() -> Harness<Alarms> {
+    let module = Alarms {
+        zone: TimeZone::UTC,
+        ..Alarms::default()
+    };
+    Harness::with_module(module, include_str!("../module.json"))
+}
+
+/// A source with these alarms, which it also acknowledges. The test can look at them and change them.
+fn serve(test: &mut Harness<Alarms>, alarms: Vec<Alarm>) -> Rc<RefCell<Vec<Alarm>>> {
+    let alarms = Rc::new(RefCell::new(alarms));
+    let shared = Rc::clone(&alarms);
+    test.serve(ALARM_SERVICE, move |method, request| {
+        let mut alarms = shared.borrow_mut();
+        if method == ALARMS {
+            let alarms = alarms.clone();
+            return Ok(AlarmList { alarms }.encode());
+        }
+        assert_eq!(method, ACKNOWLEDGE);
+        let name = String::from_utf8(request.to_vec()).unwrap();
+        let alarm = alarms.iter_mut().find(|alarm| alarm.name == name);
+        let Some(alarm) = alarm.filter(|alarm| alarm.state.is_new()) else {
+            return Err(ServiceError::new("there is nothing to acknowledge"));
+        };
+        alarm.state = AlarmState::Acknowledged;
+        Ok(Vec::new())
+    });
+    alarms
+}
+
+#[test]
+fn panel____several_alarms____most_urgent_ones_are_at_the_top() {
+    let mut test = harness();
+    let alarms = [
+        ("a", AlarmState::Normal),
+        ("b", AlarmState::Acknowledged),
+        ("c", AlarmState::Cleared),
+        ("d", AlarmState::Active),
+    ];
+    serve(
+        &mut test,
+        alarms.map(|(name, state)| alarm(name, state)).into(),
+    );
+
+    let panel = test.panel(PANEL);
+
+    let text = panel.text();
+    assert!(panel.shows("2 of 4 active, 2 to acknowledge"), "{text}");
+    let names = text.lines().filter(|line| line.len() == 1);
+    assert_eq!(names.collect::<Vec<_>>(), ["d", "c", "b", "a"]);
+    assert!(panel.shows("1970-01-01 00:00:00"));
+    assert_eq!(
+        text.matches("Acknowledge\n").count() + usize::from(text.ends_with("Acknowledge")),
+        2
+    );
+    assert_eq!(test.status().as_deref(), Some("Alarms to acknowledge: 2"));
+}
+
+#[test]
+fn click____acknowledge____has_the_source_do_it() {
+    let mut test = harness();
+    let alarms = serve(&mut test, vec![alarm("pressure", AlarmState::Active)]);
+
+    test.panel(PANEL).click("Acknowledge");
+    assert_eq!(alarms.borrow()[0].state, AlarmState::Acknowledged);
+    test.service_changed(ALARM_SERVICE);
+
+    let mut panel = test.panel(PANEL);
+    assert!(
+        panel.shows("1 of 1 active, 0 to acknowledge"),
+        "{}",
+        panel.text()
+    );
+    panel.check_current();
+    assert_eq!(test.status(), None);
+}
+
+/// Somebody else was faster, for example.
+#[test]
+fn click____source_refuses____says_why() {
+    let mut test = harness();
+    let alarms = serve(&mut test, vec![alarm("pressure", AlarmState::Active)]);
+    test.panel(PANEL);
+    alarms.borrow_mut()[0].state = AlarmState::Normal;
+
+    test.panel(PANEL).click("Acknowledge");
+    let reason = "pressure was not acknowledged: there is nothing to acknowledge.";
+    assert!(test.panel(PANEL).shows(reason));
+    // The next one works.
+    alarms.borrow_mut()[0].state = AlarmState::Active;
+    test.panel(PANEL).click("Acknowledge");
+
+    assert!(!test.panel(PANEL).shows(reason));
+}
+
+#[test]
+fn click____answer_takes_its_time____button_can_not_be_used_again() {
+    let mut test = harness();
+    test.panel(PANEL);
+    let request = test.requests().remove(0);
+    let list = AlarmList {
+        alarms: vec![alarm("pressure", AlarmState::Active)],
+    };
+    test.answer(request.id, Ok(list.encode()));
+
+    test.panel(PANEL).click("Acknowledge");
+    test.panel(PANEL).check_current();
+    let requests = test.requests();
+    assert_eq!(
+        (requests.len(), &requests[0].request[..]),
+        (1, &b"pressure"[..])
+    );
+    assert!(!test.panel(PANEL).widget("Acknowledge").enabled);
+    test.answer(requests[0].id, Ok(Vec::new()));
+
+    assert!(test.panel(PANEL).widget("Acknowledge").enabled);
+}
+
+/// The old alarms stay until the new ones are there, so that nothing flickers.
+#[test]
+fn service_changed____panel_is_closed____status_line_follows() {
+    let mut test = harness();
+    let alarms = serve(&mut test, vec![alarm("pressure", AlarmState::Normal)]);
+    assert!(test.panel(PANEL).shows("0 of 1 active"));
+    assert_eq!(test.status(), None);
+    test.panel(PANEL).close();
+
+    alarms.borrow_mut()[0].state = AlarmState::Active;
+    test.service_changed(ALARM_SERVICE);
+
+    assert_eq!(test.status().as_deref(), Some("Alarms to acknowledge: 1"));
+}
+
+#[test]
+fn panel____no_alarms_to_be_had____says_why_and_can_try_again() {
+    let mut test = harness();
+    test.panel(PANEL);
+    assert!(test.panel(PANEL).shows("Waiting for the alarms…"));
+    let request = test.requests().remove(0);
+    test.answer(request.id, Err(ServiceError::new("the node is away")));
+
+    let text = "There are no alarms to show: the node is away.";
+    assert!(test.panel(PANEL).shows(text));
+    test.panel(PANEL).click("Try again");
+    let request = test.requests().remove(0);
+    test.answer(request.id, Ok(b"nonsense".to_vec()));
+    assert!(
+        test.panel(PANEL)
+            .shows("There are no alarms to show: the data can't be read.")
+    );
+    serve(&mut test, Vec::new());
+    test.service_changed(ALARM_SERVICE);
+
+    assert!(test.panel(PANEL).shows("0 of 0 active"));
+}
+
+#[rstest]
+#[case(1_798_735_253_721_000, "2026-12-31 16:40:53")]
+#[case(-1, "1969-12-31 23:59:59")]
+#[case(Time::MAX, "")]
+fn time_text____time____is_local_or_empty(#[case] time: Time, #[case] expected: &str) {
+    assert_eq!(time_text(time, &TimeZone::UTC), expected);
+}

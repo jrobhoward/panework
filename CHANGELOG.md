@@ -77,6 +77,8 @@ Notable changes to modshell. The format follows
   each point of a chart. If the connection to the database is lost, it says so and tries again. Its password is kept in
   the keychain of the system, and the connection can be encrypted. `docs/POSTGRES.md` has the tables, and a tool that
   fills them with made-up values.
+- `alarms`: a module that lists the alarms of a node of bulkhead, and acknowledges them. The status line says how many
+  wait for that.
 - `source` can also follow the current values of a node of bulkhead, over HTTP. They go on after the stored ones, with a
   gap while the node or a device is away. `docs/BULKHEAD.md` has more.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
