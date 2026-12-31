@@ -21,7 +21,7 @@ macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tri
 kind) passed on Linux. The tasks of phase 11 are done: services can answer later,
 and the shell shows dialogs, progress and notifications for modules. Nobody has gone through its gate yet.
 The tasks of phase 12 are done too: shortcuts, standard commands such as Save and Undo, a search for commands, and menus
-from the keyboard. Nobody has gone through its gate yet.
+from the keyboard. Nobody has gone through its gate yet. Phase 13 (historian with made-up data) has been started.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
@@ -74,7 +74,8 @@ These hold the design together. Do not break one without asking.
 - **Use the published `rustbridge` crates, unmodified.** If something seems to need a change there,
   stop and propose it. Do not fork it or edit `~/git/rustbridge`.
 - **Modules stay outside the shell's workspace**, each with its own `Cargo.lock`. The root manifest
-  must `exclude` `spike` and each directory in `modules/`.
+  must `exclude` `spike` and each directory in `modules/` and `libs/`. `libs/` holds what several modules share. It must
+  not depend on the shell or on egui, and the shell must not depend on it.
 
 ## FFI safety
 

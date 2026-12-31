@@ -1,8 +1,15 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]
-# Separate workspaces, each with its own lock file. Add each directory in `modules/` here.
-exclude = ["spike", "modules/crashy", "modules/notes", "modules/scene", "modules/search"]
+# Separate workspaces, each with its own lock file. Add each directory in `modules/` and `libs/` here.
+exclude = [
+    "spike",
+    "libs/historian-data",
+    "modules/crashy",
+    "modules/notes",
+    "modules/scene",
+    "modules/search",
+]
 
 [workspace.package]
 version = "0.1.0"

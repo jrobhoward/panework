@@ -55,6 +55,7 @@ Notable changes to modshell. The format follows
   `Edit/Search notes`. `notes`, `search` and `crashy` need this service.
 - F10 opens the menus from the keyboard. Ctrl+Shift+P (Command on macOS), or `Help/Find command…`, finds a command or a
   panel by its name and runs it. No module can have these keys. A note that is opened in a tab can be typed into at once.
+- `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.

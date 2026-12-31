@@ -18,7 +18,7 @@ bundle  Build the modules in release mode and bundle them into target/modules. N
 run     Do the same, then open the shell with these modules.
 measure Do the same, then print frame times, memory and startup times. Takes about a minute.
 check   Run formatting, lints, tests, documentation, dependency policy and the MSRV check, in the
-        workspace and in each module. Needs cargo-deny and the Rust 1.95 toolchain.";
+        workspace, in what modules share, and in each module. Needs cargo-deny and the Rust 1.95 toolchain.";
 
 /// Arguments for `cargo`, one line per check. `CONFIG` stands for the path of `deny.toml`.
 const CHECKS: &[&[&str]] = &[
@@ -173,8 +173,9 @@ fn check() -> Result<()> {
     let root = root()?;
     let config = root.join("deny.toml");
     let mut failed = Vec::new();
-    let mut workspaces = modules(&root)?;
-    workspaces.insert(0, root.clone());
+    let mut workspaces = vec![root.clone()];
+    workspaces.extend(crates_in(&root.join("libs"))?);
+    workspaces.extend(modules(&root)?);
     for dir in workspaces {
         let more = if dir == root {
             SDK_CHECKS
@@ -209,15 +210,19 @@ fn root() -> Result<PathBuf> {
 
 /// The directory of each module, sorted.
 fn modules(root: &Path) -> Result<Vec<PathBuf>> {
-    let mut modules = Vec::new();
-    for entry in fs::read_dir(root.join("modules"))? {
+    crates_in(&root.join("modules"))
+}
+
+fn crates_in(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut crates = Vec::new();
+    for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.join("Cargo.toml").is_file() {
-            modules.push(path);
+            crates.push(path);
         }
     }
-    modules.sort();
-    Ok(modules)
+    crates.sort();
+    Ok(crates)
 }
 
 /// Runs `cargo` and tells whether it succeeded.

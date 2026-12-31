@@ -113,6 +113,8 @@ modshell/
     modshell-host/            catalogue, loader, services, UI bridge (library)
     modshell-testing/         helpers for tests that load real modules
     modshell/                 the eframe binary; thin
+  libs/                       for modules only; the shell knows nothing of them. Excluded like the modules
+    historian-data/           what the modules of the historian say to each other, as bytes
   modules/                    each excluded from the workspace, with its own Cargo.lock
     notes/                    egui 0.38
     search/                   egui 0.35
@@ -701,7 +703,9 @@ a long task runs, and the task can be cancelled. A module that fails leaves no d
 with the focus, and those of a module work anywhere. A test types every key that text fields need, and none is lost.
 
 ### Phase 13: historian with made-up data
-Four new modules, on `egui_plot` and `egui_table`. None of them links to another.
+Four new modules, on `egui_plot` and `egui_table`. None of them links to another. They share the crate
+`libs/historian-data` with the types that they send each other, which knows neither the shell nor egui. `notes` and
+`search` write such types twice instead, which is fine for a few fields but not for these.
 
 - [ ] `source` provides a service: which tags there are, and the values of some tags for a time range. It reduces them
       to the lowest and highest for each pixel, on a thread of its own, and answers later. The values are calculated.
