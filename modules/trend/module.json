@@ -8,8 +8,14 @@
     { "service": "shell.status", "version": "^1.0" }
   ],
   "contributes": {
-    "commands": [{ "id": "trend.new", "title": "New chart", "shortcut": "Mod+T" }],
-    "menus": [{ "path": "File/New chart", "command": "trend.new" }],
+    "commands": [
+      { "id": "trend.new", "title": "New chart", "shortcut": "Mod+T" },
+      { "id": "trend.copy", "title": "Duplicate chart", "needs": "historian.view" }
+    ],
+    "menus": [
+      { "path": "File/New chart", "command": "trend.new" },
+      { "path": "File/Duplicate chart", "command": "trend.copy" }
+    ],
     "panels": [{ "id": "trend.chart", "title": "Chart", "dock": "center", "many": true }]
   }
 }

@@ -3,6 +3,9 @@
 //! Each chart is a copy of the panel `trend.chart`. The command `trend.new` opens one with the selected tags. Others
 //! can be dropped on it, as items of the kind `historian.tag`. The values come from the service `historian.source`.
 //!
+//! When the user works with a chart, what it shows becomes the shell's selection, as an item of the kind
+//! `historian.view`. Other modules can follow it, and the command `trend.copy` opens another chart that shows the same.
+//!
 //! Tags with different units are in plots of their own, one above the other. That is easier to read than several scales
 //! in one plot.
 #![forbid(unsafe_code)]
@@ -14,7 +17,7 @@ mod view;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use historian_data::{Message, SERVICE, TAG, Time, VALUES, Values};
+use historian_data::{Message, SERVICE, TAG, Time, VALUES, VIEW, Values, View};
 use modshell_sdk::egui::{CentralPanel, StrokeKind, Ui};
 use modshell_sdk::status_line::NoticeLevel;
 use modshell_sdk::{
@@ -32,6 +35,8 @@ struct Trend {
     charts: BTreeMap<String, Chart>,
     /// Names of the tags that are selected in the shell.
     selected: Vec<String>,
+    /// The chart that is selected in the shell.
+    selected_view: Option<View>,
     clock: Clock,
 }
 
@@ -43,6 +48,7 @@ impl UiModule for Trend {
         let Some(chart) = self.charts.get_mut(panel_id) else {
             return;
         };
+        let before = chart.setup().clone();
         let points = CentralPanel::default().show(ui, |ui| {
             contents(ui, chart, &self.clock);
             view::points(ui)
@@ -59,6 +65,19 @@ impl UiModule for Trend {
             }
             _ => {}
         }
+        let is_clicked = ui.rect_contains_pointer(ui.max_rect())
+            && ui.input(|input| input.pointer.any_pressed());
+        if chart.setup() != &before || is_clicked {
+            let view = view(chart);
+            let item = SelectionItem {
+                kind: VIEW.to_owned(),
+                data: view.encode(),
+            };
+            // The shell tells only the others. If this fails, they go on with what was selected before.
+            let _ = host.set_selection(&[item]);
+            self.selected.clear();
+            self.selected_view = Some(view);
+        }
         if let Some(request) = chart.wanted(points.inner)
             && chart.fetch.needs(&request)
         {
@@ -70,13 +89,17 @@ impl UiModule for Trend {
     }
 
     fn command(&mut self, command_id: &str, host: &Host) {
-        if command_id != "trend.new" {
-            return;
-        }
+        let (tags, range) = match (command_id, &self.selected_view) {
+            ("trend.new", _) => (self.selected.clone(), None),
+            ("trend.copy", Some(view)) => (view.tags.clone(), Some((view.from, view.to))),
+            _ => return,
+        };
         match host.open_panel(CHART) {
             Ok(panel_id) => {
-                let selected = self.selected.clone();
-                self.open(&panel_id, &selected, host);
+                self.open(&panel_id, &tags, host);
+                if let (Some((from, to)), Some(chart)) = (range, self.charts.get_mut(&panel_id)) {
+                    chart.set_range(from, to);
+                }
             }
             Err(error) => {
                 let text = format!("There is no new chart: {error}.");
@@ -107,6 +130,8 @@ impl UiModule for Trend {
 
     fn selection_changed(&mut self, items: &[SelectionItem], _host: &Host) {
         self.selected = names(items);
+        let view = items.iter().find(|item| item.kind == VIEW);
+        self.selected_view = view.and_then(|item| View::decode(&item.data).ok());
     }
 
     fn panel_closed(&mut self, panel_id: &str, _host: &Host) {
@@ -163,6 +188,17 @@ fn add(chart: &mut Chart, tags: &[String], host: &Host) {
         let text = format!("A chart shows {MAX_LINES} tags at most. {left_out} had no place.");
         // If this fails, the user still sees which ones are there.
         let _ = host.notify(NoticeLevel::Info, &text);
+    }
+}
+
+/// What others are told about this chart.
+fn view(chart: &Chart) -> View {
+    let setup = chart.setup();
+    View {
+        title: chart.title(),
+        tags: setup.tags.iter().map(|tag| tag.name.clone()).collect(),
+        from: setup.from,
+        to: setup.to,
     }
 }
 

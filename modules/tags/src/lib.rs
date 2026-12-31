@@ -2,7 +2,7 @@
 //!
 //! The tags come from the service `historian.source`. The selected ones are the shell's selection, as items of the kind
 //! `historian.tag`, and can be dragged to a chart. A folder stands for all tags in it. A drag also holds the names as
-//! text.
+//! text. A double click on a tag runs the command `trend.new`, which opens a chart with it.
 #![forbid(unsafe_code)]
 
 mod tree;
@@ -134,6 +134,8 @@ impl Tags {
                     drag.remove_drop_marker(ui);
                     continue;
                 }
+                // Enter, or a double click. The tags are selected by then.
+                Action::Activate(_) => host.run_command("trend.new"),
                 Action::DragExternal(drag) if !self.is_dragging => {
                     self.is_dragging = true;
                     start_drag(&tree::names(&found, &drag.source), host)

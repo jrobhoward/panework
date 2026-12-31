@@ -308,3 +308,38 @@ fn trend____wheel_and_dragging____change_the_time_range() {
     let change = (moved_to - moved_from) - (zoomed_to - zoomed_from);
     assert!(change.abs() < 10, "{change}");
 }
+
+#[test]
+fn trend____chart_is_used____is_selected_and_can_be_copied() {
+    let mut window = Window::new();
+    window.open("listener.main", LISTENER_AT);
+    window.open("tags.main", TAGS);
+    window.click(PRESSURE);
+    window.open_chart();
+    window.frame(vec![Event::PointerMoved(CHART.center())]);
+    window.frame(vec![wheel(100.0)]);
+    window.settle();
+    assert!(window.seen().starts_with(r#"selected ["historian.view"]"#));
+
+    window.catalogue.run_command("trend.copy").unwrap();
+    window.settle();
+
+    let copy = "trend.chart#2";
+    assert_eq!(window.catalogue.take_panels_to_show(), [copy]);
+    assert_eq!(window.chart_tags(copy), window.chart_tags(NEW_CHART));
+    assert_eq!(window.chart_range(copy), window.chart_range(NEW_CHART));
+}
+
+#[test]
+fn tags____double_click____opens_a_chart() {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+
+    for event in click(PRESSURE).into_iter().chain(click(PRESSURE)) {
+        window.frame(vec![event]);
+    }
+    window.settle();
+
+    assert_eq!(window.catalogue.take_panels_to_show(), [NEW_CHART]);
+    assert_eq!(window.chart_tags(NEW_CHART), ["Line 1/Boiler/Pressure"]);
+}
