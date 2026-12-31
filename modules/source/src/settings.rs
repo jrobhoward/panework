@@ -64,7 +64,7 @@ impl Page {
             ui.add_space(8.0);
             fields(ui, &mut draft.postgres, &mut self.password);
             if !draft.postgres.encrypted && !draft.postgres.is_local() {
-                ui.label("Without encryption, others in the network can read the values.");
+                ui.label("Without encryption, others in the network can read the values, and may get hold of the password.");
             }
             ui.add_space(8.0);
             is_wanted |= ui.add(Button::new("Connect")).clicked();

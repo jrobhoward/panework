@@ -2,6 +2,7 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver};
+use std::thread;
 use std::time::Instant;
 
 use historian_data::{TagList, Values, ValuesRequest};
@@ -165,6 +166,9 @@ fn serve____server_wants_a_password____is_kept_once_it_has_worked() {
     assert!(keychain.passwords.lock().unwrap().is_empty());
     // The right one is there the next time.
     assert_eq!(connect(Some("right"), &keychain), CONNECTED);
+    while keychain.passwords.lock().unwrap().is_empty() {
+        thread::sleep(Duration::from_millis(1));
+    }
     assert_eq!(connect(None, &keychain), CONNECTED);
 
     let locked = Arc::new(TestKeychain {
@@ -173,11 +177,28 @@ fn serve____server_wants_a_password____is_kept_once_it_has_worked() {
     });
     let refused = connect(None, &locked);
     assert!(is_refused(&refused) && refused.to_string().contains("it is locked"));
+}
+
+#[test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+fn serve____keychain_waits_for_the_user____answers_meanwhile() {
+    let server = Server::with_password("right", "");
+    server.run_sql("postgres", historian_postgres::SCHEMA);
+    let keychain = Arc::new(TestKeychain {
+        is_locked: true,
+        ..TestKeychain::default()
+    });
+    let question = keychain.question.lock().unwrap();
+
+    let fixture = Fixture::with_password(server.port(), Some("right"), &keychain);
+
+    assert_eq!(fixture.next_connection(), Connection::Connecting);
+    assert_eq!(fixture.next_connection(), CONNECTED);
+    assert!(fixture.ask_for_tags().is_ok());
+    // The user does not unlock it.
+    drop(question);
     let problem = Some("it is locked".to_owned());
-    assert_eq!(
-        connect(Some("right"), &locked),
-        Connection::Connected { problem }
-    );
+    assert_eq!(fixture.next_connection(), Connection::Connected { problem });
 }
 
 /// The user may have to unlock the keychain, so it is left alone if possible.

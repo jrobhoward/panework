@@ -67,23 +67,29 @@ impl Access {
         }
     }
 
-    /// Keeps a new password, and returns why that is not possible.
-    async fn keep_password(&mut self) -> Option<String> {
-        let password = self.password.clone().filter(|_| self.is_new)?;
+    /// Keeps a new password, and returns why that is not possible. It goes on if nobody waits for it.
+    fn keep_password(&mut self) -> impl Future<Output = Option<String>> + use<> {
+        let password = self.password.clone().filter(|_| self.is_new);
         self.is_new = false;
-        let write =
-            move |keychain: &dyn Keychain, settings: &Settings| keychain.write(settings, &password);
-        self.with_keychain(write).await.err()
+        let kept = password.map(|password| {
+            self.with_keychain(move |keychain, settings| keychain.write(settings, &password))
+        });
+        async { kept?.await.err() }
     }
 
     /// On another thread, since the keychain blocks the one that it is called on.
-    async fn with_keychain<T: Send + 'static>(
-        &self,
-        action: impl FnOnce(&dyn Keychain, &Settings) -> Result<T, String> + Send + 'static,
-    ) -> Result<T, String> {
+    fn with_keychain<T, F>(&self, action: F) -> impl Future<Output = Result<T, String>> + use<T, F>
+    where
+        T: Send + 'static,
+        F: FnOnce(&dyn Keychain, &Settings) -> Result<T, String> + Send + 'static,
+    {
         let (keychain, settings) = (Arc::clone(&self.keychain), self.settings.clone());
-        let result = spawn_blocking(move || action(&*keychain, &settings)).await;
-        result.unwrap_or_else(|_| Err("it has failed".to_owned()))
+        let result = spawn_blocking(move || action(&*keychain, &settings));
+        async {
+            result
+                .await
+                .unwrap_or_else(|_| Err("it has failed".to_owned()))
+        }
     }
 }
 
@@ -125,10 +131,9 @@ impl Desk<'_> {
                 Ok(reader) => {
                     delay = FIRST_DELAY;
                     self.problem = None;
-                    let problem = self.meanwhile(access.keep_password()).await?;
-                    let connected = Connection::Connected { problem };
+                    let connected = Connection::Connected { problem: None };
                     self.outlet.send(News::Connection(connected));
-                    self.answer(reader).await?
+                    self.answer(reader, access.keep_password()).await?
                 }
                 Err(problem) => problem,
             };
@@ -165,11 +170,28 @@ impl Desk<'_> {
     }
 
     /// Answers questions until the connection is lost, and returns why. `None` when there can't be more questions.
-    async fn answer(&mut self, mut reader: Reader) -> Option<ReadError> {
+    ///
+    /// `keeping` ends once the password is kept, or with the reason why not. The user may have to unlock the keychain
+    /// first, and nobody has to wait for that.
+    async fn answer(
+        &mut self,
+        mut reader: Reader,
+        keeping: impl Future<Output = Option<String>>,
+    ) -> Option<ReadError> {
+        let mut keeping = pin!(keeping);
+        let mut is_keeping = true;
         loop {
             let (number, subject) = select! {
                 problem = reader.lost() => return Some(problem),
                 question = self.questions.recv() => question?,
+                problem = &mut keeping, if is_keeping => {
+                    is_keeping = false;
+                    if problem.is_some() {
+                        let connected = Connection::Connected { problem };
+                        self.outlet.send(News::Connection(connected));
+                    }
+                    continue;
+                }
             };
             let answer = match subject {
                 Subject::Tags => reader.tags().await.map(|tags| tags.encode()),

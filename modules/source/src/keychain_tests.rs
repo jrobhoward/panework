@@ -14,6 +14,8 @@ pub(crate) struct TestKeychain {
     pub(crate) reads: AtomicU32,
     /// Whether it can't be used, as if the user had not unlocked it.
     pub(crate) is_locked: bool,
+    /// Writing waits as long as somebody holds this, as if the user was asked to unlock it.
+    pub(crate) question: Mutex<()>,
 }
 
 impl Keychain for TestKeychain {
@@ -27,6 +29,7 @@ impl Keychain for TestKeychain {
     }
 
     fn write(&self, settings: &Settings, password: &str) -> Result<(), String> {
+        let _question = self.question.lock().unwrap();
         if self.is_locked {
             return Err("it is locked".to_owned());
         }
