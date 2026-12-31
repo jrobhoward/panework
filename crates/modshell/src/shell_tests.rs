@@ -2299,3 +2299,331 @@ fn is_visible____another_tab_in_front____menus_are_not_for_the_hidden_one() {
     window.click_text("Save");
     assert_eq!(window.shell.panels.catalogue.modified_panels(), [FIRST]);
 }
+
+/// Presses keys one after the other, without modifiers. The frames after each give egui time to move the focus.
+fn press(window: &mut Window, keys: &[Key]) {
+    for key in keys {
+        window.key(*key, Modifiers::NONE);
+        window.frame(vec![]);
+        window.frame(vec![]);
+    }
+}
+
+/// The module `m`, with a panel and two menus. One has a submenu, and their items open copies or do nothing.
+const MENUS: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+    "contributes": {
+        "commands": [
+            { "id": "m.open-copy", "title": "Open a copy" }, { "id": "m.modify", "title": "Modify" },
+            { "id": "m.reload", "title": "Reload" }
+        ],
+        "menus": [
+            { "path": "Tools/More/Change", "command": "m.modify" },
+            { "path": "Tools/More/Copy", "command": "m.open-copy" },
+            { "path": "Tools/Last", "command": "m.reload" }
+        ],
+        "panels": [
+            { "id": "m.main", "title": "Main", "open": true },
+            { "id": "m.copies", "title": "Copies", "many": true }
+        ]
+    } }"#;
+
+fn window_with_menus() -> Window {
+    Window::new(ModulesDir::new().with_module_as("m", "crashy", MENUS))
+}
+
+const FIND_COMMAND: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
+
+#[test]
+fn menus____by_keyboard____run_a_command_and_typing_goes_on() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    window.type_text("one");
+    wait(&mut window, 2.0);
+    window.type_text(" two");
+    wait(&mut window, 2.0);
+
+    press(&mut window, &[Key::F10]);
+    assert!(window.shows("New note"));
+    assert!(window.focused().is_empty());
+    // Undo is the first item in the menu Edit.
+    press(&mut window, &[Key::ArrowRight, Key::ArrowDown, Key::Enter]);
+    window.type_text("!");
+
+    assert!(!window.shows("Undo"));
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert_eq!(window.text().as_deref(), Some("one!"));
+}
+
+#[rstest]
+#[case::escape(Key::Escape)]
+#[case::same_key(Key::F10)]
+fn menus____closed_by_keyboard____panel_has_the_focus_again(#[case] close: Key) {
+    let mut window = window_with_modified_note(None);
+
+    press(&mut window, &[Key::F10, Key::ArrowDown, close]);
+    window.type_text("?");
+
+    assert!(!window.shell.menus.is_open());
+    assert!(!window.shows("New note"));
+    assert_eq!(window.focused(), [FIRST]);
+    assert_eq!(window.text().as_deref(), Some("first!?"));
+}
+
+#[test]
+fn menus____left_and_right____go_round_the_bar() {
+    let mut window = window_with_menus();
+    // Only one of these is in each menu.
+    let items = ["Save", "Undo", "Main", "Last", "Find command…"];
+    let open = |window: &mut Window| {
+        let texts = window.texts();
+        // The tab of the panel is called Main as well.
+        let below = |rect: &Rect| rect.top() > MENU_BAR && rect.left() < 400.0;
+        let shown = |item: &&&str| {
+            let mut texts = texts
+                .iter()
+                .filter(|(text, rect)| text == **item && below(rect));
+            let tab = usize::from(**item == "Main");
+            texts.nth(tab).is_some()
+        };
+        items.iter().filter(shown).copied().collect::<Vec<_>>()
+    };
+
+    press(&mut window, &[Key::F10]);
+    let mut seen = vec![open(&mut window)];
+    for _ in 0..items.len() {
+        press(&mut window, &[Key::ArrowRight]);
+        seen.push(open(&mut window));
+    }
+    press(&mut window, &[Key::ArrowLeft]);
+    seen.push(open(&mut window));
+
+    assert_eq!(seen[..5], items.map(|item| vec![item]));
+    assert_eq!(seen[5], ["Save"]);
+    assert_eq!(seen[6], ["Find command…"]);
+}
+
+#[test]
+fn menus____submenu_by_keyboard____opens_and_closes_before_the_bar_moves() {
+    let mut window = window_with_menus();
+    press(&mut window, &[Key::F10, Key::ArrowLeft, Key::ArrowLeft]);
+    assert!(window.shows("More") && !window.shows("Copy"));
+
+    press(&mut window, &[Key::ArrowDown, Key::ArrowRight]);
+    assert!(window.shows("More") && window.shows("Copy"));
+    press(&mut window, &[Key::ArrowLeft]);
+    assert!(window.shows("More"));
+    press(&mut window, &[Key::ArrowRight, Key::ArrowDown, Key::Enter]);
+
+    assert!(!window.shell.menus.is_open());
+    assert_eq!(window.tabs(), ["m.main", "m.copies#1"]);
+    // From an item in a submenu, Right leads on.
+    press(&mut window, &[Key::F10, Key::ArrowLeft, Key::ArrowLeft]);
+    press(
+        &mut window,
+        &[Key::ArrowDown, Key::ArrowRight, Key::ArrowRight],
+    );
+    assert!(window.shows("Find command…") && !window.shows("More"));
+}
+
+#[test]
+fn menus____mouse_rests_on_the_bar____keyboard_still_leads_on() {
+    let mut window = window_with_menus();
+    window.click_text("File");
+    assert!(window.shows("Save"));
+
+    press(&mut window, &[Key::ArrowRight]);
+    assert!(window.shows("Undo") && !window.shows("Save"));
+    // One that moves opens the menu below it.
+    let file = window.place("File");
+    window.frame(vec![Event::PointerMoved(file + vec2(1.0, 0.0))]);
+    window.frame(vec![]);
+
+    assert!(window.shows("Save") && !window.shows("Undo"));
+}
+
+#[test]
+fn menus____next_panel_by_key____are_closed() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+
+    press(&mut window, &[Key::F10, Key::ArrowDown, Key::F6]);
+
+    assert!(!window.shell.menus.is_open());
+    assert_eq!(window.focused().len(), 1);
+}
+
+#[test]
+fn menus____click_on_another_panel____keeps_the_focus_there() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    press(&mut window, &[Key::F10, Key::ArrowDown]);
+
+    window.click(SEARCH);
+    window.click(SEARCH);
+    window.frame(vec![]);
+
+    assert!(!window.shell.menus.is_open());
+    assert_eq!(window.focused(), ["search.results"]);
+}
+
+#[test]
+fn menus____problems____are_reached_by_keyboard() {
+    let mut window = Window::new(ModulesDir::new().with_module("search"));
+
+    press(&mut window, &[Key::F10, Key::ArrowLeft]);
+
+    assert!(window.shows("notes.store"));
+}
+
+#[test]
+fn search_commands____name_typed____runs_the_command() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    window.type_text("apples");
+
+    window.key(Key::P, FIND_COMMAND);
+    assert!(window.focused().is_empty());
+    window.type_text("search");
+    window.frame(vec![]);
+    assert!(window.shows("Search notes") && !window.shows("New note"));
+    press(&mut window, &[Key::Enter]);
+    window.type_text("app");
+
+    assert!(window.shell.search.is_none());
+    assert_eq!(window.focused(), ["search.results"]);
+    assert_eq!(window.text().as_deref(), Some("app"));
+}
+
+#[test]
+fn search_commands____cancelled____typing_goes_on_in_the_panel() {
+    let mut window = window_with_modified_note(None);
+
+    window.key(Key::P, FIND_COMMAND);
+    window.type_text("save");
+    press(&mut window, &[Key::Escape]);
+    window.type_text("?");
+
+    assert!(window.shell.search.is_none());
+    assert_eq!(window.focused(), [FIRST]);
+    assert_eq!(window.text().as_deref(), Some("first!?"));
+}
+
+#[test]
+fn search_commands____standard_command____is_for_the_panel_from_before() {
+    let mut window = window_with_modified_note(None);
+
+    window.key(Key::P, FIND_COMMAND);
+    window.type_text("save");
+    press(&mut window, &[Key::Enter]);
+
+    assert!(window.shell.panels.catalogue.modified_panels().is_empty());
+    assert_eq!(window.focused(), [FIRST]);
+}
+
+#[test]
+fn search_commands____not_possible_now____are_not_offered() {
+    let mut window = window_with_commands(
+        r#"{ "id": "crashy.notify", "title": "Notify" },
+           { "id": "crashy.warn", "title": "Warn", "needs": "x.y" }"#,
+    );
+
+    window.key(Key::P, FIND_COMMAND);
+
+    // Nothing of that kind is selected, and no panel is used.
+    assert!(window.shows("Notify"));
+    assert!(!window.shows("Warn") && !window.shows("Undo"));
+}
+
+#[test]
+fn search_commands____from_the_menu____enter_does_not_choose_at_once() {
+    let mut window = window_with_menus();
+
+    press(
+        &mut window,
+        &[Key::F10, Key::ArrowLeft, Key::ArrowDown, Key::Enter],
+    );
+    assert!(window.shell.search.is_some());
+    assert_eq!(window.tabs(), ["m.main"]);
+    // Up from the first entry leads to the last one, which is the panel.
+    press(&mut window, &[Key::ArrowUp, Key::ArrowDown, Key::Enter]);
+
+    assert!(window.shell.search.is_none());
+    assert_eq!(window.tabs(), ["m.main", "m.copies#1"]);
+}
+
+#[test]
+fn menus_and_search____closed____shell_goes_idle() {
+    let mut window = window_with_menus();
+    let repaint_delay = |window: &mut Window| {
+        // What fades out has to be gone.
+        wait(window, 0.5);
+        window.frame(vec![]).viewport_output[&ViewportId::ROOT].repaint_delay
+    };
+
+    press(&mut window, &[Key::F10, Key::ArrowDown]);
+    let menu_open = repaint_delay(&mut window);
+    press(&mut window, &[Key::Escape]);
+    let menu_closed = repaint_delay(&mut window);
+    window.key(Key::P, FIND_COMMAND);
+    press(&mut window, &[Key::Escape]);
+    let search_closed = repaint_delay(&mut window);
+
+    assert_eq!([menu_open, menu_closed, search_closed], [Duration::MAX; 3]);
+}
+
+#[test]
+fn search_commands____clicked____runs_the_command() {
+    let mut window = window_with_menus();
+
+    window.key(Key::P, FIND_COMMAND);
+    wait(&mut window, 0.5);
+    let texts = window.texts();
+    let row = texts
+        .iter()
+        .find(|(text, _)| text.starts_with("Open a copy"));
+    let row = row.map(|(_, rect)| rect.center());
+    window.click(row.unwrap());
+
+    assert!(window.shell.search.is_none());
+    assert_eq!(window.tabs(), ["m.main", "m.copies#1"]);
+}
+
+#[test]
+fn search_commands____window_closes____question_comes_first() {
+    let mut window = window_with_modified_note(None);
+    window.key(Key::P, FIND_COMMAND);
+
+    assert!(window.close());
+    window.frame(vec![]);
+    press(&mut window, &[Key::P]);
+
+    assert!(window.shell.search.is_none());
+    assert!(window.shows("Save the changes?"));
+}
+
+/// The gate of phase 12, as far as it can be tested without a person.
+#[test]
+fn keyboard____note_written_saved_and_found____without_the_mouse() {
+    let mut window = Window::with_both_modules();
+
+    window.key(Key::N, Modifiers::COMMAND);
+    window.type_text("apples");
+    window.key(Key::N, Modifiers::COMMAND);
+    window.type_text("pears");
+    window.key(Key::O, Modifiers::COMMAND);
+    window.frame(vec![]);
+    window.frame(vec![]);
+    window.key(Key::End, Modifiers::COMMAND);
+    window.type_text(" and plums");
+    assert_eq!(window.shell.panels.catalogue.modified_panels().len(), 1);
+    window.key(Key::S, Modifiers::COMMAND);
+    assert!(window.shell.panels.catalogue.modified_panels().is_empty());
+    window.key(Key::F, Modifiers::COMMAND | Modifiers::SHIFT);
+    window.frame(vec![]);
+    window.type_text("apples");
+    // From the field to the only result.
+    press(&mut window, &[Key::Tab, Key::Enter]);
+
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert_eq!(note(&mut window).as_deref(), Some("apples"));
+}

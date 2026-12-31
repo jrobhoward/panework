@@ -109,6 +109,9 @@ apart from saved notes.
 | 29 | A note in a tab of its own: Ctrl+S saves it, and the mark on the tab goes away. With two such tabs, only the one with the keyboard is saved | | |
 | 30 | Ctrl+Z, also held down, and Ctrl+Shift+Z or Ctrl+Y undo and redo in a note. `Edit/Undo` and `Edit/Redo` do the same, and typing goes on in the note afterwards | | |
 | 31 | In the search panel, Ctrl+F leads to its field. Menu items are grey if the panel can't do them | | |
+| 32 | While typing in a note, F10 opens the menus. The arrow keys, Enter and Escape work in them, also with the mouse resting on the menu bar. Afterwards, typing goes on in the note | | |
+| 33 | Ctrl+Shift+P opens the search for commands. "undo" and Enter undo in the note that was used before. Escape leads back to it | | |
+| 34 | The gate of phase 12: write a note, open it in a tab, change and save it, and find it with the search panel, all without the mouse | | |
 
 ## What is known not to work
 

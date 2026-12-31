@@ -46,7 +46,10 @@ fn insert____item_named_like_a_menu____keeps_both() {
 fn choose(can_run: bool) -> Option<Action> {
     let mut items = Vec::new();
     insert(&mut items, &["File", "Delete note"], run("a"));
-    let menus = Menus { items };
+    let mut menus = Menus {
+        items,
+        bar: Bar::default(),
+    };
     let ctx = Context::default();
     ctx.set_fonts(fonts::definitions());
     let mut chosen = None;
@@ -57,7 +60,7 @@ fn choose(can_run: bool) -> Option<Action> {
         };
         let output = ctx.run_ui(input, |ui| {
             let action = menus.show(ui, &[], &Shortcuts::default(), &|_| can_run);
-            chosen = chosen.take().or(action);
+            chosen = chosen.take().or(action.chosen);
         });
         output.drop_without_applying_deltas();
     };

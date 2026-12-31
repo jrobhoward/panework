@@ -63,7 +63,9 @@
   checked by the compiler.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
   to the shell. Modules never see these keys.
-- The menus can't be opened from the keyboard.
+- Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.
+- The search for commands does not forgive typing errors, does not know other names for a command, and does not list those
+  that can't be used at the moment.
 - The user can't change shortcuts. If two modules want the same one, the order in which they are found decides.
 - `notes` can't find text within a note. Find works in `search`.
 - In `notes`, Undo and Redo can be clicked even if there is nothing to undo.

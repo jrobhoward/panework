@@ -17,6 +17,7 @@ use modshell_host::{
 use modshell_manifest::Dock;
 use tracing::error;
 
+use crate::command_search::{CommandSearch, Outcome};
 use crate::dialogs::Asked;
 use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
@@ -62,6 +63,10 @@ pub(crate) struct Shell {
     window_frame: MarginF32,
     /// What the user is asked before something closes.
     question: Option<Question>,
+    /// The search for commands, while it is shown.
+    search: Option<CommandSearch>,
+    /// What was chosen there. It is done in the next frame, when panels can have the focus again.
+    found: Option<Action>,
     /// The questions of modules that are shown, by the ID of the dialog.
     asked: HashMap<u64, Asked>,
     /// The system's dialogs that are open, by the ID of the dialog.
@@ -177,6 +182,8 @@ impl Shell {
             save_at: None,
             window_frame: MarginF32::ZERO,
             question: None,
+            search: None,
+            found: None,
             asked: HashMap::new(),
             file_dialogs: HashMap::new(),
             notices: Notices::default(),
@@ -245,7 +252,12 @@ impl Shell {
         // Taken out of the input before any panel sees it.
         let shift_f6 = ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::F6));
         let f6 = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F6));
-        if (f6 || shift_f6) && self.question.is_none() {
+        // What is shown over everything else comes first.
+        if self.question.is_some() {
+            self.search = None;
+        }
+        let is_free = self.question.is_none() && self.search.is_none();
+        if (f6 || shift_f6) && is_free {
             self.move_focus(ui.ctx(), shift_f6);
         }
         let focused = self.focused(ui.ctx());
@@ -253,32 +265,33 @@ impl Shell {
             self.last_focused.clone_from(&focused);
         }
         let mut pressed = Vec::new();
-        // A question about closing comes first.
-        if self.question.is_none() {
+        if is_free {
             let offered = self.offered(focused.as_deref());
             pressed = ui.input_mut(|input| self.shortcuts.take(&mut input.events, &offered));
         }
-        if !pressed.is_empty() {
-            // Otherwise a menu would stay open over what the command shows.
-            Popup::close_all(ui.ctx());
+        if self.menus.is_open() {
+            let is_left = self.menus.has_focus() && focused.is_some();
+            // Otherwise a menu would stay open over what the command shows, or over the panel that has the keyboard after
+            // F6 or Tab.
+            if !pressed.is_empty() || is_left || !is_free {
+                Popup::close_all(ui.ctx());
+            }
+            // The same key closes them.
+            pressed.retain(|action| *action != Action::OpenMenus);
         }
         let to_close = mem::take(&mut self.panels.to_close);
         self.close_tabs(ui.ctx(), to_close);
         self.finish_tabs();
         let problems = self.problems(ui.ctx());
         let bar = egui::Panel::top("menu bar");
-        // Opening a menu has taken the focus from the panel.
-        let current = self.last_focused.clone().filter(|id| self.is_visible(id));
+        let current = self.current();
         let offered = self.offered(current.as_deref());
-        let can_run = |action: &Action| match action {
-            Action::RunCommand(command_id) => self.panels.catalogue.can_run_command(command_id),
-            Action::ShowPanel(_) => true,
-            Action::Standard(standard) => offered.contains(standard),
-        };
-        let chosen = bar.show(ui, |ui| {
+        let catalogue = &self.panels.catalogue;
+        let can_run = |action: &Action| can_run(catalogue, &offered, action);
+        let menus = bar.show(ui, |ui| {
             self.menus.show(ui, &problems, &self.shortcuts, &can_run)
         });
-        let chosen = chosen.inner;
+        let menus = menus.inner;
         self.show_status(ui);
         self.panels.catalogue.find_dragged_files();
         self.draw_panels(ui);
@@ -289,12 +302,21 @@ impl Shell {
         for action in pressed {
             self.run(ui.ctx(), &action, focused.as_deref());
         }
-        if let Some(action) = chosen {
+        let found = self.found.take();
+        if (menus.left || found.is_some())
+            && is_free
+            && focused.is_none()
+            && let Some(panel_id) = &current
+        {
+            // The command may still lead to another one.
+            self.show_panel(ui.ctx(), panel_id);
+        }
+        for action in menus.chosen.into_iter().chain(found) {
             self.run(ui.ctx(), &action, current.as_deref());
         }
         self.panels.catalogue.deliver_changes();
-        // A panel would take the keyboard from the question, so it waits.
-        if self.question.is_none() {
+        // A panel would take the keyboard from the question or the search, so it waits.
+        if self.question.is_none() && self.search.is_none() {
             let return_to = self.return_to.take().into_iter();
             // Modules can run commands too, whenever they are called.
             for panel_id in return_to.chain(self.panels.catalogue.take_panels_to_show()) {
@@ -302,9 +324,22 @@ impl Shell {
             }
         }
         self.ask(ui.ctx());
+        self.search_commands(ui.ctx(), current);
         self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx());
+    }
+
+    /// Shows the search for commands, if it is open. `current` is the panel that the user works in.
+    fn search_commands(&mut self, ctx: &Context, current: Option<String>) {
+        let outcome = self.search.as_mut().and_then(|search| search.show(ctx));
+        match outcome {
+            None => return,
+            Some(Outcome::Cancelled) => self.return_to = current,
+            Some(Outcome::Chosen(action)) => self.found = Some(action),
+        }
+        self.search = None;
+        ctx.request_repaint();
     }
 
     /// The standard commands that a panel can do at the moment.
@@ -321,6 +356,11 @@ impl Shell {
         offered
     }
 
+    /// The panel that the user works in. Menus and the search for commands take the focus from it, but are for this one.
+    fn current(&self) -> Option<String> {
+        self.last_focused.clone().filter(|id| self.is_visible(id))
+    }
+
     /// Whether the panel is open, and not behind another tab.
     fn is_visible(&self, panel_id: &str) -> bool {
         let path = self.dock.find_tab_from(|id| id == panel_id);
@@ -335,6 +375,16 @@ impl Shell {
         let catalogue = &self.panels.catalogue;
         match action {
             Action::ShowPanel(panel_id) => self.show_panel(ctx, panel_id),
+            Action::OpenMenus => {
+                self.menus.open();
+                ctx.request_repaint();
+            }
+            Action::FindCommand => {
+                let offered = self.offered(self.current().as_deref());
+                let can_run = |action: &Action| can_run(catalogue, &offered, action);
+                let search = CommandSearch::new(ctx, catalogue, &self.shortcuts, &can_run);
+                self.search = Some(search);
+            }
             Action::RunCommand(command_id) => {
                 // It came from a shortcut, and its menu item would be disabled.
                 if !catalogue.can_run_command(command_id) {
@@ -515,6 +565,7 @@ impl Shell {
     fn show_questions(&mut self, ctx: &Context) {
         let dialogs = self.panels.catalogue.dialogs();
         let focused = self.focused(ctx);
+        let no_other = self.question.is_none() && self.search.is_none();
         let is_open = |id: &u64| dialogs.iter().any(|dialog| dialog.id == *id);
         // Those of modules that failed.
         for (_, asked) in self.asked.extract_if(|id, _| !is_open(id)) {
@@ -532,7 +583,7 @@ impl Shell {
                 panels.any(|panel| panel.describes(id))
             });
             let asked = self.asked.entry(dialog.id).or_default();
-            asked.follow_focus(focused.as_ref(), is_free && self.question.is_none());
+            asked.follow_focus(focused.as_ref(), is_free && no_other);
             if let Some(choice) = asked.show(ctx, dialog, text, buttons, place) {
                 let asked = self.asked.remove(&dialog.id);
                 self.return_to = asked.and_then(|asked| asked.return_to());
@@ -740,6 +791,15 @@ impl Shell {
                 }
             });
         }
+    }
+}
+
+/// Whether an action is possible now. `offered` are the standard commands of the panel that the user works in.
+fn can_run(catalogue: &Catalogue, offered: &[Standard], action: &Action) -> bool {
+    match action {
+        Action::RunCommand(command_id) => catalogue.can_run_command(command_id),
+        Action::Standard(standard) => offered.contains(standard),
+        Action::ShowPanel(_) | Action::OpenMenus | Action::FindCommand => true,
     }
 }
 

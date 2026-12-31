@@ -127,6 +127,12 @@ rustc 1.101. The project owner tried a few things by hand on Wayland, listed bel
   went to the right panel each time. No person has pressed the real keys yet.
 - Undo and Save, tried once each on Wayland and X11 in the same way: Ctrl+Z and `Edit/Undo` changed the note, and typing
   went on there. `File/Save` saved the tab in front, and the tab had the keyboard again afterwards.
+- Menus and commands without the mouse, tried once each on Wayland and X11 in the same way: F10, the arrow keys and Enter
+  undid a change, and Escape led from the search for commands back to the note. The search opened a note in a tab, where
+  typing went on, and Ctrl+S saved it. How the search looks was seen in a screenshot on Wayland. How an item looks that
+  was selected with the arrow keys was not.
+- The test for the gate of phase 12 found that a note opened in a tab with Ctrl+O did not take what was typed, until its
+  text field got a click or Tab. Now the module gives the field the focus.
 
 - Bundles that were built before panels could be open several times work without a new build. This was tried once with
   all four, in a test without a window.

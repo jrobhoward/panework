@@ -19,6 +19,12 @@ const TEXT_KEYS: [Key; 10] = [
     Key::Z,
 ];
 
+/// Opens the menus, or closes them.
+const MENUS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F10);
+/// Finds a command by its name.
+const FIND_COMMAND: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P);
+
 /// The shortcuts of commands, built once from the manifests.
 #[derive(Debug, Default)]
 pub(crate) struct Shortcuts {
@@ -88,8 +94,8 @@ impl Shortcuts {
 
     /// Takes the shortcuts out of the events, so that no panel sees them. Returns what to do.
     ///
-    /// `offered` are the standard commands that the panel with the focus can do. It gets the keys of the others, like
-    /// any other key. A key that is held down runs most commands once.
+    /// Those of the shell itself are among them. `offered` are the standard commands that the panel with the focus can
+    /// do. It gets the keys of the others, like any other key. A key that is held down runs most commands once.
     pub(crate) fn take(&self, events: &mut Vec<Event>, offered: &[Standard]) -> Vec<Action> {
         let mut actions = Vec::new();
         events.retain(|event| {
@@ -112,22 +118,36 @@ impl Shortcuts {
                 return false;
             }
             let mut entries = self.entries.iter();
-            let Some(entry) = entries.find(|entry| is_pressed(&entry.keys)) else {
+            let action = if is_pressed(&MENUS) {
+                Action::OpenMenus
+            } else if is_pressed(&FIND_COMMAND) {
+                Action::FindCommand
+            } else if let Some(entry) = entries.find(|entry| is_pressed(&entry.keys)) {
+                Action::RunCommand(entry.command.id.clone())
+            } else {
                 return true;
             };
             if !repeat {
-                actions.push(Action::RunCommand(entry.command.id.clone()));
+                actions.push(action);
             }
             false
         });
         actions
     }
 
-    /// The shortcut of a command, in the way that is usual on this system.
-    pub(crate) fn text(&self, ctx: &Context, command_id: &str) -> Option<String> {
-        let mut entries = self.entries.iter();
-        let entry = entries.find(|entry| entry.command.id == command_id)?;
-        Some(ctx.format_shortcut(&entry.keys))
+    /// The keys for an action, in the way that is usual on this system.
+    pub(crate) fn text(&self, ctx: &Context, action: &Action) -> Option<String> {
+        let keys = match action {
+            Action::RunCommand(command_id) => {
+                let mut entries = self.entries.iter();
+                &entries.find(|entry| entry.command.id == *command_id)?.keys
+            }
+            Action::Standard(standard) => standard.keys().first()?,
+            Action::OpenMenus => &MENUS,
+            Action::FindCommand => &FIND_COMMAND,
+            Action::ShowPanel(_) => return None,
+        };
+        Some(ctx.format_shortcut(keys))
     }
 
     /// The commands that did not get their shortcut, and why.
@@ -167,7 +187,9 @@ fn reserved(keys: KeyboardShortcut) -> Option<Reason> {
     match (modifiers.command, logical_key) {
         (true, key) if TEXT_KEYS.contains(&key) => Some(Reason::Text),
         // Quits on macOS, without asking the shell. With 0, egui resets the size of everything.
-        (true, Key::Q | Key::Num0) | (false, Key::F6) => Some(Reason::Shell),
+        // Shift+F10 opens context menus on some systems.
+        (true, Key::Q | Key::Num0) | (false, Key::F6 | Key::F10) => Some(Reason::Shell),
+        _ if keys == FIND_COMMAND => Some(Reason::Shell),
         _ => {
             let mut standard = Standard::ALL.into_iter();
             let standard = standard.find(|standard| standard.keys().contains(&keys));

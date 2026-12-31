@@ -32,8 +32,8 @@ mod store;
 mod tabs;
 
 use std::collections::HashMap;
+use std::fs;
 use std::path::Path;
-use std::{fs, mem};
 
 use modshell_sdk::egui::{Button, CentralPanel, Id, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
 use modshell_sdk::{
@@ -44,6 +44,8 @@ use modshell_sdk::{
 use crate::store::Store;
 use crate::tabs::Tabs;
 
+/// The panel that lists all notes.
+const MAIN: &str = "notes.main";
 /// The kind of item that a selected note is.
 const NOTE: &str = "notes.note";
 
@@ -51,8 +53,8 @@ const NOTE: &str = "notes.note";
 struct Notes {
     store: Store,
     tabs: Tabs,
-    /// Whether the editor should take the focus when it is drawn next.
-    focus_editor: bool,
+    /// The panel whose editor should take the focus when it is drawn next.
+    focus_editor: Option<String>,
     /// The note that the shell was told is selected.
     announced: Option<u64>,
     /// Why the last file could not be added.
@@ -65,7 +67,7 @@ struct Notes {
 
 impl UiModule for Notes {
     fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
-        if panel_id == "notes.main" {
+        if panel_id == MAIN {
             Panel::left("list").show(ui, |ui| self.list(ui, host));
             CentralPanel::default().show(ui, |ui| {
                 self.editor(panel_id, ui, host);
@@ -80,7 +82,7 @@ impl UiModule for Notes {
     fn command(&mut self, command_id: &str, host: &Host) {
         match command_id {
             "notes.new" => self.add(host),
-            "notes.show" => self.focus_editor = true,
+            "notes.show" => self.focus_editor = Some(MAIN.to_owned()),
             "notes.delete" => self.delete(host),
             "notes.open" => self.open(host),
             "notes.save-as" => self.ask_for_file(host),
@@ -193,7 +195,7 @@ impl Notes {
 
     fn add(&mut self, host: &Host) {
         self.store.add();
-        self.focus_editor = true;
+        self.focus_editor = Some(MAIN.to_owned());
         changed(host);
     }
 
@@ -214,13 +216,17 @@ impl Notes {
         };
         if let Some(panel_id) = self.tabs.find(note).map(str::to_owned) {
             if host.show_panel(&panel_id).is_ok() {
+                self.focus_editor = Some(panel_id);
                 return;
             }
             // The shell has lost its layout, and the tab with it.
             self.tabs.close(&panel_id);
         }
         match host.open_panel("notes.note") {
-            Ok(panel_id) => self.tabs.open(panel_id, note),
+            Ok(panel_id) => {
+                self.focus_editor = Some(panel_id.clone());
+                self.tabs.open(panel_id, note);
+            }
             Err(error) => {
                 self.problem = Some(format!("The note was not opened in a tab: {error}."));
             }
@@ -297,8 +303,12 @@ impl Notes {
                 .id(id)
                 .hint_text("Type a note")
                 .desired_width(f32::INFINITY);
-            if ui.add_sized(size, editor).changed() {
+            let editor = ui.add_sized(size, editor);
+            if editor.changed() {
                 self.tabs.edit(panel_id, text, &self.store);
+            }
+            if self.focus_editor.take_if(|id| id == panel_id).is_some() {
+                editor.request_focus();
             }
         });
     }
@@ -424,7 +434,7 @@ impl Notes {
                 self.problem = None;
                 changed(host);
             }
-            if mem::take(&mut self.focus_editor) {
+            if self.focus_editor.take_if(|id| id == panel_id).is_some() {
                 editor.request_focus();
             }
         });

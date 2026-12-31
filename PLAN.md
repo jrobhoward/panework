@@ -165,9 +165,9 @@ Rules:
   and `Shift+`. Anything else makes the manifest invalid. Alt is left out, since AltGr types characters on many
   keyboards, and is Ctrl and Alt on Windows.
 - Some shortcuts can't be had. Text fields need the letters A, C, H, K, U, V, W, X, Y and Z, with and without Shift. The
-  shell or the system needs `Mod+Q`, `Mod+0`, `F6` and `Shift+F6`, and the standard commands of section 5.6 need `Mod+S`
-  and `Mod+F`. If two commands want the same one, the first keeps it.
-  In all these cases the command works without a shortcut, and the Problems menu says why.
+  shell or the system needs `Mod+Q`, `Mod+0`, `Mod+Shift+P`, and `F6` and `F10` with and without Shift. The standard
+  commands of section 5.6 need `Mod+S` and `Mod+F`. If two commands want the same one, the first keeps it. In all these
+  cases the command works without a shortcut, and the Problems menu says why.
 - The shell takes shortcuts out of the input before a panel sees it. While the shell asks whether to save, they do
   nothing. Holding the keys down runs the command once.
 - `dock` is `center` (the default), `left`, `right` or `bottom`. `open` says whether the panel is open
@@ -393,6 +393,20 @@ closed the dialog without a choice.
   The panel then gets the focus back.
 - Holding the keys down repeats Undo and Redo, but not the others.
 - If a panel can't be saved, a notification says why.
+
+### 5.7 Menus and commands without the mouse
+
+- F10 opens the first menu, and closes it again. Left and Right lead to the next menu, Down and Up through its items, and
+  Right into a submenu. Enter chooses, and Escape closes.
+- `Mod+Shift+P` or `Help/Find command…` opens a search. It lists the standard commands, the commands of all modules and
+  the panels of the View menu, but only what can be used at the moment. A module needs nothing for this.
+- Each word of the query has to be in the title of the command, or in the name of its menu. A command that is in no menu
+  is found by the ID of its module instead. Titles that start with the word come first, then those with another word
+  that starts with it. Case does not matter. The arrow keys select, and Enter runs.
+- Menus and the search take the keyboard from the panel, but what is chosen is for that panel. Afterwards it has the
+  keyboard again, unless the command leads elsewhere. After a click with the mouse in a menu, only standard commands do
+  that.
+- While the search is open, no shortcut works and no panel can take the keyboard. A question about closing ends it.
 
 ## 6. Risks and how to handle them
 
@@ -679,8 +693,9 @@ a long task runs, and the task can be cancelled. A module that fails leaves no d
       5.1 has the rules.
 - [x] Standard commands go to the panel with the focus: save (the message of phase 10), undo, redo and find. A panel
       says which of them it can do at the moment. Section 5.6 has the rules.
-- [ ] A command can be searched by name and run, with a simple search of our own. `nucleo-matcher` is under MPL-2.0.
-- [ ] The menus can be opened from the keyboard.
+- [x] A command can be searched by name and run, with a simple search of our own. `nucleo-matcher` is under MPL-2.0.
+      Section 5.7 has the rules.
+- [x] The menus can be opened from the keyboard. Section 5.7 has the rules.
 
 **Gate:** a person writes, saves and finds a note without the mouse. Shortcuts of standard commands act only on the panel
 with the focus, and those of a module work anywhere. A test types every key that text fields need, and none is lost.

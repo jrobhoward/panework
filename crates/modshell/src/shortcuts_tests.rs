@@ -120,6 +120,26 @@ fn take____standard_command____only_if_the_panel_offers_it(
     assert_eq!(events, []);
 }
 
+#[rstest]
+#[case::menus(Key::F10, Modifiers::NONE, Action::OpenMenus)]
+#[case::find_command(Key::P, Modifiers::COMMAND | Modifiers::SHIFT, Action::FindCommand)]
+fn take____key_of_the_shell____is_taken_once(
+    #[case] pressed: Key,
+    #[case] modifiers: Modifiers,
+    #[case] expected: Action,
+) {
+    let mut held = key(pressed, true, modifiers);
+    if let Event::Key { repeat, .. } = &mut held {
+        *repeat = true;
+    }
+    let mut events = vec![key(pressed, true, modifiers), held];
+
+    let actions = Shortcuts::default().take(&mut events, &[]);
+
+    assert_eq!(actions, [expected]);
+    assert_eq!(events, []);
+}
+
 #[test]
 fn take____standard_command_held_down____only_undo_goes_on() {
     let held = |held| {
@@ -150,7 +170,7 @@ fn new____same_keys____first_one_keeps_them() {
     let commands = shortcuts.take(&mut events, &[]);
 
     assert_eq!(commands, [run("a.0"), run("a.2")]);
-    assert_eq!(shortcuts.text(&ctx, "a.1"), None);
+    assert_eq!(shortcuts.text(&ctx, &run("a.1")), None);
     let expected = [
         "The command \"T1\" (a.1) has no shortcut, since F5 belongs to \"T0\" (a.0).",
         "The command \"T0\" (b.0) has no shortcut, since F4 belongs to \"T2\" (a.2).",
@@ -166,6 +186,9 @@ fn new____same_keys____first_one_keeps_them() {
 #[case::quit("Mod+Q", "the shell or the system needs")]
 #[case::next_panel("F6", "the shell or the system needs")]
 #[case::previous_panel("Shift+F6", "the shell or the system needs")]
+#[case::menus("F10", "the shell or the system needs")]
+#[case::context_menu("Shift+F10", "the shell or the system needs")]
+#[case::find_command("Mod+Shift+P", "the shell or the system needs")]
 #[case::usual_size("Mod+0", "the shell or the system needs")]
 fn new____needed_elsewhere____is_refused(#[case] keys: &str, #[case] reason: &str) {
     let shortcuts = shortcuts(&[module("a", &[keys.to_owned()])]);

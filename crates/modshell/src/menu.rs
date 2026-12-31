@@ -1,12 +1,14 @@
 use egui::containers::menu::{MenuBar, SubMenuButton};
-use egui::{Button, RichText, Ui};
+use egui::{
+    Button, Context, FocusDirection, Id, IntoAtoms, Key, Popup, RichText, SetOpenCommand, Ui, Vec2,
+};
 use modshell_host::Catalogue;
 
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 
 /// The menu that lists all panels that exist once, along with what modules add to it.
-const VIEW: &str = "View";
+pub(crate) const VIEW: &str = "View";
 /// Width of the list of problems, in points.
 const PROBLEMS_WIDTH: f32 = 420.0;
 
@@ -17,6 +19,10 @@ pub(crate) enum Action {
     ShowPanel(String),
     /// For the panel that the user works in.
     Standard(Standard),
+    /// Opens the first menu, for use with the keyboard.
+    OpenMenus,
+    /// Lets the user find a command by its name.
+    FindCommand,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -37,6 +43,39 @@ enum Content {
 #[derive(Debug, Default)]
 pub(crate) struct Menus {
     items: Vec<Item>,
+    bar: Bar,
+}
+
+/// What the menu bar remembers from the last frame.
+///
+/// egui moves the keyboard focus within a menu and its submenus. The way from one menu of the bar to the next is up to
+/// this.
+#[derive(Debug, Default)]
+struct Bar {
+    /// The place of the open menu in the bar, and the ID of its popup.
+    open: Option<(usize, Id)>,
+    /// The place of the menu to open in the next frame, for the keyboard.
+    to_open: Option<usize>,
+    /// Where the focus can be: the buttons in the bar, and the items of the open menu.
+    stops: Vec<Stop>,
+    /// Whether the focus was at one of them.
+    has_focus: bool,
+}
+
+#[derive(Debug)]
+struct Stop {
+    id: Id,
+    in_submenu: bool,
+    opens_submenu: bool,
+}
+
+/// What happened in the menus in a frame.
+#[derive(Debug, Default)]
+pub(crate) struct MenuOutput {
+    /// What the user chose.
+    pub(crate) chosen: Option<Action>,
+    /// Whether the menus were left with the keyboard. The panel from before should get the focus back.
+    pub(crate) left: bool,
 }
 
 impl Menus {
@@ -45,6 +84,7 @@ impl Menus {
         for standard in Standard::ALL {
             insert(&mut items, &standard.path(), Action::Standard(standard));
         }
+        insert(&mut items, &["Help", "Find command…"], Action::FindCommand);
         for item in &mut items {
             if let Content::Menu(items) = &mut item.content {
                 items.push(Item {
@@ -75,27 +115,54 @@ impl Menus {
             "Help" => 4,
             _ => 3,
         });
-        Self { items }
+        let bar = Bar::default();
+        Self { items, bar }
     }
 
-    /// Shows the menu bar and returns what was chosen in it. Problems have a menu of their own.
+    pub(crate) fn is_open(&self) -> bool {
+        self.bar.open.is_some()
+    }
+
+    /// Whether the keyboard focus was in the menus in the last frame.
+    pub(crate) fn has_focus(&self) -> bool {
+        self.bar.has_focus
+    }
+
+    /// Opens the first menu in the next frame, for the keyboard.
+    pub(crate) fn open(&mut self) {
+        self.bar.to_open = Some(0);
+    }
+
+    /// Shows the menu bar and returns what was done in it. Problems have a menu of their own.
     ///
     /// Items for which `can_run` is false are disabled.
     pub(crate) fn show(
-        &self,
+        &mut self,
         ui: &mut Ui,
         problems: &[String],
         shortcuts: &Shortcuts,
         can_run: &dyn Fn(&Action) -> bool,
-    ) -> Option<Action> {
+    ) -> MenuOutput {
+        let Self { items, bar } = self;
+        let ctx = ui.ctx().clone();
+        let was_used = bar.has_focus && bar.open.is_some();
+        let menus = items.len() + usize::from(!problems.is_empty());
+        bar.begin(&ctx, menus);
         let mut chosen = None;
         let commands = Commands { shortcuts, can_run };
+        let mut stops = Vec::new();
         MenuBar::new().ui(ui, |ui| {
-            show(ui, &self.items, true, &commands, &mut chosen);
+            for (place, item) in items.iter().enumerate() {
+                if let Content::Menu(items) = &item.content {
+                    bar.menu(ui, place, &item.title, &mut stops, |ui, stops| {
+                        show(ui, items, false, &commands, stops, &mut chosen);
+                    });
+                }
+            }
             if !problems.is_empty() {
                 let title = format!("Problems ({})", problems.len());
                 let title = RichText::new(title).color(ui.visuals().warn_fg_color);
-                ui.menu_button(title, |ui| {
+                bar.menu(ui, items.len(), title, &mut stops, |ui, _| {
                     ui.set_width(PROBLEMS_WIDTH);
                     for problem in problems {
                         ui.label(problem);
@@ -103,7 +170,85 @@ impl Menus {
                 });
             }
         });
-        chosen
+        if chosen.is_some() {
+            // egui does that only after a click with the mouse.
+            Popup::close_all(&ctx);
+        }
+        bar.end(&ctx, stops);
+        // Someone who clicks beside the menus wants to go on there.
+        let by_mouse = chosen.is_none() && ctx.input(|input| input.pointer.any_click());
+        let left = was_used && bar.open.is_none() && !by_mouse;
+        MenuOutput { chosen, left }
+    }
+}
+
+impl Bar {
+    /// Finds out whether the user wants to go to the menu beside the open one. `menus` is their number.
+    fn begin(&mut self, ctx: &Context, menus: usize) {
+        // A shortcut closes them.
+        self.open = self.open.filter(|(_, id)| Popup::is_id_open(ctx, *id));
+        let Some((place, id)) = self.open else {
+            return;
+        };
+        let [left, right] = ctx.input(|input| {
+            [Key::ArrowLeft, Key::ArrowRight]
+                .map(|key| input.key_pressed(key) && input.modifiers.is_none())
+        });
+        let focused = ctx.memory(|memory| memory.focused());
+        let stop = self.stops.iter().find(|stop| Some(stop.id) == focused);
+        // These are for egui: they open a submenu, or lead back out of one.
+        let left = left && !stop.is_some_and(|stop| stop.in_submenu);
+        let right = right && !stop.is_some_and(|stop| stop.opens_submenu);
+        if left != right {
+            let step = if right { 1 } else { menus.saturating_sub(1) };
+            self.to_open = (place + step).checked_rem(menus);
+            Popup::close_id(ctx, id);
+            // Or else egui would move the focus as well.
+            ctx.memory_mut(|memory| memory.move_focus(FocusDirection::None));
+        }
+    }
+
+    /// Adds a menu to the bar.
+    fn menu<'a>(
+        &mut self,
+        ui: &mut Ui,
+        place: usize,
+        title: impl IntoAtoms<'a>,
+        stops: &mut Vec<Stop>,
+        contents: impl FnOnce(&mut Ui, &mut Vec<Stop>),
+    ) {
+        let button = ui.button(title);
+        let mut popup = Popup::menu(&button);
+        let id = popup.get_id();
+        let wanted = self.to_open == Some(place);
+        // While a menu is open, the mouse opens the others without a click. One that rests must not: the user may be
+        // busy with the keyboard. That is why this is no `MenuButton` of egui.
+        let moved = ui.input(|input| input.pointer.delta() != Vec2::ZERO);
+        let other_is_open = self.open.is_some_and(|(_, open)| open != id);
+        let reached = other_is_open && moved && button.hovered() && !button.clicked();
+        if wanted || reached {
+            popup = popup.open_memory(Some(SetOpenCommand::Bool(true)));
+        }
+        if wanted || (reached && self.has_focus) {
+            button.request_focus();
+        }
+        stops.push(Stop {
+            id: button.id,
+            in_submenu: false,
+            opens_submenu: false,
+        });
+        popup.show(|ui| contents(ui, stops));
+        if Popup::is_id_open(ui.ctx(), id) {
+            self.open = Some((place, id));
+        }
+    }
+
+    fn end(&mut self, ctx: &Context, stops: Vec<Stop>) {
+        self.to_open = None;
+        self.open = self.open.filter(|(_, id)| Popup::is_id_open(ctx, *id));
+        let focused = ctx.memory(|memory| memory.focused());
+        self.has_focus = stops.iter().any(|stop| Some(stop.id) == focused);
+        self.stops = stops;
     }
 }
 
@@ -138,11 +283,13 @@ fn insert(items: &mut Vec<Item>, path: &[&str], action: Action) {
     }
 }
 
+/// Adds the items of a menu.
 fn show(
     ui: &mut Ui,
     items: &[Item],
-    bar: bool,
+    in_submenu: bool,
     commands: &Commands<'_>,
+    stops: &mut Vec<Stop>,
     chosen: &mut Option<Action>,
 ) {
     for (index, item) in items.iter().enumerate() {
@@ -150,19 +297,17 @@ fn show(
         ui.push_id(index, |ui| match &item.content {
             Content::Action(action) => {
                 let mut button = Button::new(&item.title);
-                let keys = match action {
-                    Action::RunCommand(command_id) => commands.shortcuts.text(ui.ctx(), command_id),
-                    Action::Standard(standard) => {
-                        let keys = standard.keys().first();
-                        keys.map(|keys| ui.ctx().format_shortcut(keys))
-                    }
-                    Action::ShowPanel(_) => None,
-                };
-                if let Some(keys) = keys {
+                if let Some(keys) = commands.shortcuts.text(ui.ctx(), action) {
                     button = button.shortcut_text(keys);
                 }
                 let enabled = (commands.can_run)(action);
-                if ui.add_enabled(enabled, button).clicked() {
+                let button = ui.add_enabled(enabled, button);
+                stops.push(Stop {
+                    id: button.id,
+                    in_submenu,
+                    opens_submenu: false,
+                });
+                if button.clicked() {
                     *chosen = Some(action.clone());
                 }
             }
@@ -172,14 +317,18 @@ fn show(
                     ui.separator();
                 }
             }
-            Content::Menu(items) if bar => {
-                ui.menu_button(&item.title, |ui| show(ui, items, false, commands, chosen));
-            }
             Content::Menu(items) => {
                 // egui's own arrow is not in the font.
                 let button = Button::new(&item.title).right_text("›");
-                SubMenuButton::from_button(button)
-                    .ui(ui, |ui| show(ui, items, false, commands, chosen));
+                let mut inner = Vec::new();
+                let (button, _) = SubMenuButton::from_button(button)
+                    .ui(ui, |ui| show(ui, items, true, commands, &mut inner, chosen));
+                stops.push(Stop {
+                    id: button.id,
+                    in_submenu,
+                    opens_submenu: true,
+                });
+                stops.append(&mut inner);
             }
         });
     }
