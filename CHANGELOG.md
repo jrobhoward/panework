@@ -70,8 +70,10 @@ Notable changes to modshell. The format follows
   it. A chart can be duplicated. Charts are still there when the program starts again.
 - `tags`: a module that shows the tags of the historian as a tree, with a search. What is selected there is the shell's
   selection, and can be dragged to other panels. A double click opens a chart.
-- `source`: a module with calculated values of a plant that does not exist, for the historian. It reduces them to the
-  lowest and highest for each point of a chart.
+- `source`: a module with the values of the historian. They are those of a plant that does not exist, or come from a
+  Postgres database, which the user chooses on its page in the options. They are reduced to the lowest and highest for
+  each point of a chart. If the connection to the database is lost, it says so and tries again. `docs/POSTGRES.md` has
+  the tables, and a tool that fills them with made-up values.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.

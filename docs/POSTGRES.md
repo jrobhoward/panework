@@ -51,6 +51,15 @@ computer that `FINDINGS.md` describes. With `follow` at the end of the line, it 
 each second, until it is stopped with Ctrl+C. It leaves a database alone that has a schema `historian` already.
 `dropdb historian` deletes the database with all values.
 
+## In the shell
+
+`Tools/Options…` has a page "Historian". There, "A Postgres database" and "Connect" switch from the calculated values to
+those in a database. "Server" is a name or an address, or the directory of the server's socket on this computer, such as
+`/var/run/postgresql`. Postgres on Debian and Ubuntu lets the user of the computer in without a password that way.
+
+If the connection is lost, the status line says so, and the charts keep what they show. The module tries again after a
+second, and then less and less often, up to every 30 seconds.
+
 ## How values are reduced
 
 A chart asks for as many points as it can show. If a tag has more values in the time range, the database divides the

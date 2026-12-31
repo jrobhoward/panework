@@ -3168,3 +3168,48 @@ fn historian____tags_to_csv____charts_are_back_after_a_restart() {
     assert_eq!(charts(&window), before);
     assert!(window.shows("Pressure and 1 more"));
 }
+
+/// The settings of the module `source` for a server that nobody has started.
+const NO_SERVER: &str = r#"{
+    "version": 1,
+    "settings": { "origin": "postgres", "postgres": { "host": "127.0.0.1", "port": 1 } }
+}"#;
+
+#[test]
+fn historian____no_database____charts_say_so_until_there_are_other_settings() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("module-modshell.source.state"), NO_SERVER).unwrap();
+    let modules = ["source", "tags"].into_iter();
+    let modules = modules.fold(ModulesDir::new(), ModulesDir::with_module);
+    let mut window = Window::with_state(modules, Some(StateDir::new(dir.path())));
+    window.shell.open_tab("tags.main".to_owned());
+    let has = |window: &mut Window, part: &str| {
+        let texts = window.texts();
+        texts.iter().any(|(text, _)| text.contains(part))
+    };
+
+    window.wait();
+    // The status line of the shell. The panel is drawn by its module, so its texts are not known here.
+    assert!(has(
+        &mut window,
+        "Historian: No connection to the database: "
+    ));
+    let drawn = |window: &Window| {
+        let panel = window.shell.panels.created["tags.main"].as_ref();
+        panel.unwrap().frames()
+    };
+    let before = drawn(&window);
+    window.key(Key::Comma, Modifiers::COMMAND);
+    window.choose_page("Historian");
+    // The first choice of the page, which are values that need no database.
+    window.click(PAGE + vec2(20.0, 38.0));
+    window.wait();
+
+    assert!(!has(&mut window, "Historian: "));
+    assert!(drawn(&window) > before);
+    window.shell.panels.catalogue.save();
+    let saved = fs::read_to_string(dir.path().join("module-modshell.source.state")).unwrap();
+    assert!(saved.contains(r#""origin":"calculated""#), "{saved}");
+    // The rest is kept for the next time.
+    assert!(saved.contains(r#""port":1,"#), "{saved}");
+}

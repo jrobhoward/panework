@@ -810,14 +810,16 @@ would need no code in the module, and could be searched.
 The licences of `tokio-postgres` 0.7, `keyring` 4 and `rustls` 0.23 with `ring` and the certificates of the system were
 checked with `cargo deny` on 2026-12-30, and all are accepted. Nothing was built with them yet.
 
-- [ ] `source` reads from Postgres with `tokio-postgres`, on a thread of its own. The database reduces the values.
+- [x] `source` reads from Postgres with `tokio-postgres`, on a thread of its own. The database reduces the values.
       `libs/historian-postgres` does the reading, and can be tested without the shell. A table with the lowest and
       highest value of each minute, which triggers keep up to date, makes long time ranges fast: 8 tags with 20.7
       million values took 0.09 s with it, and 1.3 s without.
 - [x] The tables are documented (`docs/POSTGRES.md`), and a tool fills them with made-up values for trials and tests.
 - [ ] A settings page for the connection. The password goes into the system's keychain with `keyring`, since saved
       data is not encrypted.
-- [ ] A lost connection shows in the status line, and `source` tries again. Charts keep what they show.
+- [x] A lost connection shows in the status line, and `source` tries again. Charts keep what they show. It waits for a
+      second at first, and for up to 30 seconds later. It does not try again if the server refuses the user or the
+      password, and opens its page then.
 - [ ] Encrypted connections, with a crate whose licence is accepted.
 
 **Gate:** with at least 10 million values, the time from zooming to the new values is measured and reported; the goal

@@ -22,7 +22,7 @@ tokio-postgres = "0.7"
 [dev-dependencies]
 anyhow = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
 
 # The same as in the shell's workspace.
 [lints.rust]

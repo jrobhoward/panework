@@ -278,3 +278,17 @@ async fn lost____server_ends_the_connection____says_so() {
     })
     .await;
 }
+
+/// The clock of this test jumps ahead when there is nothing else to do.
+#[tokio::test(start_paused = true)]
+async fn connect____server_says_nothing____gives_up() {
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut settings = Settings::default();
+    settings.host = "127.0.0.1".to_owned();
+    settings.port = server.local_addr().unwrap().port();
+
+    let error = Reader::connect(&settings, None).await.unwrap_err();
+
+    assert_eq!(error, ReadError::TooSlow);
+    assert!(error.can_pass() && !error.is_connected());
+}

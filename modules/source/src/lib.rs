@@ -1,53 +1,74 @@
 //! The values of the data historian, as the service `historian.source`. The crate `historian-data` describes it.
 //!
-//! A service has one provider, so every kind of source belongs in this module. So far there is one: a plant that does not
-//! exist, with calculated values since 2020.
+//! A service has one provider, so every kind of source belongs in this module: a plant that does not exist, with
+//! calculated values since 2020, and a Postgres database with the tables of the crate `historian-postgres`. The user
+//! chooses on the module's page in the shell's window with options.
 //!
-//! Values are calculated and reduced on a thread, since a long time range takes a while. Requests wait in line there.
+//! A thread finds the values, since that can take a while. Requests wait in line there.
 #![forbid(unsafe_code)]
 
+mod postgres;
 mod reduce;
+mod settings;
 mod simulation;
+mod worker;
 
 use std::collections::HashMap;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use historian_data::{Message, SERVICE, TAGS, TagList, Time, VALUES, Values, ValuesRequest};
-use modshell_sdk::egui::Ui;
-use modshell_sdk::{Host, Reply, ServiceError, UiModule, export_module};
+use historian_data::{Message, SERVICE, TAGS, VALUES, ValuesRequest};
+use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
+use modshell_sdk::{Host, Reply, ServiceError, StateError, UiModule, export_module};
+use serde::{Deserialize, Serialize};
 
-use crate::simulation::Simulation;
+use crate::settings::{Page, Settings};
+use crate::worker::{Connection, News, Subject, Worker};
+
+const PAGE: &str = "source.settings";
+/// Version of the saved state. A later one may look different.
+const STATE_VERSION: u32 = 1;
 
 #[derive(Default)]
 struct Source {
+    settings: Settings,
+    page: Page,
     worker: Option<Worker>,
+    /// How the connection is. `None` if there is none to be had.
+    connection: Option<Connection>,
     /// Requests that the worker has not answered yet, by number.
     waiting: HashMap<u64, Reply>,
     /// How many requests there were.
     count: u64,
 }
 
-/// The other end is a thread, which ends when this is dropped.
-struct Worker {
-    jobs: Sender<(u64, ValuesRequest)>,
-    answers: Receiver<(u64, Vec<u8>)>,
+/// What is saved.
+#[derive(Serialize, Deserialize)]
+struct State {
+    version: u32,
+    settings: Settings,
 }
 
 impl UiModule for Source {
-    fn ui(&mut self, panel_id: &str, ui: &mut Ui, _host: &Host) {
-        ui.label(format!("The source module has no panel {panel_id:?}."));
+    fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
+        if panel_id != PAGE {
+            ui.label(format!("The source module has no panel {panel_id:?}."));
+            return;
+        }
+        let settings = CentralPanel::default().show(ui, |ui| {
+            let connection = self.connection.as_ref();
+            let area = ScrollArea::vertical().auto_shrink(false);
+            area.show(ui, |ui| self.page.show(ui, &self.settings, connection))
+                .inner
+        });
+        if let Some(settings) = settings.inner {
+            self.change(settings, host);
+        }
     }
 
     fn request(&mut self, _service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
         match method {
-            TAGS => {
-                let tags = Simulation::new().tags();
-                reply.send(Ok(TagList { tags }.encode()));
-            }
+            TAGS => self.start(Subject::Tags, reply, host),
             VALUES => match ValuesRequest::decode(request) {
-                Ok(request) => self.start(request, reply, host),
+                Ok(request) => self.start(Subject::Values(request), reply, host),
                 Err(error) => reply.send(Err(ServiceError::new(error))),
             },
             _ => reply.send(Err(ServiceError::new(format!(
@@ -56,81 +77,97 @@ impl UiModule for Source {
         }
     }
 
-    fn woken(&mut self, _host: &Host) {
-        let Some(worker) = &self.worker else {
-            return;
-        };
-        loop {
-            match worker.answers.try_recv() {
-                Ok((number, answer)) => {
+    fn woken(&mut self, host: &Host) {
+        while let Some(worker) = &self.worker {
+            match worker.next() {
+                Ok(Some(News::Answer(number, answer))) => {
                     if let Some(reply) = self.waiting.remove(&number) {
-                        reply.send(Ok(answer));
+                        reply.send(answer.map_err(ServiceError::new));
                     }
                 }
-                Err(TryRecvError::Empty) => return,
-                Err(TryRecvError::Disconnected) => break,
+                Ok(Some(News::Connection(connection))) => self.follow(connection, host),
+                Ok(None) => return,
+                Err(_) => {
+                    // The thread has panicked. Those who wait get an error, and the next request starts another one.
+                    self.worker = None;
+                    self.waiting.clear();
+                }
             }
         }
-        // The thread has panicked. Those who wait get an error, and the next request starts another one.
-        self.worker = None;
-        self.waiting.clear();
+    }
+
+    fn save_state(&mut self) -> Vec<u8> {
+        let state = State {
+            version: STATE_VERSION,
+            settings: self.settings.clone(),
+        };
+        // Can't fail for these types. An empty result would leave the old state in place.
+        serde_json::to_vec(&state).unwrap_or_default()
+    }
+
+    fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError> {
+        let state: State = serde_json::from_slice(state).map_err(StateError::new)?;
+        if state.version != STATE_VERSION {
+            let reason = format!("it has the unknown version {}", state.version);
+            return Err(StateError::new(reason));
+        }
+        self.settings = state.settings;
+        Ok(())
     }
 }
 
 impl Source {
-    fn start(&mut self, request: ValuesRequest, reply: Reply, host: &Host) {
+    fn start(&mut self, subject: Subject, reply: Reply, host: &Host) {
         self.count += 1;
-        let worker = self.worker.get_or_insert_with(|| Worker::new(host.clone()));
-        self.waiting.insert(self.count, reply);
-        // Fails if the thread has just panicked. `woken` hears of that, and cleans up.
-        let _ = worker.jobs.send((self.count, request));
+        let number = self.count;
+        self.waiting.insert(number, reply);
+        self.worker(host).ask(number, subject);
     }
-}
 
-impl Worker {
-    fn new(host: Host) -> Self {
-        let (jobs, next_jobs) = mpsc::channel();
-        let (done, answers) = mpsc::channel();
-        thread::spawn(move || {
-            // Dropped last, after the channel.
-            let _end = WakeAtEnd(host.clone());
-            work(&next_jobs, done, &host);
-        });
-        Self { jobs, answers }
+    fn worker(&mut self, host: &Host) -> &Worker {
+        self.worker.get_or_insert_with(|| {
+            let host = host.clone();
+            Worker::new(&self.settings, move || host.request_repaint())
+        })
     }
-}
 
-/// Calls the module when the thread ends, also after a panic.
-struct WakeAtEnd(Host);
-
-impl Drop for WakeAtEnd {
-    fn drop(&mut self) {
-        self.0.request_repaint();
+    /// Takes the values from somewhere else. Those who wait get an error, and ask again since the service has changed.
+    fn change(&mut self, settings: Settings, host: &Host) {
+        self.settings = settings;
+        self.worker = None;
+        self.waiting.clear();
+        self.connection = None;
+        say(host, "");
+        self.worker(host);
+        // Fails only if nobody uses the service.
+        let _ = host.service_changed(SERVICE);
     }
-}
 
-/// Answers requests until there can't be more.
-fn work(jobs: &Receiver<(u64, ValuesRequest)>, done: Sender<(u64, Vec<u8>)>, host: &Host) {
-    let simulation = Simulation::new();
-    while let Ok((number, request)) = jobs.recv() {
-        let points = usize::try_from(request.points).unwrap_or(1).max(1);
-        let range = (request.from, request.to);
-        let tags = request.tags.iter();
-        let series = tags.map(|tag| simulation.series(tag, range, points, now()));
-        let values = Values {
-            series: series.collect(),
-        };
-        if done.send((number, values.encode())).is_err() {
-            return;
+    fn follow(&mut self, connection: Connection, host: &Host) {
+        match &connection {
+            Connection::Connecting => {}
+            Connection::Connected => {
+                if matches!(self.connection, Some(Connection::Missing { .. })) {
+                    say(host, "");
+                    // Whoever has asked meanwhile got an error.
+                    let _ = host.service_changed(SERVICE);
+                }
+            }
+            Connection::Missing { tries_again, .. } => {
+                say(host, &format!("Historian: {connection}"));
+                if !tries_again {
+                    // Only other settings can help. Without the page, the user still sees the status line.
+                    let _ = host.show_panel(PAGE);
+                }
+            }
         }
-        host.request_repaint();
+        self.connection = Some(connection);
     }
 }
 
-fn now() -> Time {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    let micros = since.map(|since| since.as_micros()).unwrap_or_default();
-    Time::try_from(micros).unwrap_or_default()
+/// Without the status line, the settings page still says it.
+fn say(host: &Host, text: &str) {
+    let _ = host.set_status(text);
 }
 
 export_module!(Source);

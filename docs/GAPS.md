@@ -70,8 +70,12 @@
 - `table` shows up to 5000 values of a tag, and saves up to 50,000 in a file. With more, a row has the lowest and
   highest of several values. CSV files are always in UTF-8 with commas and decimal points, whatever a spreadsheet
   expects. LibreOffice 26.2 read the times as dates in a trial. Others were not tried.
-- `source` has only calculated values. For more than 500,000 values of a tag in one request, it leaves some out, so a
-  short peak can be missing in a chart of several days.
+- For more than 500,000 calculated values of a tag in one request, `source` leaves some out, so a short peak can be
+  missing in a chart of several days. That does not happen with a database.
+- `source` reads only the tables that `docs/POSTGRES.md` describes. All charts share one connection, so a slow answer
+  delays the others. The server gives up after 30 seconds. A server that vanishes without a word is noticed after about
+  40 seconds.
+- A gap for which the database has a single NULL is not seen in a chart of a long time range.
 - The options are a window within the shell's window. They can't be moved to another monitor alone.
 - Settings are only kept with the rest of a module's saved state. They can't be exported, and nothing sets them for all
   users of a computer.
