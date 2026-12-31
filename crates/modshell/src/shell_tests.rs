@@ -5,17 +5,19 @@ use std::fs;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Sender};
+use std::thread;
 use std::time::Duration;
 
 use egui::epaint::text::MissingGlyphPolicy;
 use egui::{
     Event, FullOutput, KeyboardShortcut, PointerButton, Pos2, RawInput, Rect, Shape, TextStyle,
-    ViewportEvent, ViewportId, pos2, vec2,
+    Vec2, ViewportEvent, ViewportId, pos2, vec2,
 };
 use egui_dock::{NodePath, TabInsert};
 use modshell_host::{DialogChoice, Trust};
 use modshell_testing::{
     ModuleLibrary, ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
+    wheel,
 };
 
 use rstest::rstest;
@@ -2626,4 +2628,92 @@ fn keyboard____note_written_saved_and_found____without_the_mouse() {
 
     assert_eq!(window.focused(), ["notes.main"]);
     assert_eq!(note(&mut window).as_deref(), Some("apples"));
+}
+
+/// A tag in the panel `tags.main`, from its corner: `Line 1/Boiler/Pressure`.
+const TAG: Vec2 = vec2(100.0, 92.0);
+
+impl Window {
+    /// Where a panel is shown.
+    fn panel(&self, panel_id: &str) -> Rect {
+        let path = self.shell.dock.find_tab(&panel_id.to_owned()).unwrap();
+        self.shell.dock.leaf(path.node_path()).unwrap().viewport
+    }
+
+    /// Goes on for a while. The source of the values works on a thread.
+    fn wait(&mut self) {
+        for _ in 0..40 {
+            self.frame(vec![]);
+            thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.frame(vec![Event::PointerMoved(from)]);
+        self.frame(vec![button(from, true)]);
+        for step in [0.3, 0.6, 1.0, 1.0] {
+            self.frame(vec![Event::PointerMoved(from + (to - from) * step)]);
+        }
+        self.frame(vec![button(to, false)]);
+        self.wait();
+    }
+}
+
+/// What a person does for the gate of phase 13, except for looking at it.
+#[test]
+fn historian____tags_to_csv____charts_are_back_after_a_restart() {
+    let dir = TempDir::new().unwrap();
+    let modules = ["source", "tags", "trend", "table"]
+        .into_iter()
+        .fold(ModulesDir::new(), ModulesDir::with_module);
+    let mut window = Window::with_state(modules, Some(StateDir::new(dir.path())));
+    let desktop = Desktop::default();
+    for panel_id in ["tags.main", "table.main"] {
+        window.shell.open_tab(panel_id.to_owned());
+    }
+    window.wait();
+
+    // Two charts, one with a day.
+    for chart in ["trend.chart#1", "trend.chart#2"] {
+        window.command("trend.new");
+        window.wait();
+        let (tags, chart) = (window.panel("tags.main"), window.panel(chart));
+        window.drag(tags.min + TAG, chart.center());
+    }
+    window.drag(
+        window.panel("tags.main").min + TAG + vec2(0.0, 24.0),
+        window.panel("trend.chart#2").center(),
+    );
+    let chart = window.panel("trend.chart#2").center() + vec2(0.0, 40.0);
+    window.frame(vec![Event::PointerMoved(chart)]);
+    window.frame(vec![wheel(-300.0)]);
+    window.wait();
+    window.click_text("File");
+    window.click_text("Save values as CSV…");
+    desktop.follow(&mut window);
+    let csv = dir.path().join("values.csv");
+    desktop.choose(&mut window, DialogChoice::File(csv.clone()));
+    window.wait();
+
+    let charts = |window: &Window| {
+        window.shell.panels.catalogue.save();
+        fs::read_to_string(dir.path().join("module-modshell.trend.state")).unwrap()
+    };
+    let before = charts(&window);
+    let tabs: Vec<String> = window.tabs().into_iter().map(str::to_owned).collect();
+    assert_eq!(tabs.len(), 4);
+    let mut window = window.restart();
+    window.wait();
+
+    let csv = fs::read_to_string(csv).unwrap();
+    let header = csv.lines().next().unwrap();
+    assert_eq!(
+        header,
+        "time,Line 1/Boiler/Pressure (bar),Line 1/Boiler/Temperature (°C)"
+    );
+    // More than the hour that a new chart shows.
+    assert!(csv.lines().count() > 2 * 3600);
+    assert_eq!(window.tabs(), tabs);
+    assert_eq!(charts(&window), before);
+    assert!(window.shows("Pressure and 1 more"));
 }

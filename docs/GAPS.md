@@ -82,7 +82,7 @@
 - A shortcut with a digit was not tried on keyboards that need Shift for digits, such as French ones.
 - A module with one small panel takes about 11 MB, and each further panel about 4 MB. A closed panel keeps
   its memory, unless it is a copy of a panel that can be open several times. Its module stays loaded.
-- Popups and menus of a module are cut off at the edge of its panel.
+- Popups and menus of a module can't reach beyond its panel. One that is larger than the panel is cut off.
 - Not passed on to modules: pinch zoom, touch, pasted images, middle-click paste, and
   the part of an input method's text being converted. Not passed on to the shell: copied images and
   the selection for middle-click paste.

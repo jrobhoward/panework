@@ -425,7 +425,7 @@ closed the dialog without a choice.
 | **Skipped frames.** egui can run several passes, or a tab can be hidden | Call `FRAME` at most once per host frame per visible panel, and only if there is a reason. **Never discard a `FrameOut`**: its texture patches are incremental |
 | **Several panels in one module** | One `egui::Context` per panel for the prototype. Measure the font memory this costs |
 | **Blurry text** | Snap the panel origin to whole physical pixels and pass the host's `pixels_per_point` |
-| **Popups cut off** at the panel edge | Accept and document. A later overlay layer could fix it |
+| **Popups cut off** at the panel edge | Accept and document: only popups larger than the panel are cut off. A later overlay layer could fix it |
 | **Accessibility.** Module widgets are invisible to screen readers | Known gap. Investigate in phase 5; **treat it as a blocker for a real product** |
 | **Panics** | Show an error page in the tab. Build with `panic = "unwind"`: `abort` removes all isolation |
 | **Hangs.** A slow module freezes the shell | Log frames over 8 ms with the module's name. Name panels that are often slow in the Problems menu. In-process code can't be interrupted safely |
@@ -723,13 +723,17 @@ Four new modules, on `egui_plot` and `egui_table`. None of them links to another
 - [x] `table` shows the same values as numbers, and saves them as CSV. It follows the chart that the user worked with
       last, which the chart makes the shell's selection.
 - [x] Charts in `cargo xtask measure`. `FINDINGS.md` has the numbers.
-- [ ] Popups are still cut off at the edge of their panel. Find out whether that is bearable in a small chart, or whether
-      the shell has to draw them.
+- [x] Popups are still cut off at the edge of their panel. Find out whether that is bearable in a small chart, or whether
+      the shell has to draw them. It is: egui moves a popup inward, so only one that is larger than its panel is cut off.
+      The hints of a chart fit into a panel of 240 x 170 points.
 
 **Gate:** a person drags tags into two charts with different time ranges, zooms, saves a CSV file, and finds the charts
 again after a restart. A chart with 8 lines stays below 8 ms at p99, where the shell begins to call a panel slow. In a
 throwaway benchmark without a window it took 4.3 ms. With 40 lines it took 24.6 ms: if so many are needed, the chart
 has to be drawn on a canvas of phase 8.
+
+**State:** the first part passes as an automated test (`historian____tags_to_csv____charts_are_back_after_a_restart`), and
+`trend` with 8 lines takes 3.1 ms at p99. No person has gone through it yet. `docs/LINUX.md` lists what to try.
 
 ### Phase 14: settings and appearance
 A module that has settings adds a page to one Options window. One that has none does nothing.

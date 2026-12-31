@@ -112,6 +112,14 @@ apart from saved notes.
 | 32 | While typing in a note, F10 opens the menus. The arrow keys, Enter and Escape work in them, also with the mouse resting on the menu bar. Afterwards, typing goes on in the note | | |
 | 33 | Ctrl+Shift+P opens the search for commands. "undo" and Enter undo in the note that was used before. Escape leads back to it | | |
 | 34 | The gate of phase 12: write a note, open it in a tab, change and save it, and find it with the search panel, all without the mouse | | |
+| 35 | `View/Tags` opens a tree on the left. "Find a tag" shows only what matches. A double click on a tag opens a chart with it | | |
+| 36 | Ctrl+T opens a new chart. Tags and folders can be dragged from the tree to it, and the chart shows a frame before they are dropped | | |
+| 37 | The wheel zooms at the pointer, dragging moves the chart, and the buttons above it choose the time range. The lines follow without flickering, and nothing stands still, also with 30 days | | |
+| 38 | The values above the chart are those at the pointer. The times are in the local time zone | | |
+| 39 | Two charts side by side, each with a time range of its own. `File/Duplicate chart` copies the one that was clicked last | | |
+| 40 | `View/Values` opens a table at the bottom, with the values of the chart that was clicked last | | |
+| 41 | "Save as CSV…" saves them, a notification says how many rows there are, and a spreadsheet can open the file | | |
+| 42 | The gate of phase 13: after a restart, the charts are there with their tags and time ranges | | |
 
 ## What is known not to work
 
