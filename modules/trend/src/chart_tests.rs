@@ -53,6 +53,54 @@ fn add____more_than_there_are_colours____says_how_many_are_missing() {
 }
 
 #[test]
+fn follow____time_goes_on____moves_only_by_whole_steps() {
+    const NOW: Time = 1_000_000 * SECOND;
+    let mut chart = chart(&["a"]);
+    chart.set_follows(true, NOW);
+    assert_eq!(chart.setup().to, NOW);
+
+    // An hour with 1200 points: one of them is 3 seconds.
+    assert_eq!(chart.follow(NOW + SECOND, 1200), Some(2 * SECOND));
+    assert_eq!(chart.setup().to, NOW);
+    assert_eq!(chart.follow(NOW + 4 * SECOND, 1200), Some(3 * SECOND));
+    assert_eq!(chart.setup().to, NOW + 4 * SECOND);
+    assert_eq!(chart.length(), DEFAULT_LENGTH);
+
+    // The limits. A clock that was set back is followed at once.
+    assert_eq!(chart.follow(NOW, 50_000), Some(SECOND));
+    assert_eq!(chart.follow(NOW, 1), Some(5 * SECOND));
+    assert_eq!(chart.setup().to, NOW);
+}
+
+#[test]
+fn zoom____follows_the_time____still_ends_now_and_pan_stops_that() {
+    const NOW: Time = 1_000_000 * SECOND;
+    let mut chart = chart(&["a"]);
+    chart.set_follows(true, NOW);
+
+    chart.zoom(0.5, 0.0);
+    // The user has only pressed the button of the mouse.
+    chart.pan(0.0);
+    assert!(chart.setup().follows);
+    assert_eq!(
+        (chart.setup().to, chart.length()),
+        (NOW, DEFAULT_LENGTH / 2)
+    );
+    chart.pan(-0.1);
+
+    assert!(!chart.setup().follows);
+    assert_eq!(chart.follow(NOW + SECOND, 1), None);
+}
+
+/// Charts that were saved before there was such a setting.
+#[test]
+fn setup____saved_without_follows____does_not_follow() {
+    let setup: Setup = serde_json::from_str(r#"{"tags":[],"from":1,"to":2}"#).unwrap();
+
+    assert!(!setup.follows && setup.is_valid());
+}
+
+#[test]
 fn show____gaps____break_the_line() {
     let mut chart = chart(&["a"]);
     let gap = (f64::NAN, f64::NAN);

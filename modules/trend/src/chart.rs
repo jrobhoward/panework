@@ -9,6 +9,9 @@ pub(crate) const MAX_LINES: usize = 8;
 const MIN_LENGTH: Time = SECOND / 100;
 /// No chart shows anything after this, which is in the year 2286. Nor before 1970.
 const LATEST: Time = 10_000_000_000 * SECOND;
+/// How often a chart that follows the time moves. In between, it moves by one point.
+const SHORTEST_STEP: Time = SECOND;
+const LONGEST_STEP: Time = 5 * SECOND;
 /// What a new chart shows.
 const DEFAULT_LENGTH: Time = 3600 * SECOND;
 
@@ -30,6 +33,9 @@ pub(crate) struct Setup {
     pub(crate) tags: Vec<ChartTag>,
     pub(crate) from: Time,
     pub(crate) to: Time,
+    /// Whether the range moves on with the time. It ends now then.
+    #[serde(default)]
+    pub(crate) follows: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +64,7 @@ impl Chart {
             tags: Vec::new(),
             from: now - DEFAULT_LENGTH,
             to: now,
+            follows: false,
         })
     }
 
@@ -92,17 +99,45 @@ impl Chart {
         self.setup.to = self.setup.from + length;
     }
 
-    /// Moves the range by a part of its length. Later is positive.
+    /// Moves the range to now, and has it move on with the time from there. Or stops that.
+    pub(crate) fn set_follows(&mut self, follows: bool, now: Time) {
+        self.setup.follows = follows;
+        if follows {
+            self.set_range(now - self.length(), now);
+        }
+    }
+
+    /// Moves a range that follows the time, if the last time was long enough ago for a chart with this many points.
+    /// Returns how long to wait for the next time. `None` if the chart does not follow the time.
+    pub(crate) fn follow(&mut self, now: Time, points: u32) -> Option<Time> {
+        if !self.setup.follows {
+            return None;
+        }
+        // Each step asks the source for all values. Less than a point would hardly be seen, but in a chart of a day, the
+        // user would wait for new values for too long.
+        let step = self.length() / Time::from(points.max(1));
+        let step = step.clamp(SHORTEST_STEP, LONGEST_STEP);
+        // The clock of the computer can also be set back.
+        if now >= self.setup.to.saturating_add(step) || now < self.setup.to {
+            self.set_range(now - self.length(), now);
+        }
+        Some((self.setup.to + step - now).clamp(1, step))
+    }
+
+    /// Moves the range by a part of its length. Later is positive. The chart does not follow the time any more.
     pub(crate) fn pan(&mut self, part: f64) {
         let by = scaled(self.length(), part);
+        self.setup.follows &= by == 0;
         self.set_range(
             self.setup.from.saturating_add(by),
             self.setup.to.saturating_add(by),
         );
     }
 
-    /// Shows `factor` times as much. The time at `place`, from 0 to 1, stays where it is.
+    /// Shows `factor` times as much. The time at `place`, from 0 to 1, stays where it is. If the chart follows the time,
+    /// that is always the end.
     pub(crate) fn zoom(&mut self, factor: f64, place: f64) {
+        let place = if self.setup.follows { 1.0 } else { place };
         let length = self.length();
         let new = scaled(length, factor).clamp(MIN_LENGTH, LATEST);
         let from = self.setup.from + scaled(length - new, place);

@@ -185,6 +185,30 @@ fn wheel_and_drag____on_the_plot____change_the_time_range() {
 }
 
 #[test]
+fn now____is_on____goes_on_until_the_user_moves_the_chart() {
+    let mut test = with_chart(true);
+    let place = test.panel(FIRST).rect().center();
+    test.panel(FIRST).click("Now");
+    // With a shorter range, it moves every second.
+    for _ in 0..3 {
+        test.panel(FIRST).click("+");
+    }
+    let before = selected(&test);
+
+    let text = test.panel(FIRST).text();
+    test.wait_until(|test| test.panel(FIRST).text() != text);
+    assert_eq!(test.panel(FIRST).widget("Now").on, Some(true));
+    // Another module can have selected something meanwhile.
+    assert_eq!(selected(&test), before);
+
+    test.panel(FIRST).drag_at(place, place + vec2(200.0, 0.0));
+    assert_eq!(test.panel(FIRST).widget("Now").on, Some(false));
+    let frames = test.panel(FIRST).frames();
+    test.pass(Duration::from_secs(5));
+    assert_eq!(test.panel(FIRST).frames(), frames);
+}
+
+#[test]
 fn values____not_to_be_had____are_asked_for_again_only_by_the_user() {
     let mut test = with_chart(false);
     let request = test.requests().remove(0);

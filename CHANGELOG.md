@@ -68,7 +68,8 @@ Notable changes to modshell. The format follows
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.
 - `trend`: a module that shows the values of tags as charts, with a time axis in local time. A chart takes tags that are
   dropped on it, 8 at most. The wheel zooms, dragging moves the chart, and the values at the pointer are shown above
-  it. A chart can be duplicated. Charts are still there when the program starts again.
+  it. A chart can be duplicated. With "Now" turned on, it follows the current time. Charts are still there when the
+  program starts again.
 - `tags`: a module that shows the tags of the historian as a tree, with a search. What is selected there is the shell's
   selection, and can be dragged to other panels. A double click opens a chart.
 - `source`: a module with the values of the historian. They are those of a plant that does not exist, or come from a

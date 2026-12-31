@@ -204,8 +204,11 @@ pub(crate) fn time_range(ui: &mut Ui, chart: &mut Chart, clock: &Clock, now: Tim
             }
         }
         ui.separator();
-        if ui.button("Now").on_hover_text("Move to now").clicked() {
-            chart.set_range(now - chart.length(), now);
+        let follows = chart.setup().follows;
+        let button = ui.selectable_label(follows, "Now");
+        let help = "Move to now, and on with the time";
+        if button.on_hover_text(help).clicked() {
+            chart.set_follows(!follows, now);
         }
         if ui.button("+").on_hover_text("Show less time").clicked() {
             chart.zoom(1.0 / BUTTON_ZOOM, 0.5);

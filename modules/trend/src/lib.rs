@@ -15,7 +15,7 @@ mod time;
 mod view;
 
 use std::collections::BTreeMap;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use historian_data::{Message, SERVICE, TAG, Time, VALUES, VIEW, Values, View};
 use modshell_sdk::egui::{CentralPanel, Label, StrokeKind, Ui};
@@ -48,11 +48,17 @@ impl UiModule for Trend {
         let Some(chart) = self.charts.get_mut(panel_id) else {
             return;
         };
-        let before = chart.setup().clone();
-        let points = CentralPanel::default().show(ui, |ui| {
+        let shown = CentralPanel::default().show(ui, |ui| {
+            if let Some(wait) = chart.follow(now(), view::points(ui)) {
+                let wait = Duration::from_micros(wait.unsigned_abs());
+                ui.ctx().request_repaint_after(wait);
+            }
+            // Only what the user does counts as a change for other modules.
+            let before = chart.setup().clone();
             contents(ui, chart, &self.clock);
-            view::points(ui)
+            (before, view::points(ui))
         });
+        let (before, points) = shown.inner;
         match host.drop_zone(ui.max_rect(), &[TAG]) {
             DropZone::Hovered => {
                 let stroke = ui.visuals().selection.stroke;
@@ -81,7 +87,7 @@ impl UiModule for Trend {
             self.selected.clear();
             self.selected_view = Some(view);
         }
-        if let Some(request) = chart.wanted(points.inner)
+        if let Some(request) = chart.wanted(points)
             && chart.fetch.needs(&request)
         {
             match host.request_service(SERVICE, VALUES, &request.encode()) {
