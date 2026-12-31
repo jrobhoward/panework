@@ -934,6 +934,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "postgres-testing"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "postgres-types"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1351,6 +1358,7 @@ dependencies = [
  "historian-data",
  "historian-postgres",
  "modshell-sdk",
+ "postgres-testing",
  "proptest",
  "rustbridge",
  "serde",

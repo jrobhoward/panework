@@ -1,20 +1,56 @@
-//! These need a Postgres server on which the user may create databases. `docs/POSTGRES.md` says how to run them.
+//! Most of these start a Postgres server of their own. `docs/POSTGRES.md` says how to run them.
 #![allow(non_snake_case)]
-
-mod common;
 
 use std::collections::BTreeMap;
 use std::ops::Range;
 
 use historian_data::{Message, Parts, SECOND, Series, Time, ValuesRequest};
-use historian_postgres::{ReadError, Reader, Settings};
-use tokio_postgres::Client;
-
-use crate::common::{with_empty_database, with_tables};
+use historian_postgres::{ReadError, Reader, SCHEMA, Settings};
+use postgres_testing::{Server, USER};
+use tokio_postgres::{Client, Config, NoTls};
 
 const DAY: Time = 24 * 3600 * SECOND;
 
 type Samples = Vec<(Time, Option<f64>)>;
+
+/// A server with a database that has the tables of the historian.
+struct Database {
+    settings: Settings,
+    client: Client,
+    /// Dropped last, which stops it.
+    _server: Server,
+}
+
+impl Database {
+    async fn new() -> Self {
+        let server = Server::start();
+        let settings = settings_of(&server);
+        let mut config = Config::new();
+        config
+            .host(&settings.host)
+            .port(settings.port)
+            .user(&settings.user)
+            .dbname(&settings.database);
+        let (client, connection) = config.connect(NoTls).await.unwrap();
+        tokio::spawn(connection);
+        client.batch_execute(SCHEMA).await.unwrap();
+        Self {
+            settings,
+            client,
+            _server: server,
+        }
+    }
+}
+
+/// The database that every server has.
+fn settings_of(server: &Server) -> Settings {
+    let mut settings = Settings::default();
+    settings.host = "127.0.0.1".to_owned();
+    settings.port = server.port();
+    settings.database = "postgres".to_owned();
+    settings.user = USER.to_owned();
+    settings
+}
 
 async fn add_tag(client: &Client, name: &str, unit: &str, samples: &Samples) {
     let row = client
@@ -115,168 +151,177 @@ fn assert_same(actual: &Series, expected: &Series, what: &str) {
 }
 
 #[tokio::test]
-#[ignore = "needs a Postgres server, see docs/POSTGRES.md"]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
 async fn values____many_ranges____are_the_same_as_calculated_slowly() {
-    with_tables(async |database| {
-        let dense = irregular(20_000, 1);
-        let sparse: Samples = irregular(20_000, 2).into_iter().step_by(997).collect();
-        add_tag(&database.client, "Dense", "°C", &dense).await;
-        add_tag(&database.client, "Sparse", "", &sparse).await;
-        let reader = Reader::connect(&database.settings, None).await.unwrap();
-        let tags = ["Sparse", "Missing", "Dense", "Sparse"]
-            .map(str::to_owned)
-            .to_vec();
-        let ranges = [
-            // All of it, before it, after it, and a range without any value.
-            -2 * DAY..3 * DAY,
-            -3 * DAY..-2 * DAY,
-            5 * DAY..6 * DAY,
-            dense[50].0 + 1..dense[51].0,
-            // Up to and from a value: the first belongs to the range, the last does not.
-            dense[100].0..dense[200].0,
-            // Around the start of 1970, from and to odd times, and with whole minutes.
-            -12_345_678_901..9_876_543_210,
-            -3600 * SECOND..3600 * SECOND,
-            -3601 * SECOND..60 * SECOND,
-            DAY / 2 + 7..DAY / 2 + 40 * SECOND,
-        ];
-        for range in ranges {
-            for points in [1, 2, 3, 10, 100, 1000, 50_000] {
-                let request = ValuesRequest {
-                    tags: tags.clone(),
-                    from: range.start,
-                    to: range.end,
-                    points,
-                };
+    let database = Database::new().await;
+    let dense = irregular(20_000, 1);
+    let sparse: Samples = irregular(20_000, 2).into_iter().step_by(997).collect();
+    add_tag(&database.client, "Dense", "°C", &dense).await;
+    add_tag(&database.client, "Sparse", "", &sparse).await;
+    let reader = Reader::connect(&database.settings, None).await.unwrap();
+    let tags = ["Sparse", "Missing", "Dense", "Sparse"]
+        .map(str::to_owned)
+        .to_vec();
+    let ranges = [
+        // All of it, before it, after it, and a range without any value.
+        -2 * DAY..3 * DAY,
+        -3 * DAY..-2 * DAY,
+        5 * DAY..6 * DAY,
+        dense[50].0 + 1..dense[51].0,
+        // Up to and from a value: the first belongs to the range, the last does not.
+        dense[100].0..dense[200].0,
+        // Around the start of 1970, from and to odd times, and with whole minutes.
+        -12_345_678_901..9_876_543_210,
+        -3600 * SECOND..3600 * SECOND,
+        -3601 * SECOND..60 * SECOND,
+        DAY / 2 + 7..DAY / 2 + 40 * SECOND,
+    ];
+    for range in ranges {
+        for points in [1, 2, 3, 10, 100, 1000, 50_000] {
+            let request = ValuesRequest {
+                tags: tags.clone(),
+                from: range.start,
+                to: range.end,
+                points,
+            };
 
-                let values = reader.values(&request).await.unwrap();
-
-                let what = format!("{range:?} with {points} points");
-                assert_eq!(values.series.len(), 4, "{what}");
-                let [first, missing, dense_values, again] = &values.series[..] else {
-                    unreachable!()
-                };
-                assert_eq!(*missing, None, "{what}");
-                let sparse = expected(&sparse, "", &range, points);
-                assert_same(first.as_ref().unwrap(), &sparse, &what);
-                assert_same(again.as_ref().unwrap(), &sparse, &what);
-                let dense = expected(&dense, "°C", &range, points);
-                assert_same(dense_values.as_ref().unwrap(), &dense, &what);
-                assert_eq!(values.check(), Ok(()), "{what}");
-            }
-        }
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "needs a Postgres server, see docs/POSTGRES.md"]
-async fn values____changed_or_deleted____long_ranges_follow() {
-    with_tables(async |database| {
-        let mut samples: Samples = irregular(2000, 3);
-        add_tag(&database.client, "Tag", "", &samples).await;
-        let reader = Reader::connect(&database.settings, None).await.unwrap();
-        let range = samples[0].0..samples[1999].0 + 1;
-        let highest = samples.iter().filter_map(|(_, value)| *value).fold(f64::NAN, f64::max);
-
-        // The highest one becomes the lowest, and all values of some minutes go away.
-        let changes = format!(
-            "UPDATE historian.value SET value = -1000 WHERE value = {highest};
-            DELETE FROM historian.value WHERE time >= '1969-12-31 05:00:10Z' AND time < '1969-12-31 05:10:20Z';"
-        );
-        database.client.batch_execute(&changes).await.unwrap();
-        for (_, value) in &mut samples {
-            *value = value.map(|value| if value == highest { -1000.0 } else { value });
-        }
-        let start = -DAY + 5 * 3600 * SECOND;
-        let deleted = start + 10 * SECOND..start + 620 * SECOND;
-        samples.retain(|(time, _)| !deleted.contains(time));
-        assert!(samples.len() < 2000);
-
-        for points in [20, 150] {
-            let tags = vec!["Tag".to_owned()];
-            let request = ValuesRequest { tags, from: range.start, to: range.end, points };
             let values = reader.values(&request).await.unwrap();
-            let expected = expected(&samples, "", &range, points);
-            assert_same(values.series[0].as_ref().unwrap(), &expected, &points.to_string());
+
+            let what = format!("{range:?} with {points} points");
+            assert_eq!(values.series.len(), 4, "{what}");
+            let [first, missing, dense_values, again] = &values.series[..] else {
+                unreachable!()
+            };
+            assert_eq!(*missing, None, "{what}");
+            let sparse = expected(&sparse, "", &range, points);
+            assert_same(first.as_ref().unwrap(), &sparse, &what);
+            assert_same(again.as_ref().unwrap(), &sparse, &what);
+            let dense = expected(&dense, "°C", &range, points);
+            assert_same(dense_values.as_ref().unwrap(), &dense, &what);
+            assert_eq!(values.check(), Ok(()), "{what}");
         }
-        database.client.batch_execute("TRUNCATE historian.value").await.unwrap();
-        let rows = database.client.query("SELECT FROM historian.value_minute", &[]).await.unwrap();
-        assert_eq!(rows.len(), 0);
-    })
-    .await;
+    }
 }
 
 #[tokio::test]
-#[ignore = "needs a Postgres server, see docs/POSTGRES.md"]
-async fn tags____several____are_sorted_as_others_expect() {
-    with_tables(async |database| {
-        for name in ["b", "Ä", "B/x", "a b", "B", "a/b"] {
-            add_tag(&database.client, name, "bar", &Samples::new()).await;
-        }
-        let reader = Reader::connect(&database.settings, None).await.unwrap();
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+async fn values____changed_or_deleted____long_ranges_follow() {
+    let database = Database::new().await;
+    let mut samples: Samples = irregular(2000, 3);
+    add_tag(&database.client, "Tag", "", &samples).await;
+    let reader = Reader::connect(&database.settings, None).await.unwrap();
+    let range = samples[0].0..samples[1999].0 + 1;
+    let highest = samples
+        .iter()
+        .filter_map(|(_, value)| *value)
+        .fold(f64::NAN, f64::max);
 
-        let tags = reader.tags().await.unwrap();
+    // The highest one becomes the lowest, and all values of some minutes go away.
+    let changes = format!(
+        "UPDATE historian.value SET value = -1000 WHERE value = {highest};
+        DELETE FROM historian.value WHERE time >= '1969-12-31 05:00:10Z' AND time < '1969-12-31 05:10:20Z';"
+    );
+    database.client.batch_execute(&changes).await.unwrap();
+    for (_, value) in &mut samples {
+        *value = value.map(|value| if value == highest { -1000.0 } else { value });
+    }
+    let start = -DAY + 5 * 3600 * SECOND;
+    let deleted = start + 10 * SECOND..start + 620 * SECOND;
+    samples.retain(|(time, _)| !deleted.contains(time));
+    assert!(samples.len() < 2000);
 
-        // Otherwise the other modules would refuse the list.
-        assert_eq!(tags.check(), Ok(()));
-        assert_eq!(tags.tags.len(), 6);
-        assert_eq!(tags.tags[0].unit, "bar");
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "needs a Postgres server, see docs/POSTGRES.md"]
-async fn connect____something_wrong____says_what() {
-    with_empty_database(async |database| {
-        let connect =
-            async |settings: Settings| Reader::connect(&settings, None).await.unwrap_err();
-
-        let error = connect(database.settings.clone()).await;
-        assert_eq!(error, ReadError::NoTables);
-
-        let mut settings = database.settings.clone();
-        settings.database = "modshell_test_missing".to_owned();
-        let error = connect(settings).await;
-        assert!(
-            matches!(&error, ReadError::Refused(reason) if reason.contains("does not exist")),
-            "{error}"
+    for points in [20, 150] {
+        let tags = vec!["Tag".to_owned()];
+        let request = ValuesRequest {
+            tags,
+            from: range.start,
+            to: range.end,
+            points,
+        };
+        let values = reader.values(&request).await.unwrap();
+        let expected = expected(&samples, "", &range, points);
+        assert_same(
+            values.series[0].as_ref().unwrap(),
+            &expected,
+            &points.to_string(),
         );
+    }
+    database
+        .client
+        .batch_execute("TRUNCATE historian.value")
+        .await
+        .unwrap();
+    let rows = database
+        .client
+        .query("SELECT FROM historian.value_minute", &[])
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 0);
+}
 
-        // A port that nobody listens on.
-        let mut settings = database.settings.clone();
-        settings.host = "127.0.0.1".to_owned();
-        settings.port = 1;
-        let error = connect(settings).await;
-        assert!(matches!(error, ReadError::Connection(_)), "{error}");
+#[tokio::test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+async fn tags____several____are_sorted_as_others_expect() {
+    let database = Database::new().await;
+    for name in ["b", "Ä", "B/x", "a b", "B", "a/b"] {
+        add_tag(&database.client, name, "bar", &Samples::new()).await;
+    }
+    let reader = Reader::connect(&database.settings, None).await.unwrap();
 
-        // The server asks for a password over the network, and there is none.
-        let mut settings = database.settings.clone();
-        settings.host = "127.0.0.1".to_owned();
-        settings.user = "modshell_test_missing".to_owned();
-        let error = connect(settings).await;
+    let tags = reader.tags().await.unwrap();
+
+    // Otherwise the other modules would refuse the list.
+    assert_eq!(tags.check(), Ok(()));
+    assert_eq!(tags.tags.len(), 6);
+    assert_eq!(tags.tags[0].unit, "bar");
+}
+
+#[tokio::test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+async fn connect____something_wrong____says_what() {
+    let server = Server::with_password("right", "");
+    let connect = async |settings: &Settings, password: Option<&str>| {
+        Reader::connect(settings, password).await.unwrap_err()
+    };
+    let settings = settings_of(&server);
+
+    let error = connect(&settings, Some("right")).await;
+    assert_eq!(error, ReadError::NoTables);
+    assert!(error.can_pass());
+
+    for password in [None, Some("wrong")] {
+        let error = connect(&settings, password).await;
         assert!(matches!(error, ReadError::Login(_)), "{error}");
         assert!(!error.can_pass());
-    })
-    .await;
+    }
+
+    let mut other = settings.clone();
+    other.database = "missing".to_owned();
+    let error = connect(&other, Some("right")).await;
+    assert!(
+        matches!(&error, ReadError::Refused(reason) if reason.contains("does not exist")),
+        "{error}"
+    );
+
+    server.stop();
+    let error = connect(&settings, Some("right")).await;
+    assert!(matches!(error, ReadError::Connection(_)), "{error}");
+    assert!(error.can_pass() && !error.is_connected());
 }
 
 #[tokio::test]
-#[ignore = "needs a Postgres server, see docs/POSTGRES.md"]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
 async fn lost____server_ends_the_connection____says_so() {
-    with_tables(async |database| {
-        let mut reader = Reader::connect(&database.settings, None).await.unwrap();
-        let end = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-            WHERE datname = current_database() AND application_name = 'historian'";
-        database.client.batch_execute(end).await.unwrap();
+    let database = Database::new().await;
+    let mut reader = Reader::connect(&database.settings, None).await.unwrap();
+    let end = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+        WHERE datname = current_database() AND application_name = 'historian'";
+    database.client.batch_execute(end).await.unwrap();
 
-        let error = reader.lost().await;
+    let error = reader.lost().await;
 
-        assert!(matches!(error, ReadError::Connection(_)), "{error}");
-        assert!(!reader.tags().await.unwrap_err().is_connected());
-    })
-    .await;
+    assert!(matches!(error, ReadError::Connection(_)), "{error}");
+    assert!(!reader.tags().await.unwrap_err().is_connected());
 }
 
 /// The clock of this test jumps ahead when there is nothing else to do.

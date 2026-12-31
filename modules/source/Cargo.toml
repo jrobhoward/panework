@@ -23,6 +23,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
+postgres-testing = { path = "../../libs/postgres-testing", version = "0.1.0" }
 proptest = "1"
 
 # The same as in the shell's workspace.

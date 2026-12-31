@@ -224,6 +224,10 @@ stands still with its new values, in ms, with 60 frames a second.
 - The database was filled shortly before, so its values were in memory. Longer time ranges than 30 days, values that
   have to be read from the disk, and a server on another computer were not measured.
 
+A server was stopped, frozen and started again while a chart asked for other values twice a second. The longest frame took
+24 to 40 ms, and 31 ms while the server was running, in a build without optimization. The chart kept its line and said
+why there were no new values. It had new ones 1.8 s after the server was back.
+
 ## Settings pages
 
 - The messages for panels were enough. A settings page is a panel with an ID from another list of the manifest, so the

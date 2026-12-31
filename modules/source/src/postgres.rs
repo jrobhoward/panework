@@ -116,8 +116,3 @@ impl Desk<'_> {
 #[cfg(test)]
 #[path = "postgres_tests.rs"]
 mod postgres_tests;
-
-#[cfg(unix)]
-#[cfg(test)]
-#[path = "postgres_server_tests.rs"]
-mod postgres_server_tests;

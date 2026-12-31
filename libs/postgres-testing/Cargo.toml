@@ -1,0 +1,29 @@
+# A workspace of its own, since the shell knows nothing about databases.
+[workspace]
+
+[package]
+name = "postgres-testing"
+description = "A Postgres server for one test"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+tempfile = "3"
+
+# The same as in the shell's workspace.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+await_holding_lock = "deny"
+undocumented_unsafe_blocks = "warn"
+cognitive_complexity = "warn"
+exhaustive_enums = "warn"
+cast_possible_truncation = "warn"
+cast_ptr_alignment = "warn"

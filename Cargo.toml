@@ -6,6 +6,7 @@ exclude = [
     "spike",
     "libs/historian-data",
     "libs/historian-postgres",
+    "libs/postgres-testing",
     "modules/crashy",
     "modules/notes",
     "modules/scene",

@@ -71,18 +71,13 @@ and should have been filled just before. `FINDINGS.md` has results.
 
 ## Tests
 
-The tests that need a server are skipped by `cargo test`, and it says so. This runs them:
+Some tests need the programs of Postgres. `cargo test` skips them, and says so. This runs them too, in
+`libs/historian-postgres` and in `modules/source`:
 
 ```bash
-cd libs/historian-postgres
 cargo test --locked -- --include-ignored
 ```
 
-They connect as the user of the computer, without a password, by way of the socket in `/var/run/postgresql`. `PGHOST`
-and `PGPORT` choose another server. The user needs the right to create databases:
-
-```bash
-sudo -u postgres createuser --createdb "$USER"
-```
-
-Each test creates a database whose name begins with `modshell_test_`, and deletes it afterwards.
+Each of these tests starts a server of its own on 127.0.0.1, and deletes it afterwards. A server that runs already is not
+touched, and no rights are needed. `pg_config` has to be on the path, or `PG_BINDIR` says where `initdb` and `pg_ctl` are,
+such as `/usr/lib/postgresql/18/bin`.
