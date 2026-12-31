@@ -164,7 +164,7 @@ cargo test -p modshell-host some____test____name          # one test
 cargo fmt --all
 cargo clippy --workspace --all-targets --locked -- -Dwarnings
 cargo deny check
-cargo +1.95 check --workspace --all-targets --locked      # MSRV
+cargo +1.95 check --workspace --all-targets --locked      # MSRV. 1.99 in modules/cluster
 RUSTDOCFLAGS="-Dwarnings" cargo doc --workspace --no-deps --locked
 ```
 

@@ -19,9 +19,11 @@ run     Do the same, then open the shell with these modules.
 measure Do the same, then print frame times, memory and startup times. Takes about a minute.
         With the name of a Postgres database, print only how long charts wait for its values.
 check   Run formatting, lints, tests, documentation, dependency policy and the MSRV check, in the
-        workspace, in what modules share, and in each module. Needs cargo-deny and the Rust 1.95 toolchain.";
+        workspace, in what modules share, and in each module. Needs cargo-deny, and the toolchain of each
+        Rust version that a manifest names.";
 
-/// Arguments for `cargo`, one line per check. `CONFIG` stands for the path of `deny.toml`.
+/// Arguments for `cargo`, one line per check. `CONFIG` stands for the path of `deny.toml`, and `MSRV` for the oldest Rust
+/// version that will do. A module can need a newer one than the shell.
 const CHECKS: &[&[&str]] = &[
     &["fmt", "--all", "--", "--check"],
     &[
@@ -35,9 +37,10 @@ const CHECKS: &[&[&str]] = &[
     &["test", "--workspace", "--locked"],
     &["doc", "--workspace", "--no-deps", "--locked"],
     &["deny", "check", "--config", CONFIG],
-    &["+1.95", "check", "--workspace", "--all-targets", "--locked"],
+    &[MSRV, "check", "--workspace", "--all-targets", "--locked"],
 ];
 const CONFIG: &str = "CONFIG";
+const MSRV: &str = "MSRV";
 
 /// More checks for the shell's workspace. The SDK's features exclude each other, so `--all-features`
 /// can't be used, and the version that is not the default needs its own runs.
@@ -201,11 +204,14 @@ fn check() -> Result<()> {
         } else {
             &[]
         };
+        let toolchain = format!("+{}", msrv(&dir)?);
         for check in CHECKS.iter().chain(more) {
             let line = format!("cargo {} (in {})", check.join(" "), dir.display());
+            let line = line.replace(MSRV, &toolchain);
             println!("\n> {line}");
             let args = check.iter().map(|arg| match *arg {
                 CONFIG => config.as_os_str(),
+                MSRV => OsStr::new(&toolchain),
                 arg => OsStr::new(arg),
             });
             if !cargo(&dir, args)? {
@@ -218,6 +224,17 @@ fn check() -> Result<()> {
     }
     println!("\nAll checks passed.");
     Ok(())
+}
+
+/// The oldest Rust version that the manifest in this directory allows.
+fn msrv(dir: &Path) -> Result<String> {
+    let path = dir.join("Cargo.toml");
+    let manifest =
+        fs::read_to_string(&path).with_context(|| format!("could not read {}", path.display()))?;
+    let mut lines = manifest.lines();
+    let version = lines.find_map(|line| line.strip_prefix("rust-version = "));
+    let version = version.with_context(|| format!("{} names no Rust version", path.display()))?;
+    Ok(version.trim_matches('"').to_owned())
 }
 
 fn root() -> Result<PathBuf> {
@@ -255,3 +272,7 @@ fn cargo(dir: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Resul
         .context("could not run cargo")?;
     Ok(status.success())
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod main_tests;
