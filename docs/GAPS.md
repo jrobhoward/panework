@@ -61,6 +61,8 @@
 - Only macOS on Apple Silicon has been tried by a person phase by phase. On Linux, the tests pass on one computer, and
   a few things were tried by hand there. `LINUX.md` lists what is left to try. Windows has not been built, only
   checked by the compiler.
+- `source` was never built for Windows or macOS. Its encryption needs the C library `aws-lc`, for which the Linux
+  computer has no compiler for those systems. Only the Rust code was checked for them, without that library.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
   to the shell. Modules never see these keys.
 - On Linux, a module that makes a Vulkan instance of its own on another thread could crash the shell, since the loader
