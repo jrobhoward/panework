@@ -97,6 +97,31 @@ fn click____acknowledge____has_the_source_do_it() {
     assert_eq!(test.status(), None);
 }
 
+/// Otherwise the second click of a double click would acknowledge an alarm that nobody has looked at.
+#[test]
+fn click____acknowledge____nothing_moves_until_the_pointer_leaves() {
+    let mut test = harness();
+    let alarms = ["a", "b", "c"].map(|name| alarm(name, AlarmState::Active));
+    let alarms = serve(&mut test, alarms.into());
+    let names = |test: &mut Harness<Alarms>| {
+        let text = test.panel(PANEL).text();
+        let names = text.lines().filter(|line| line.len() == 1);
+        names.collect::<String>()
+    };
+    let place = test.panel(PANEL).rect().right_top() + vec2(-60.0, 48.0);
+
+    test.panel(PANEL).click_at(place);
+    alarms.borrow_mut().push(alarm("d", AlarmState::Active));
+    test.service_changed(ALARM_SERVICE);
+    assert_eq!(alarms.borrow()[0].state, AlarmState::Acknowledged);
+    assert_eq!(names(&mut test), "abcd");
+    test.panel(PANEL).click_at(place);
+    assert_eq!(alarms.borrow()[1].state, AlarmState::Active);
+
+    test.panel(PANEL).leave();
+    assert_eq!(names(&mut test), "bcda");
+}
+
 /// Somebody else was faster, for example.
 #[test]
 fn click____source_refuses____says_why() {

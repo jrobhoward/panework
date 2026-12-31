@@ -1,10 +1,13 @@
 //! The alarms of the data historian, as a list. The most urgent ones are at the top.
 //!
+//! While the pointer is in the panel, each alarm stays where it is, and new ones come at the end. Otherwise another one
+//! could move under the pointer just before a click, and would be acknowledged unseen.
+//!
 //! They come from the service `historian.alarms`, which also acknowledges them. As long as the panel has been open once,
 //! the status line says how many wait for that.
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use historian_data::{
     ACKNOWLEDGE, ALARM_SERVICE, ALARMS, Alarm, AlarmList, AlarmState, Message, Time,
@@ -29,6 +32,8 @@ struct Alarms {
     asked: BTreeMap<String, RequestId>,
     /// Why the last one was not acknowledged.
     problem: Option<String>,
+    /// Whether the alarms could be in another order than the one of their urgency.
+    is_unsorted: bool,
     /// How many alarms the status line speaks of.
     said: usize,
     zone: TimeZone,
@@ -42,7 +47,6 @@ enum Loading {
     Wanted,
     /// The ones from before are shown meanwhile.
     Asked(RequestId, Vec<Alarm>),
-    /// Sorted by urgency.
     Here(Vec<Alarm>),
     /// They have changed. These are the ones from before.
     Old(Vec<Alarm>),
@@ -55,6 +59,7 @@ impl Default for Alarms {
             alarms: Loading::Wanted,
             asked: BTreeMap::new(),
             problem: None,
+            is_unsorted: false,
             said: 0,
             zone: TimeZone::system(),
         }
@@ -68,15 +73,16 @@ impl UiModule for Alarms {
     }
 
     fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
-        if matches!(&self.alarms, Loading::Asked(asked, _) if *asked == id) {
+        if let Loading::Asked(asked, before) = &self.alarms
+            && *asked == id
+        {
             let alarms = answer.map_err(|error| error.to_string());
             let list = alarms
                 .and_then(|bytes| AlarmList::decode(&bytes).map_err(|error| error.to_string()));
             self.alarms = match list {
                 Ok(list) => {
-                    let mut alarms = list.alarms;
-                    alarms.sort_by(|a, b| (a.state, &a.name).cmp(&(b.state, &b.name)));
-                    Loading::Here(alarms)
+                    self.is_unsorted = true;
+                    Loading::Here(in_order_of(before, list.alarms))
                 }
                 Err(reason) => Loading::Failed(reason),
             };
@@ -136,6 +142,13 @@ impl Alarms {
     }
 
     fn contents(&mut self, ui: &mut Ui, host: &Host) {
+        let is_pointed_at = ui.rect_contains_pointer(ui.max_rect());
+        if !is_pointed_at
+            && let Loading::Here(alarms) = &mut self.alarms
+            && std::mem::take(&mut self.is_unsorted)
+        {
+            alarms.sort_by(|a, b| (a.state, &a.name).cmp(&(b.state, &b.name)));
+        }
         let alarms = match &self.alarms {
             Loading::Here(alarms) => alarms,
             Loading::Asked(_, alarms) | Loading::Old(alarms) if !alarms.is_empty() => alarms,
@@ -188,6 +201,22 @@ impl Alarms {
             };
         }
     }
+}
+
+/// Puts alarms in the order that they had before. New ones come at the end.
+fn in_order_of(before: &[Alarm], mut alarms: Vec<Alarm>) -> Vec<Alarm> {
+    let places = before.iter().enumerate();
+    let places: HashMap<&str, usize> = places
+        .map(|(place, alarm)| (alarm.name.as_str(), place))
+        .collect();
+    // Others stay in the order of their names.
+    alarms.sort_by_key(|alarm| {
+        places
+            .get(alarm.name.as_str())
+            .copied()
+            .unwrap_or(usize::MAX)
+    });
+    alarms
 }
 
 /// Returns whether the user wants to acknowledge the alarm.
