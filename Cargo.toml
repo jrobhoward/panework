@@ -5,6 +5,7 @@ members = ["crates/*", "xtask"]
 exclude = [
     "spike",
     "libs/historian-data",
+    "libs/historian-postgres",
     "modules/crashy",
     "modules/notes",
     "modules/scene",
