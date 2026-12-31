@@ -44,6 +44,7 @@ modshell-abi = { path = "crates/modshell-abi", version = "0.1.0" }
 modshell-fonts = { path = "crates/modshell-fonts", version = "0.1.0" }
 modshell-host = { path = "crates/modshell-host", version = "0.1.0" }
 modshell-manifest = { path = "crates/modshell-manifest", version = "0.1.0" }
+modshell-rules = { path = "crates/modshell-rules", version = "0.1.0" }
 modshell-testing = { path = "crates/modshell-testing", version = "0.1.0" }
 
 anyhow = "1"

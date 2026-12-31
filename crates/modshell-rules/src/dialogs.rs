@@ -21,7 +21,7 @@ const MAX_FILTERS: usize = 20;
 const MAX_EXTENSION: usize = 20;
 
 /// Something that a module asks the user. The shell shows it, and says what the user chose with
-/// [`Catalogue::answer_dialog`](crate::Catalogue::answer_dialog).
+/// `Catalogue::answer_dialog`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Dialog {
@@ -76,19 +76,14 @@ pub enum DialogChoice {
 
 /// The dialogs of all modules that are not answered yet. Modules are meant by their index.
 #[derive(Debug, Default)]
-pub(crate) struct Dialogs {
+pub struct Dialogs {
     /// The oldest one comes first.
     open: RefCell<Vec<(usize, Rc<Dialog>)>>,
 }
 
 impl Dialogs {
     /// Notes a dialog that a module wants. The error says what is wrong with it.
-    pub(crate) fn open(
-        &self,
-        caller: usize,
-        module: &str,
-        request: &Request,
-    ) -> Result<(), String> {
+    pub fn open(&self, caller: usize, module: &str, request: &Request) -> Result<(), String> {
         let (title, content) = read(&request.call.method, &request.call.payload)?;
         let dialog = Dialog {
             id: request.id,
@@ -101,7 +96,7 @@ impl Dialogs {
     }
 
     /// The oldest dialog of each module. The others wait, so that no module can fill the screen.
-    pub(crate) fn shown(&self) -> Vec<Rc<Dialog>> {
+    pub fn shown(&self) -> Vec<Rc<Dialog>> {
         let mut callers = Vec::new();
         let open = self.open.borrow();
         let first = open.iter().filter(|(caller, _)| {
@@ -113,7 +108,7 @@ impl Dialogs {
     }
 
     /// Closes a dialog, and returns the answer for its module. `None` if it is gone already.
-    pub(crate) fn answer(&self, id: u64, choice: DialogChoice) -> Option<Answer> {
+    pub fn answer(&self, id: u64, choice: DialogChoice) -> Option<Answer> {
         let mut open = self.open.borrow_mut();
         let index = open.iter().position(|(_, dialog)| dialog.id == id)?;
         let (_, dialog) = open.remove(index);
@@ -125,7 +120,7 @@ impl Dialogs {
     }
 
     /// Closes the dialogs of a module that failed. Returns whether there were any.
-    pub(crate) fn module_failed(&self, module: usize) -> bool {
+    pub fn module_failed(&self, module: usize) -> bool {
         let mut open = self.open.borrow_mut();
         let before = open.len();
         open.retain(|(caller, _)| *caller != module);

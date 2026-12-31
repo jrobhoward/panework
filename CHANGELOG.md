@@ -16,6 +16,7 @@ Notable changes to modshell. The format follows
 - `modshell-abi`: the message IDs, frame types and host function table shared by the shell and its
   modules.
 - `modshell-manifest`: the `module.json` format, with validation and dependency order.
+- `modshell-rules`: what the shell allows its modules, such as how many dialogs and tasks. Tests of modules use it too.
 - `modshell-host`: finds and loads modules, and shows their panels.
 - `modshell-sdk`: what modules are built with, on egui 0.38 or 0.35.
 - `modshell-fonts`: Roboto (Apache-2.0), for the shell and the SDK.

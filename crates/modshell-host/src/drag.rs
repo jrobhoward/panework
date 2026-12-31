@@ -4,9 +4,8 @@ use std::path::PathBuf;
 use egui::{Context, CursorIcon, Id, Key, LayerId, Order, TextStyle, vec2};
 use modshell_abi::message::{Drag, DragStart, SelectionItem, kind};
 use modshell_abi::status;
+use modshell_rules::shorten;
 use tracing::warn;
-
-use crate::text::shorten;
 
 /// What is being dragged to a panel, if anything. It comes from another panel, or from the desktop.
 ///

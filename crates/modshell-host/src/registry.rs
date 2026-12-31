@@ -5,36 +5,20 @@ use std::rc::{Rc, Weak};
 
 use egui::Context;
 use modshell_abi::commands::{AvailableCommands, SET_AVAILABLE, StandardCommand};
-use modshell_abi::message::{Answer, DragStart, PanelState, Request, Selection, ServiceRequest};
+use modshell_abi::message::{Answer, PanelState, Request, ServiceRequest};
 use modshell_abi::status_line::{NewNotice, NoticeLevel};
 use modshell_abi::{Canvas, commands, decode, dialogs, encode, status, status_line};
-use modshell_manifest::{Command, ModuleManifest, PanelInfo, Provided};
-use semver::Version;
+use modshell_manifest::{Command, ModuleManifest, PanelInfo};
+use modshell_rules::{
+    DialogChoice, Dialogs, Outcome, PanelStates, Provider, Requests, Selected, StatusLine, over,
+    read_drag, shell_services,
+};
 use tracing::{debug, warn};
 
 use crate::canvas::Canvases;
-use crate::dialogs::{DialogChoice, Dialogs};
 use crate::drag::Drags;
 use crate::host_api::Caller;
-use crate::panel_states::PanelStates;
-use crate::requests::{Provider, Requests};
-use crate::status_line::{Outcome, StatusLine, over};
 use crate::{HostError, Module, Problem, StateDir, Trust};
-
-/// Largest selection, in bytes, since it is copied to every loaded module. Also the limit for a drag.
-const MAX_SELECTION_SIZE: usize = 1024 * 1024;
-
-/// The services that the shell provides itself.
-pub(crate) fn shell_services() -> [Provided; 3] {
-    let services = [
-        (dialogs::SERVICE, dialogs::VERSION),
-        (status_line::SERVICE, status_line::VERSION),
-        (commands::SERVICE, commands::VERSION),
-    ];
-    services.map(|(service, [major, minor, patch])| {
-        Provided::new(service, Version::new(major, minor, patch))
-    })
-}
 
 /// The modules and what goes on between them.
 ///
@@ -51,10 +35,7 @@ pub(crate) struct Registry {
     to_show: RefCell<Vec<String>>,
     /// Services that changed, and whose users don't know it yet.
     changed: RefCell<BTreeSet<String>>,
-    /// What is selected, and the index of the module that said so last.
-    selection: RefCell<(Selection, Option<usize>)>,
-    /// Whether the modules don't know the selection yet.
-    selection_changed: Cell<bool>,
+    selected: Selected,
     pub(crate) drags: Drags,
     pub(crate) canvases: Canvases,
     pub(crate) panel_states: PanelStates,
@@ -154,8 +135,7 @@ impl Registry {
             problems: RefCell::new(problems),
             to_show: RefCell::default(),
             changed: RefCell::default(),
-            selection: RefCell::default(),
-            selection_changed: Cell::new(false),
+            selected: Selected::default(),
             drags: Drags::default(),
             canvases: Canvases::default(),
             panel_states: PanelStates::default(),
@@ -283,14 +263,13 @@ impl Registry {
         });
         let (index, command) =
             found.ok_or_else(|| HostError::UnknownCommand(command_id.to_owned()))?;
-        if let Some(kind) = &command.needs {
-            let selection = self.selection.borrow();
-            if !selection.0.items.iter().any(|item| item.kind == *kind) {
-                return Err(HostError::NotSelected {
-                    command: command_id.to_owned(),
-                    kind: kind.clone(),
-                });
-            }
+        if let Some(kind) = &command.needs
+            && !self.selected.has(kind)
+        {
+            return Err(HostError::NotSelected {
+                command: command_id.to_owned(),
+                kind: kind.clone(),
+            });
         }
         Ok((index, command))
     }
@@ -300,7 +279,7 @@ impl Registry {
         let (index, command) = self.runnable(command_id)?;
         let result = self.activate(index).and_then(|module| {
             // Otherwise the command could act on what was selected before.
-            if command.needs.is_some() && self.selection_changed.get() {
+            if command.needs.is_some() && self.selected.has_changed() {
                 self.send_selection(index, &module);
             }
             module.command(command_id)
@@ -467,29 +446,15 @@ impl Registry {
 
     /// Replaces the selection. Returns a code from [`status`].
     pub(crate) fn set_selection(&self, caller: usize, selection: &[u8]) -> i32 {
-        let id = &self.entries[caller].manifest.id;
-        if selection.len() > MAX_SELECTION_SIZE {
-            warn!(module = %id, size = selection.len(), "made a selection that is too large");
-            return status::INTERNAL;
-        }
-        let selection: Selection = match decode(selection) {
-            Ok(selection) => selection,
-            Err(error) => {
-                warn!(module = %id, "made a selection that can't be read: {error}");
+        match self.selected.set(caller, selection) {
+            Ok(true) => self.ctx.request_repaint(),
+            Ok(false) => {}
+            Err(reason) => {
+                let id = &self.entries[caller].manifest.id;
+                warn!(module = %id, "made a selection that is not possible: {reason}");
                 return status::INTERNAL;
             }
-        };
-        {
-            let mut current = self.selection.borrow_mut();
-            let is_own = current.1 == Some(caller);
-            // Modules may say in every frame what is selected in them, or that nothing is.
-            if (is_own && current.0 == selection) || (!is_own && selection.items.is_empty()) {
-                return status::OK;
-            }
-            *current = (selection, Some(caller));
         }
-        self.selection_changed.set(true);
-        self.ctx.request_repaint();
         status::OK
     }
 
@@ -501,15 +466,11 @@ impl Registry {
 
     /// Starts to drag something from the panel that is being drawn. Returns a code from [`status`].
     pub(crate) fn start_drag(&self, caller: usize, drag: &[u8]) -> i32 {
-        let id = &self.entries[caller].manifest.id;
-        if drag.len() > MAX_SELECTION_SIZE {
-            warn!(module = %id, size = drag.len(), "started a drag that is too large");
-            return status::INTERNAL;
-        }
-        let drag: DragStart = match decode(drag) {
+        let drag = match read_drag(drag) {
             Ok(drag) => drag,
-            Err(error) => {
-                warn!(module = %id, "started a drag that can't be read: {error}");
+            Err(reason) => {
+                let id = &self.entries[caller].manifest.id;
+                warn!(module = %id, "started a drag that is not possible: {reason}");
                 return status::INTERNAL;
             }
         };
@@ -539,12 +500,7 @@ impl Registry {
                 let services = entry.manifest.provides.iter();
                 let services = services.map(|provided| provided.service.clone());
                 self.changed.borrow_mut().extend(services);
-                let mut selection = self.selection.borrow_mut();
-                if selection.1 == Some(index) && !selection.0.items.is_empty() {
-                    selection.0.items.clear();
-                    self.selection_changed.set(true);
-                }
-                drop(selection);
+                self.selected.module_failed(index);
                 let reason = failure(&entry.manifest.id);
                 self.requests.module_failed(index, &reason);
                 let had_dialogs = self.dialogs.module_failed(index);
@@ -563,7 +519,7 @@ impl Registry {
         }
         // What modules change in response is left for the next time, so that this always ends.
         let changed = self.changed.take();
-        let selection_changed = self.selection_changed.take();
+        let selection_changed = self.selected.take_changed();
         for service in &changed {
             for entry in &self.entries {
                 let mut requires = entry.manifest.requires.iter();
@@ -737,14 +693,14 @@ impl Registry {
 
     /// Tells a module that was just loaded what is selected, if anything is.
     fn tell_selection(&self, index: usize, module: &Module) {
-        if !self.selection.borrow().0.items.is_empty() {
+        if !self.selected.is_empty() {
             self.send_selection(index, module);
         }
     }
 
     /// Sends the selection to a module, unless it comes from there.
     fn send_selection(&self, index: usize, module: &Module) {
-        let (selection, from) = self.selection.borrow().clone();
+        let (selection, from) = self.selected.get();
         if from == Some(index) {
             return;
         }

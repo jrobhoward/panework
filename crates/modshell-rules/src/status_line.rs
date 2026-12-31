@@ -54,7 +54,7 @@ pub struct Notice {
 
 /// What modules want the status line and the notifications to say. Modules are meant by their index.
 #[derive(Debug, Default)]
-pub(crate) struct StatusLine {
+pub struct StatusLine {
     /// The text, and the module that set it.
     text: RefCell<Option<(usize, String)>>,
     /// The oldest one comes first.
@@ -65,8 +65,12 @@ pub(crate) struct StatusLine {
 }
 
 /// What a call has done.
+#[allow(
+    clippy::exhaustive_enums,
+    reason = "whoever uses it has to handle each"
+)]
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     /// Nothing that can be seen.
     Unchanged,
     Changed,
@@ -76,29 +80,29 @@ pub(crate) enum Outcome {
 
 /// Why a call was refused.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Refusal {
+pub struct Refusal {
     /// For the module, from [`status`].
-    pub(crate) code: i32,
-    pub(crate) reason: String,
+    pub code: i32,
+    pub reason: String,
 }
 
 impl StatusLine {
-    pub(crate) fn text(&self) -> Option<String> {
+    pub fn text(&self) -> Option<String> {
         let text = self.text.borrow();
         text.as_ref().map(|(_, text)| text.clone())
     }
 
-    pub(crate) fn tasks(&self) -> Vec<Task> {
+    pub fn tasks(&self) -> Vec<Task> {
         let tasks = self.tasks.borrow();
         tasks.iter().map(|(_, task)| task.clone()).collect()
     }
 
-    pub(crate) fn notices(&self) -> Vec<Notice> {
+    pub fn notices(&self) -> Vec<Notice> {
         self.notices.borrow().clone()
     }
 
     /// Answers a call that needs no time.
-    pub(crate) fn call(
+    pub fn call(
         &self,
         caller: usize,
         module: &str,
@@ -134,7 +138,7 @@ impl StatusLine {
         }
     }
 
-    pub(crate) fn notify(&self, module: &str, new: &NewNotice) -> Result<Outcome, Refusal> {
+    pub fn notify(&self, module: &str, new: &NewNotice) -> Result<Outcome, Refusal> {
         let text = lines(new.text.trim(), MAX_NOTICE);
         if text.is_empty() {
             return refuse("a notification needs a text".to_owned());
@@ -165,12 +169,7 @@ impl StatusLine {
     }
 
     /// Notes a task. The error says why that is not possible.
-    pub(crate) fn start(
-        &self,
-        caller: usize,
-        module: &str,
-        request: &Request,
-    ) -> Result<(), String> {
+    pub fn start(&self, caller: usize, module: &str, request: &Request) -> Result<(), String> {
         let call = &request.call;
         if call.method != START_TASK {
             let method = shorten(&call.method);
@@ -221,7 +220,7 @@ impl StatusLine {
     }
 
     /// Notes that the user wants a task to stop. Returns the answer for its module, unless that has it already.
-    pub(crate) fn cancel(&self, id: u64) -> Option<Answer> {
+    pub fn cancel(&self, id: u64) -> Option<Answer> {
         let mut tasks = self.tasks.borrow_mut();
         let mut all = tasks.iter_mut().map(|(_, task)| task);
         let task = all.find(|task| task.id == id && task.can_cancel && !task.cancelled)?;
@@ -229,13 +228,13 @@ impl StatusLine {
         Some(over(id, true))
     }
 
-    pub(crate) fn close_notice(&self, id: u64) {
+    pub fn close_notice(&self, id: u64) {
         self.notices.borrow_mut().retain(|notice| notice.id != id);
     }
 
     /// Takes away the text and the tasks of a module that failed. Returns whether there were any. Its notifications
     /// stay: what they say has happened all the same.
-    pub(crate) fn module_failed(&self, module: usize) -> bool {
+    pub fn module_failed(&self, module: usize) -> bool {
         let mut text = self.text.borrow_mut();
         let had_text = text.take_if(|(owner, _)| *owner == module).is_some();
         let mut tasks = self.tasks.borrow_mut();
@@ -246,7 +245,7 @@ impl StatusLine {
 }
 
 /// The answer to [`START_TASK`].
-pub(crate) fn over(id: u64, cancelled: bool) -> Answer {
+pub fn over(id: u64, cancelled: bool) -> Answer {
     let result = match encode(&cancelled) {
         Ok(answer) => AnswerResult::Done(answer),
         Err(error) => AnswerResult::Failed(error.to_string()),

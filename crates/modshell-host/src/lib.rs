@@ -11,7 +11,6 @@
 mod bundle;
 mod canvas;
 mod catalogue;
-mod dialogs;
 mod drag;
 mod error;
 mod frame_times;
@@ -20,23 +19,18 @@ mod input;
 mod module;
 mod paint;
 mod panel;
-mod panel_states;
 mod registry;
-mod requests;
 mod state;
-mod status_line;
-mod text;
 #[cfg(target_os = "linux")]
 mod vulkan;
 
 pub use bundle::Trust;
 pub use catalogue::{Catalogue, Problem};
-pub use dialogs::{Dialog, DialogChoice, DialogContent};
 pub use error::HostError;
 pub use modshell_abi::commands::StandardCommand;
 pub use modshell_abi::dialogs::FileFilter;
 pub use modshell_abi::status_line::NoticeLevel;
+pub use modshell_rules::{Dialog, DialogChoice, DialogContent, Notice, Task};
 pub use module::Module;
 pub use panel::{Panel, SLOW_FRAME};
 pub use state::StateDir;
-pub use status_line::{Notice, Task};

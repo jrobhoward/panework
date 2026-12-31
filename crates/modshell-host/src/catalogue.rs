@@ -7,11 +7,12 @@ use std::rc::Rc;
 use egui::Context;
 use egui_wgpu::RenderState;
 use modshell_manifest::{ModuleManifest, PanelInfo, Resolution, resolve};
+use modshell_rules::shell_services;
 use rustbridge_bundle::BUNDLE_EXTENSION;
 use tracing::{info, warn};
 
 use crate::bundle::read_manifest;
-use crate::registry::{Entry, Registry, shell_services};
+use crate::registry::{Entry, Registry};
 use crate::{
     Dialog, DialogChoice, HostError, Notice, NoticeLevel, Panel, StandardCommand, StateDir, Task,
     Trust,

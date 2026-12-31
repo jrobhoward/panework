@@ -4,17 +4,17 @@
 const MAX_LABEL: usize = 60;
 
 /// A label or title, in one line.
-pub(crate) fn shorten(label: &str) -> String {
+pub fn shorten(label: &str) -> String {
     one_line(label, MAX_LABEL)
 }
 
 /// Without control characters, and with at most `max` characters.
-pub(crate) fn one_line(text: &str, max: usize) -> String {
+pub fn one_line(text: &str, max: usize) -> String {
     cut(text.chars().filter(|c| !c.is_control()), max)
 }
 
 /// Like [`one_line`], but keeps line breaks.
-pub(crate) fn lines(text: &str, max: usize) -> String {
+pub fn lines(text: &str, max: usize) -> String {
     let is_kept = |c: &char| *c == '\n' || !c.is_control();
     cut(text.chars().filter(is_kept), max)
 }

@@ -1,0 +1,21 @@
+[package]
+name = "modshell-rules"
+description = "What modshell allows its modules, for the shell and for tests of modules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+modshell-abi.workspace = true
+modshell-manifest.workspace = true
+semver.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

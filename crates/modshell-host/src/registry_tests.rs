@@ -1,6 +1,6 @@
 #![allow(non_snake_case)]
 
-use modshell_abi::message::SelectionItem;
+use modshell_abi::message::{DragStart, Selection, SelectionItem};
 use proptest::prelude::*;
 
 use super::*;
@@ -36,12 +36,12 @@ fn selection(size: usize) -> Vec<u8> {
 fn set_selection____too_large____keeps_the_one_before() {
     let registry = registry();
     assert_eq!(registry.set_selection(0, &selection(3)), status::OK);
-    let before = registry.selection.borrow().clone();
+    let before = registry.selected.get();
 
-    let code = registry.set_selection(1, &selection(MAX_SELECTION_SIZE));
+    let code = registry.set_selection(1, &selection(1024 * 1024));
 
     assert_eq!(code, status::INTERNAL);
-    assert_eq!(*registry.selection.borrow(), before);
+    assert_eq!(registry.selected.get(), before);
 }
 
 /// A module that is not loaded, with a panel that exists once and one that can be open several times.
@@ -115,7 +115,7 @@ proptest! {
             prop_assert_eq!(code, status::OK);
         } else {
             prop_assert_eq!(code, status::INTERNAL);
-            prop_assert!(!registry.selection_changed.get());
+            prop_assert!(!registry.selected.has_changed());
         }
         registry.deliver_changes();
     }

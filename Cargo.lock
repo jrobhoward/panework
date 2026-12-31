@@ -2284,12 +2284,12 @@ dependencies = [
  "modshell-abi",
  "modshell-fonts",
  "modshell-manifest",
+ "modshell-rules",
  "modshell-testing",
  "proptest",
  "rstest",
  "rustbridge-bundle",
  "rustbridge-consumer",
- "semver",
  "serde",
  "serde_json",
  "tempfile",
@@ -2308,6 +2308,18 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.27",
+]
+
+[[package]]
+name = "modshell-rules"
+version = "0.1.0"
+dependencies = [
+ "modshell-abi",
+ "modshell-manifest",
+ "proptest",
+ "rstest",
+ "semver",
+ "serde",
 ]
 
 [[package]]

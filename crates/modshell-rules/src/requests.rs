@@ -10,7 +10,7 @@ const MAX_WAITING: usize = 1000;
 ///
 /// Both directions wait here until a frame is over, so that no module is called while it is running.
 #[derive(Debug, Default)]
-pub(crate) struct Requests {
+pub struct Requests {
     last_id: Cell<u64>,
     /// Requests without an answer, by ID.
     waiting: RefCell<BTreeMap<u64, Waiting>>,
@@ -27,8 +27,9 @@ struct Waiting {
 }
 
 /// Who provides a service.
+#[allow(clippy::exhaustive_enums, reason = "there is nobody else")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Provider {
+pub enum Provider {
     Shell,
     Module(usize),
 }
@@ -36,7 +37,7 @@ pub(crate) enum Provider {
 impl Requests {
     /// Notes that a module waits for an answer. Returns the ID of the request, or `None` if the module has too many
     /// already.
-    pub(crate) fn add(&self, caller: usize, provider: Provider) -> Option<u64> {
+    pub fn add(&self, caller: usize, provider: Provider) -> Option<u64> {
         let mut waiting = self.waiting.borrow_mut();
         let own = waiting.values().filter(|other| other.caller == caller);
         if own.count() >= MAX_WAITING {
@@ -49,12 +50,12 @@ impl Requests {
     }
 
     /// Keeps a request for the module that has to answer it.
-    pub(crate) fn pass_on(&self, provider: usize, request: Request) {
+    pub fn pass_on(&self, provider: usize, request: Request) {
         self.new.borrow_mut().push((provider, request));
     }
 
     /// The requests that are new since the last time, with their providers.
-    pub(crate) fn take_new(&self) -> Vec<(usize, Request)> {
+    pub fn take_new(&self) -> Vec<(usize, Request)> {
         let mut new = self.new.take();
         // The caller can have failed meanwhile.
         let waiting = self.waiting.borrow();
@@ -63,7 +64,7 @@ impl Requests {
     }
 
     /// Takes an answer from a module. Returns whether it was asked for that.
-    pub(crate) fn answer(&self, provider: usize, answer: Answer) -> bool {
+    pub fn answer(&self, provider: usize, answer: Answer) -> bool {
         let waiting = self.waiting.borrow();
         let is_own = waiting.get(&answer.id);
         let is_own = is_own.is_some_and(|waiting| waiting.provider == Provider::Module(provider));
@@ -75,7 +76,7 @@ impl Requests {
     }
 
     /// Takes an answer from whoever was asked.
-    pub(crate) fn finish(&self, answer: Answer) {
+    pub fn finish(&self, answer: Answer) {
         let waiting = self.waiting.borrow_mut().remove(&answer.id);
         if let Some(Waiting { caller, .. }) = waiting {
             self.answers.borrow_mut().push((caller, answer));
@@ -83,7 +84,7 @@ impl Requests {
     }
 
     /// Answers a request with an error.
-    pub(crate) fn fail(&self, id: u64, reason: String) {
+    pub fn fail(&self, id: u64, reason: String) {
         self.finish(Answer {
             id,
             result: AnswerResult::Failed(reason),
@@ -91,7 +92,7 @@ impl Requests {
     }
 
     /// Forgets what a failed module has asked for, and answers what it was asked for with an error.
-    pub(crate) fn module_failed(&self, module: usize, reason: &str) {
+    pub fn module_failed(&self, module: usize, reason: &str) {
         let mut waiting = self.waiting.borrow_mut();
         waiting.retain(|_, request| request.caller != module);
         let is_asked = |waiting: &Waiting| waiting.provider == Provider::Module(module);
@@ -104,7 +105,7 @@ impl Requests {
     }
 
     /// The answers that came since the last time, with the modules that wait for them.
-    pub(crate) fn take_answers(&self) -> Vec<(usize, Answer)> {
+    pub fn take_answers(&self) -> Vec<(usize, Answer)> {
         self.answers.take()
     }
 }

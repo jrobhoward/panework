@@ -109,6 +109,7 @@ modshell/
     modshell-abi/             wire types, HostApi, message IDs; no egui dependency
     modshell-fonts/           the bundled font, as bytes; no egui dependency
     modshell-manifest/        module.json types, validation, dependency resolution
+    modshell-rules/           what the shell allows its modules, also for tests of modules; no egui dependency
     modshell-sdk/             what module authors use; wraps ABI, rustbridge and egui
     modshell-host/            catalogue, loader, services, UI bridge (library)
     modshell-testing/         helpers for tests that load real modules

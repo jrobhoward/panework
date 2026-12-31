@@ -1,0 +1,36 @@
+//! What modshell allows its modules: requests, dialogs, tasks, notifications, titles of panels and the selection.
+//!
+//! The shell uses it, and so does the harness for tests of modules in `modshell-sdk`. So both refuse the same things.
+//! Nothing here draws anything or calls a module.
+#![forbid(unsafe_code)]
+
+mod dialogs;
+mod panel_states;
+mod requests;
+mod selected;
+mod status_line;
+mod text;
+
+use modshell_abi::{commands, dialogs as dialogs_abi, status_line as status_abi};
+use modshell_manifest::Provided;
+use semver::Version;
+
+pub use crate::dialogs::{Dialog, DialogChoice, DialogContent, Dialogs};
+pub use crate::panel_states::PanelStates;
+pub use crate::requests::{Provider, Requests};
+pub use crate::selected::{Selected, read_drag};
+pub use crate::status_line::{Notice, Outcome, Refusal, StatusLine, Task, over};
+pub use crate::text::shorten;
+
+/// The services that the shell provides itself.
+#[must_use]
+pub fn shell_services() -> [Provided; 3] {
+    let services = [
+        (dialogs_abi::SERVICE, dialogs_abi::VERSION),
+        (status_abi::SERVICE, status_abi::VERSION),
+        (commands::SERVICE, commands::VERSION),
+    ];
+    services.map(|(service, [major, minor, patch])| {
+        Provided::new(service, Version::new(major, minor, patch))
+    })
+}
