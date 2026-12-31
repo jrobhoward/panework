@@ -42,6 +42,20 @@ fn insert____item_named_like_a_menu____keeps_both() {
     assert_eq!(outline(&items), "Edit[Find Find[Next]]");
 }
 
+#[test]
+fn new____no_modules____has_the_items_of_the_shell() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let ctx = Context::default();
+    let catalogue = Catalogue::scan(&ctx, dir.path(), modshell_host::Trust::Anyone, None);
+
+    let menus = Menus::new(&catalogue);
+
+    assert_eq!(
+        outline(&menus.items),
+        "File[Save -] Edit[Undo Redo Find -] View[Reset layout] Tools[Options…] Help[Find command… - About]"
+    );
+}
+
 /// Opens the only menu, clicks its only item, and returns what was chosen.
 fn choose(can_run: bool) -> Option<Action> {
     let mut items = Vec::new();

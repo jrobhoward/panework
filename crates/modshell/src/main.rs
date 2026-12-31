@@ -3,6 +3,7 @@
 //! The modules are bundles in a directory. Their manifests say what the menus and panels are.
 #![forbid(unsafe_code)]
 
+mod about;
 mod appearance;
 mod command_search;
 mod dialogs;
@@ -13,6 +14,7 @@ mod menu;
 mod notices;
 mod options;
 mod pointer;
+mod program;
 mod question;
 mod shell;
 mod shortcuts;
@@ -23,6 +25,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use eframe::{NativeOptions, Renderer};
@@ -30,14 +33,18 @@ use egui::ViewportBuilder;
 use modshell_host::{Catalogue, StateDir, Trust};
 use tracing::Level;
 
+use crate::program::Program;
 use crate::shell::Shell;
 
 const USAGE: &str = "usage: modshell [--trusted-key <public key file>] [--state <directory>]
-                [--renderer wgpu|opengl] [<modules directory>]
+                [--renderer wgpu|opengl] [--program <file>] [<modules directory>]
 
 Without a trusted key, the signatures of modules are not checked. Without a directory, the modules are
 taken from the directory `modules` beside the program. The layout and the modules' data are kept in the
 state directory, which is by default the usual place for the user's application data.
+
+The program's name and icon come from the file given with --program, or else from `program.json` beside the
+program, if that is there.
 
 The window is drawn with wgpu by default. Modules can only draw with the GPU if it is, and on macOS, or on
 Linux with Vulkan 1.3.";
@@ -46,18 +53,25 @@ fn main() -> Result<()> {
     tracing_subscriber::fmt().with_max_level(Level::INFO).init();
     let args = Args::parse(env::args_os().skip(1))?;
     let (modules, trust) = (args.modules()?, args.trust()?);
-    let state = StateDir::new(args.state()?);
+    let program = args.program()?;
+    let state = StateDir::new(args.state(&program.id)?);
+    let mut viewport = ViewportBuilder::default()
+        .with_title(&program.name)
+        .with_app_id(&program.id)
+        .with_inner_size([1024.0, 700.0]);
+    if let Some(icon) = &program.icon {
+        viewport = viewport.with_icon(Arc::clone(icon));
+    }
+    let app_name = program.id.clone();
     let options = NativeOptions {
-        viewport: ViewportBuilder::default()
-            .with_title("modshell")
-            .with_inner_size([1024.0, 700.0]),
+        viewport,
         // It needs eframe's `system_fonts` feature, which is off.
         system_font_fallback: false,
         renderer: args.renderer.unwrap_or(Renderer::Wgpu),
         ..NativeOptions::default()
     };
     eframe::run_native(
-        "modshell",
+        &app_name,
         options,
         Box::new(move |cc| {
             let state = Some(state);
@@ -65,7 +79,12 @@ fn main() -> Result<()> {
             if let Some(gpu) = &cc.wgpu_render_state {
                 catalogue.set_renderer(gpu);
             }
-            Ok(Box::new(Shell::new(&cc.egui_ctx, catalogue, state)))
+            Ok(Box::new(Shell::new(
+                &cc.egui_ctx,
+                catalogue,
+                state,
+                program,
+            )))
         }),
     )
     // Not `?`: eframe's error is not `Send`, which anyhow requires.
@@ -81,6 +100,8 @@ struct Args {
     /// `None` stands for the usual place on this system.
     state: Option<PathBuf>,
     renderer: Option<Renderer>,
+    /// `None` stands for the file beside the program, if there is one.
+    program: Option<PathBuf>,
 }
 
 impl Args {
@@ -92,6 +113,8 @@ impl Args {
                 parsed.trusted_key = Some(args.next().context(USAGE)?.into());
             } else if arg == "--state" && parsed.state.is_none() {
                 parsed.state = Some(args.next().context(USAGE)?.into());
+            } else if arg == "--program" && parsed.program.is_none() {
+                parsed.program = Some(args.next().context(USAGE)?.into());
             } else if arg == "--renderer" && parsed.renderer.is_none() {
                 parsed.renderer = Some(match args.next().context(USAGE)?.to_str() {
                     Some("wgpu") => Renderer::Wgpu,
@@ -115,8 +138,22 @@ impl Args {
         Ok(program.with_file_name("modules"))
     }
 
-    fn state(&self) -> Result<PathBuf> {
-        let state = self.state.clone().or_else(default_state);
+    fn program(&self) -> Result<Program> {
+        if let Some(path) = &self.program {
+            return Program::read(path);
+        }
+        let program = env::current_exe().context("could not find the program's directory")?;
+        let path = program.with_file_name(program::FILE);
+        if path.exists() {
+            Program::read(&path)
+        } else {
+            Ok(Program::default())
+        }
+    }
+
+    /// `program_id` names the usual place, so that programs built on the shell don't share their data.
+    fn state(&self, program_id: &str) -> Result<PathBuf> {
+        let state = self.state.clone().or_else(|| default_state(program_id));
         state.context("could not find a place for the state; choose one with --state")
     }
 
@@ -133,7 +170,7 @@ impl Args {
 }
 
 /// Where applications keep data of the user on this system.
-fn default_state() -> Option<PathBuf> {
+fn default_state(program_id: &str) -> Option<PathBuf> {
     let parent = if cfg!(target_os = "macos") {
         env::home_dir()?.join("Library/Application Support")
     } else if cfg!(windows) {
@@ -144,7 +181,7 @@ fn default_state() -> Option<PathBuf> {
         let state = state.filter(|state| state.is_absolute());
         state.or_else(|| Some(env::home_dir()?.join(".local/state")))?
     };
-    Some(parent.join("modshell"))
+    Some(parent.join(program_id))
 }
 
 #[cfg(test)]

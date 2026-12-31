@@ -433,6 +433,30 @@ closed the dialog without a choice.
 - F6 leads from the last panel to the list of pages, then to the page of a module, and then to the shell. Escape closes the
   window, unless a page of a module has the keyboard: that gets all keys. The panel from before has the keyboard again.
 
+### 5.9 The program file
+
+A program built on the shell consists of the shell, modules and a file `program.json` beside the shell. Another place can be
+given with `--program`. Without the file, the program is called modshell.
+
+```json
+{
+  "id": "historian",
+  "name": "Historian",
+  "version": "1.2",
+  "about": "Shows the values of a plant.",
+  "icon": "icon.png"
+}
+```
+
+- `id` names the directory for the user's data, so that two programs don't share it. On Linux, it is also the ID of the
+  application: the desktop takes the icon from the file `<id>.desktop`, if one is installed. It can have ASCII letters,
+  digits, dots, hyphens and underscores.
+- `name` is the title of the window. `Help/About` shows it too, with `version`, `about` and the icon, and lists the modules
+  and the directory with the user's data.
+- `icon` is a square PNG file with sides of at most 1024 pixels, found from the directory of the program file.
+- Only `id` and `name` are needed. Unknown fields are ignored. A mistake in the file ends the program with a message, so
+  that whoever ships it notices.
+
 ## 6. Risks and how to handle them
 
 | Risk | Handling |
@@ -766,7 +790,7 @@ A module that has settings adds a page to one Options window. One that has none 
       connection, has a button for it. OK, Apply and Cancel for all pages, as in NetBeans, would need more messages.
 - [x] A module can ask the shell to open its page. In phase 15, `source` does so if it has no connection yet.
 - [x] The shell's own page: light, dark or as the system, and the size of the interface.
-- [ ] Name, icon and the About window come from a file, so that a program built on the shell needs no change in its
+- [x] Name, icon and the About window come from a file, so that a program built on the shell needs no change in its
       code.
 - [x] A menu item that resets the layout. Copies of panels stay open, since closing one is for good.
 

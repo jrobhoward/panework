@@ -60,7 +60,7 @@ impl Window {
         // So that tests fail when the shell shows a character that the font lacks.
         ctx.set_missing_glyph_policy(MissingGlyphPolicy::Panic);
         let catalogue = Catalogue::scan(&ctx, modules.path(), Trust::Anyone, state.clone());
-        let mut shell = Shell::new(&ctx, catalogue, state);
+        let mut shell = Shell::new(&ctx, catalogue, state, Program::default());
         // Tests must not depend on how busy the computer is.
         shell.slow_frame = Duration::MAX;
         Self {
@@ -2958,6 +2958,44 @@ fn reset_layout____by_keyboard____typing_goes_on_in_the_panel() {
 
     assert_eq!(window.focused(), ["notes.main"]);
     assert_eq!(window.text().as_deref(), Some("ab"));
+}
+
+#[test]
+fn about____closed_with_a_key____typing_goes_on_in_the_panel() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.shell.program.name = "Historian".to_owned();
+    window.click(EDITOR);
+    window.type_text("a");
+
+    press(&mut window, &[Key::F10, Key::ArrowLeft]);
+    press(&mut window, &[Key::ArrowUp, Key::Enter]);
+    window.wait();
+    assert!(window.shows("Historian") && window.shows("modshell.notes 0.1.0"));
+    // Nothing else can be used meanwhile.
+    window.key(Key::N, Modifiers::COMMAND);
+    window.type_text("x");
+    window.key(Key::Enter, Modifiers::NONE);
+    window.wait();
+    assert!(!window.shows("Historian"));
+    window.type_text("b");
+
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert_eq!(window.text().as_deref(), Some("ab"));
+}
+
+#[test]
+fn about____window_closes____question_comes_first() {
+    let mut window = window_with_modified_note(None);
+    window.click_text("Help");
+    window.click_text("About");
+    window.wait();
+    assert!(window.shows("Built on modshell"));
+
+    assert!(window.close());
+    window.wait();
+
+    assert!(!window.shows("Built on modshell"));
+    assert!(window.shows("Save the changes?"));
 }
 
 /// What the gate of phase 14 asks for, except for looking at it.

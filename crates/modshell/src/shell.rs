@@ -17,6 +17,7 @@ use modshell_host::{
 use modshell_manifest::Dock;
 use tracing::error;
 
+use crate::about::About;
 use crate::appearance::Appearance;
 use crate::command_search::{CommandSearch, Outcome};
 use crate::dialogs::Asked;
@@ -27,6 +28,7 @@ use crate::menu::{Action, Menus};
 use crate::notices::Notices;
 use crate::options::{self, Options};
 use crate::pointer;
+use crate::program::Program;
 use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
@@ -59,6 +61,7 @@ pub(crate) struct Shell {
     slow_frame: Duration,
     /// Whether files were held over the window in the last frame.
     files_held: bool,
+    program: Program,
     /// Where everything is saved, unless nothing should be.
     state: Option<StateDir>,
     /// When to save, in egui's time. `None` if nothing has changed.
@@ -71,7 +74,9 @@ pub(crate) struct Shell {
     question: Option<Question>,
     /// The search for commands, while it is shown.
     search: Option<CommandSearch>,
-    /// What was chosen there. It is done in the next frame, when panels can have the focus again.
+    /// What the program is, while that is shown.
+    about: Option<About>,
+    /// What was chosen in the search. It is done in the next frame, when panels can have the focus again.
     found: Option<Action>,
     /// The questions of modules that are shown, by the ID of the dialog.
     asked: HashMap<u64, Asked>,
@@ -156,7 +161,12 @@ impl Shell {
     /// Prepares `ctx` for drawing. Call it before the first frame, since egui has no fonts until then.
     ///
     /// The layout comes from `state`. The modules' state does not: that is up to the catalogue.
-    pub(crate) fn new(ctx: &Context, catalogue: Catalogue, state: Option<StateDir>) -> Self {
+    pub(crate) fn new(
+        ctx: &Context,
+        catalogue: Catalogue,
+        state: Option<StateDir>,
+        program: Program,
+    ) -> Self {
         ctx.set_fonts(fonts::definitions());
         let saved = state.as_ref();
         let appearance = saved.and_then(|state| read(state, APPEARANCE_FILE, Appearance::decode));
@@ -191,6 +201,7 @@ impl Shell {
             slow: BTreeSet::new(),
             slow_frame: SLOW_FRAME,
             files_held: false,
+            program,
             state,
             save_at: None,
             appearance: appearance.unwrap_or_else(|| Appearance::of(ctx)),
@@ -198,6 +209,7 @@ impl Shell {
             window_frame: MarginF32::ZERO,
             question: None,
             search: None,
+            about: None,
             found: None,
             asked: HashMap::new(),
             file_dialogs: HashMap::new(),
@@ -276,8 +288,9 @@ impl Shell {
         // What is shown over everything else comes first.
         if self.question.is_some() {
             self.search = None;
+            self.about = None;
         }
-        let is_free = self.question.is_none() && self.search.is_none();
+        let is_free = self.is_free();
         if (f6 || shift_f6) && is_free {
             self.move_focus(ui.ctx(), shift_f6);
         }
@@ -344,8 +357,8 @@ impl Shell {
             self.run(ui.ctx(), &action, current.as_deref());
         }
         self.panels.catalogue.deliver_changes();
-        // A panel would take the keyboard from the question or the search, so it waits.
-        if self.question.is_none() && self.search.is_none() {
+        // A panel would take the keyboard from what is shown over everything else, so it waits.
+        if self.is_free() {
             let return_to = self.return_to.take();
             // The tab or the window with options may be gone by now.
             let return_to = return_to.filter(|id| self.is_visible(id)).into_iter();
@@ -355,10 +368,29 @@ impl Shell {
             }
         }
         self.ask(ui.ctx());
-        self.search_commands(ui.ctx(), current);
+        self.search_commands(ui.ctx(), current.clone());
+        self.show_about(ui.ctx(), current);
         self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx());
+    }
+
+    /// Whether nothing is shown over everything else.
+    fn is_free(&self) -> bool {
+        self.question.is_none() && self.search.is_none() && self.about.is_none()
+    }
+
+    /// Shows what the program is, if the user wants that. `current` is the panel that the user works in.
+    fn show_about(&mut self, ctx: &Context, current: Option<String>) {
+        let Some(about) = &mut self.about else {
+            return;
+        };
+        let state = self.state.as_ref().map(StateDir::path);
+        if about.show(ctx, &self.program, &self.panels.catalogue, state) {
+            self.about = None;
+            self.return_to = current;
+            ctx.request_repaint();
+        }
     }
 
     /// Shows the search for commands, if it is open. `current` is the panel that the user works in.
@@ -418,6 +450,7 @@ impl Shell {
                 ctx.request_repaint();
             }
             Action::ResetLayout => self.reset_layout(ctx),
+            Action::ShowAbout => self.about = Some(About::new(ctx, &self.program)),
             Action::FindCommand => {
                 let offered = self.offered(self.current().as_deref());
                 let can_run = |action: &Action| can_run(catalogue, &offered, action);
@@ -607,7 +640,7 @@ impl Shell {
     fn show_questions(&mut self, ctx: &Context) {
         let dialogs = self.panels.catalogue.dialogs();
         let focused = self.focused(ctx);
-        let no_other = self.question.is_none() && self.search.is_none();
+        let no_other = self.is_free();
         let is_open = |id: &u64| dialogs.iter().any(|dialog| dialog.id == *id);
         // Those of modules that failed.
         for (_, asked) in self.asked.extract_if(|id, _| !is_open(id)) {
@@ -909,7 +942,8 @@ fn can_run(catalogue: &Catalogue, offered: &[Standard], action: &Action) -> bool
         | Action::OpenMenus
         | Action::FindCommand
         | Action::ShowOptions
-        | Action::ResetLayout => true,
+        | Action::ResetLayout
+        | Action::ShowAbout => true,
     }
 }
 

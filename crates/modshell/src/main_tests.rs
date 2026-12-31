@@ -15,18 +15,35 @@ fn parse____key_and_directory____returns_both() {
 
     assert_eq!(args.trusted_key, Some("a.pub".into()));
     assert_eq!(args.modules, Some("dir".into()));
-    assert_eq!(args.state().unwrap(), PathBuf::from("s"));
+    assert_eq!(args.state("id").unwrap(), PathBuf::from("s"));
 }
 
 #[rstest]
 #[case::no_key(&["--trusted-key"])]
 #[case::no_state(&["--state"])]
+#[case::no_program(&["--program"])]
 #[case::no_renderer(&["--renderer"])]
 #[case::unknown_renderer(&["--renderer", "metal"])]
 #[case::two_directories(&["a", "b"])]
 #[case::unknown_option(&["--trusted-keys", "a.pub"])]
 fn parse____wrong_arguments____is_an_error(#[case] args: &[&str]) {
     assert!(parse(args).is_err());
+}
+
+#[test]
+fn state____not_given____is_a_place_of_the_program() {
+    let state = Args::default().state("historian").unwrap();
+
+    assert!(state.is_absolute() && state.ends_with("historian"));
+}
+
+#[test]
+fn program____given_but_missing____is_an_error() {
+    let args = parse(&["--program", "does-not-exist.json"]).unwrap();
+
+    assert!(args.program().is_err());
+    // No such file is beside the tests.
+    assert_eq!(Args::default().program().unwrap().name, "modshell");
 }
 
 #[rstest]

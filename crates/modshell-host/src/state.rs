@@ -16,6 +16,12 @@ impl StateDir {
         Self { path: path.into() }
     }
 
+    /// The path of the directory. It may not exist yet.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Reads what was saved under a name, if anything was.
     ///
     /// # Errors

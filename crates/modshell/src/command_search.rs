@@ -6,7 +6,7 @@ use egui::{
 };
 use modshell_host::Catalogue;
 
-use crate::menu::{Action, OPTIONS, RESET_LAYOUT, VIEW};
+use crate::menu::{ABOUT, Action, OPTIONS, RESET_LAYOUT, VIEW};
 use crate::options;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
@@ -89,6 +89,7 @@ impl CommandSearch {
         for ([menu, title], action) in [
             (RESET_LAYOUT, Action::ResetLayout),
             (OPTIONS, Action::ShowOptions),
+            (ABOUT, Action::ShowAbout),
         ] {
             add(title, menu.to_owned(), action);
         }

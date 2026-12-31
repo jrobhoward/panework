@@ -59,6 +59,8 @@ Notable changes to modshell. The format follows
   size of the interface. Both are saved.
 - Modules can add pages to that window, with `settings` in the manifest. They are drawn like panels. `Host::show_panel`
   opens the window at such a page. `notes` has a page for the size of the text, and `search` one for upper and lower case.
+- A file `program.json` beside the shell, or the one given with `--program`, says what the program is called, and which
+  icon and directory for data it has. `Help/About` shows that and the modules.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.

@@ -13,6 +13,8 @@ pub(crate) const VIEW: &str = "View";
 pub(crate) const OPTIONS: [&str; 2] = ["Tools", "Options…"];
 /// The item that puts all panels back to where their manifests want them, and its menu.
 pub(crate) const RESET_LAYOUT: [&str; 2] = [VIEW, "Reset layout"];
+/// The item that says what the program is, and its menu.
+pub(crate) const ABOUT: [&str; 2] = ["Help", "About"];
 /// Width of the list of problems, in points.
 const PROBLEMS_WIDTH: f32 = 420.0;
 
@@ -32,6 +34,8 @@ pub(crate) enum Action {
     ShowOptions,
     /// Puts all panels back to where their manifests want them.
     ResetLayout,
+    /// Says what the program is.
+    ShowAbout,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -114,6 +118,7 @@ impl Menus {
         for (path, action) in [
             (OPTIONS, Action::ShowOptions),
             (RESET_LAYOUT, Action::ResetLayout),
+            (ABOUT, Action::ShowAbout),
         ] {
             let [menu, _] = path;
             separate(&mut items, menu);
@@ -295,11 +300,14 @@ fn insert(items: &mut Vec<Item>, path: &[&str], action: Action) {
     }
 }
 
-/// Adds a line at the end of a menu, if there is such a menu.
+/// Adds a line at the end of a menu, if there is such a menu and it does not end with one.
 fn separate(items: &mut [Item], menu: &str) {
     for item in items {
         if let Content::Menu(items) = &mut item.content
             && item.title == menu
+            && items
+                .last()
+                .is_some_and(|last| last.content != Content::Separator)
         {
             items.push(Item {
                 title: String::new(),
