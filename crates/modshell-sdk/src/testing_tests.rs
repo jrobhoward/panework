@@ -7,7 +7,7 @@ use std::thread;
 
 use super::*;
 use crate::egui::{
-    Align2, CentralPanel, Color32, FontId, Key, Modifiers, ScrollArea, Sense, Ui, vec2,
+    Align2, CentralPanel, Color32, FontId, Key, Modifiers, ScrollArea, Sense, Ui, pos2, vec2,
 };
 use crate::{CallError, StandardCommand};
 
@@ -77,6 +77,9 @@ impl UiModule for Module {
                 }
             });
             let _ = (ui.button("Twice"), ui.button("Twice"));
+            if ui.input(|input| input.pointer.has_pointer()) {
+                ui.label("The pointer is here");
+            }
         });
     }
 
@@ -138,6 +141,18 @@ fn failure<T>(step: impl FnOnce() -> T) -> String {
         Ok(message) => *message,
         Err(panic) => (*panic.downcast::<&str>().unwrap()).to_owned(),
     }
+}
+
+#[test]
+fn leave____pointer_was_in_the_panel____is_gone() {
+    let mut test = harness();
+    let mut panel = test.panel("test.main");
+    panel.hover_at(pos2(10.0, 10.0));
+    assert!(panel.shows("The pointer is here"));
+
+    panel.leave();
+
+    assert!(!panel.shows("The pointer is here"));
 }
 
 #[test]

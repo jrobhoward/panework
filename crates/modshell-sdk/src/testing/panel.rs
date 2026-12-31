@@ -316,6 +316,12 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
         self.harness.settle();
     }
 
+    /// Moves the pointer out of the panel.
+    pub fn leave(&mut self) {
+        self.step(vec![UiEvent::PointerGone]);
+        self.harness.settle();
+    }
+
     /// Turns the wheel at a place in the panel, by this many points. Up is positive.
     ///
     /// # Panics
