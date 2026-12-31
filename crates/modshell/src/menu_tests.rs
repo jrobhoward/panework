@@ -15,6 +15,7 @@ fn outline(items: &[Item]) -> String {
     let titles = items.iter().map(|item| match &item.content {
         Content::Action(_) => item.title.clone(),
         Content::Menu(items) => format!("{}[{}]", item.title, outline(items)),
+        Content::Separator => "-".to_owned(),
     });
     titles.collect::<Vec<_>>().join(" ")
 }

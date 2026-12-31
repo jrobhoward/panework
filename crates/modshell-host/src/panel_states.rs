@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use modshell_abi::commands::StandardCommand;
 use modshell_manifest::PanelInfo;
 
 use crate::text::shorten;
@@ -18,6 +19,8 @@ struct State {
     /// Empty for the one in the manifest.
     title: String,
     modified: bool,
+    /// What the panel can do at the moment, without duplicates.
+    commands: Vec<StandardCommand>,
 }
 
 impl PanelStates {
@@ -44,13 +47,31 @@ impl PanelStates {
     pub(crate) fn set(&self, panel_id: &str, title: &str, modified: bool) -> bool {
         // It comes from a module, so it can be anything.
         let title = shorten(title.trim());
-        let state = State { title, modified };
         let mut states = self.0.borrow_mut();
-        if states.get(panel_id) == Some(&state) {
-            return false;
-        }
-        states.insert(panel_id.to_owned(), state);
-        true
+        let state = states.entry(panel_id.to_owned()).or_default();
+        let has_changed = state.title != title || state.modified != modified;
+        state.title = title;
+        state.modified = modified;
+        has_changed
+    }
+
+    /// Notes what a panel can do. Returns whether that changed anything.
+    pub(crate) fn set_commands(&self, panel_id: &str, commands: &[StandardCommand]) -> bool {
+        use StandardCommand::{Find, Redo, Undo};
+        // The list comes from a module, so it can be long.
+        let known = [Undo, Redo, Find].into_iter();
+        let commands: Vec<_> = known.filter(|known| commands.contains(known)).collect();
+        let mut states = self.0.borrow_mut();
+        let state = states.entry(panel_id.to_owned()).or_default();
+        let has_changed = state.commands != commands;
+        state.commands = commands;
+        has_changed
+    }
+
+    pub(crate) fn can_run(&self, panel_id: &str, command: StandardCommand) -> bool {
+        let states = self.0.borrow();
+        let state = states.get(panel_id);
+        state.is_some_and(|state| state.commands.contains(&command))
     }
 
     /// The title that the module has set, if any.

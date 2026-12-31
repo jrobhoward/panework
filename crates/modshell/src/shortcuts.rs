@@ -1,6 +1,9 @@
 use egui::{Context, Event, Key, KeyboardShortcut, Modifiers};
 use modshell_manifest::{Command, ModuleManifest, Shortcut};
 
+use crate::menu::Action;
+use crate::standard::Standard;
+
 /// Letters that text fields use together with Ctrl or Command, for example to copy. Those of egui react to most of them
 /// with Shift too.
 const TEXT_KEYS: [Key; 10] = [
@@ -42,6 +45,7 @@ struct Refused {
 enum Reason {
     Text,
     Shell,
+    Standard(Standard),
     Command(Name),
 }
 
@@ -82,11 +86,12 @@ impl Shortcuts {
         }
     }
 
-    /// Takes the shortcuts out of the events, so that no panel sees them. Returns the IDs of the commands to run.
+    /// Takes the shortcuts out of the events, so that no panel sees them. Returns what to do.
     ///
-    /// A key that is held down runs its command once.
-    pub(crate) fn take(&self, events: &mut Vec<Event>) -> Vec<String> {
-        let mut commands = Vec::new();
+    /// `offered` are the standard commands that the panel with the focus can do. It gets the keys of the others, like
+    /// any other key. A key that is held down runs most commands once.
+    pub(crate) fn take(&self, events: &mut Vec<Event>, offered: &[Standard]) -> Vec<Action> {
+        let mut actions = Vec::new();
         events.retain(|event| {
             let Event::Key {
                 key,
@@ -98,16 +103,24 @@ impl Shortcuts {
             else {
                 return true;
             };
+            let is_pressed = |keys: &KeyboardShortcut| is_pressed(*keys, *key, *modifiers);
+            let mut offered = offered.iter();
+            if let Some(standard) = offered.find(|one| one.keys().iter().any(is_pressed)) {
+                if !repeat || standard.repeats() {
+                    actions.push(Action::Standard(*standard));
+                }
+                return false;
+            }
             let mut entries = self.entries.iter();
-            let Some(entry) = entries.find(|entry| is_pressed(entry.keys, *key, *modifiers)) else {
+            let Some(entry) = entries.find(|entry| is_pressed(&entry.keys)) else {
                 return true;
             };
             if !repeat {
-                commands.push(entry.command.id.clone());
+                actions.push(Action::RunCommand(entry.command.id.clone()));
             }
             false
         });
-        commands
+        actions
     }
 
     /// The shortcut of a command, in the way that is usual on this system.
@@ -125,6 +138,9 @@ impl Shortcuts {
             let reason = match &refused.reason {
                 Reason::Text => format!("text fields need {keys}"),
                 Reason::Shell => format!("the shell or the system needs {keys}"),
+                Reason::Standard(standard) => {
+                    format!("{keys} belongs to {}", standard.path().join("/"))
+                }
                 Reason::Command(Name { id, title }) => {
                     format!("{keys} belongs to \"{title}\" ({id})")
                 }
@@ -152,7 +168,11 @@ fn reserved(keys: KeyboardShortcut) -> Option<Reason> {
         (true, key) if TEXT_KEYS.contains(&key) => Some(Reason::Text),
         // Quits on macOS, without asking the shell. With 0, egui resets the size of everything.
         (true, Key::Q | Key::Num0) | (false, Key::F6) => Some(Reason::Shell),
-        _ => None,
+        _ => {
+            let mut standard = Standard::ALL.into_iter();
+            let standard = standard.find(|standard| standard.keys().contains(&keys));
+            standard.map(Reason::Standard)
+        }
     }
 }
 

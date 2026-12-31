@@ -5,7 +5,8 @@
   "abi": 1,
   "requires": [
     { "service": "shell.dialogs", "version": "^1.0" },
-    { "service": "shell.status", "version": "^1.0" }
+    { "service": "shell.status", "version": "^1.0" },
+    { "service": "shell.commands", "version": "^1.0" }
   ],
   "contributes": {
     "commands": [

@@ -49,6 +49,10 @@ Notable changes to modshell. The format follows
 - Commands can have a keyboard shortcut, such as `Mod+Shift+S`, which the menus show. `Mod` is Command on macOS and Ctrl
   elsewhere. New: Ctrl+N makes a note, Ctrl+O opens the selected one in a tab, Ctrl+Shift+S saves it as a text file, and
   Ctrl+Shift+F leads to the search. The Problems menu names commands that can't have their shortcut.
+- The menus have Save, Undo, Redo and Find, with the usual keys. They are for the panel that the user works in. With the
+  service `shell.commands`, a module says which of them a panel can do. `notes` can save, undo and redo, and Find leads to
+  the field of `search`. If a panel can't be saved, a notification says why. The item of `search` is now called
+  `Edit/Search notes`. `notes`, `search` and `crashy` need this service.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.

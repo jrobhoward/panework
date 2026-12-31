@@ -24,6 +24,10 @@ fn shortcuts(modules: &[ModuleManifest]) -> Shortcuts {
     Shortcuts::new(modules.iter())
 }
 
+fn run(command_id: &str) -> Action {
+    Action::RunCommand(command_id.to_owned())
+}
+
 /// Every shortcut that a manifest can have.
 fn all() -> Vec<String> {
     let letters = ('A'..='Z').flat_map(|c| [format!("Mod+{c}"), format!("Mod+Shift+{c}")]);
@@ -43,34 +47,34 @@ fn on_each_system(modifiers: Modifiers) -> [Modifiers; 2] {
 
 #[test]
 fn take____several_events____takes_only_shortcuts() {
-    let shortcuts = shortcuts(&[module("a", &["Mod+S".to_owned(), "F5".to_owned()])]);
+    let shortcuts = shortcuts(&[module("a", &["Mod+T".to_owned(), "F5".to_owned()])]);
     let typed = Event::Text("x".to_owned());
-    let released = key(Key::S, false, Modifiers::COMMAND);
+    let released = key(Key::T, false, Modifiers::COMMAND);
     let mut events = vec![
         key(Key::F5, true, Modifiers::NONE),
         typed.clone(),
-        key(Key::S, true, Modifiers::COMMAND),
+        key(Key::T, true, Modifiers::COMMAND),
         released.clone(),
     ];
 
-    let commands = shortcuts.take(&mut events);
+    let commands = shortcuts.take(&mut events, &[]);
 
-    assert_eq!(commands, ["a.1", "a.0"]);
+    assert_eq!(commands, [run("a.1"), run("a.0")]);
     assert_eq!(events, [typed, released]);
 }
 
 #[test]
 fn take____held_down____is_taken_but_runs_nothing() {
-    let shortcuts = shortcuts(&[module("a", &["Mod+S".to_owned()])]);
-    let mut event = key(Key::S, true, Modifiers::COMMAND);
+    let shortcuts = shortcuts(&[module("a", &["Mod+T".to_owned()])]);
+    let mut event = key(Key::T, true, Modifiers::COMMAND);
     if let Event::Key { repeat, .. } = &mut event {
         *repeat = true;
     }
     let mut events = vec![event];
 
-    let commands = shortcuts.take(&mut events);
+    let commands = shortcuts.take(&mut events, &[]);
 
-    assert_eq!(commands, [""; 0]);
+    assert_eq!(commands, []);
     assert_eq!(events, []);
 }
 
@@ -81,13 +85,56 @@ fn take____held_down____is_taken_but_runs_nothing() {
 #[case::ctrl_on_macos(Modifiers::CTRL)]
 #[case::both_on_macos(Modifiers::CTRL | Modifiers::COMMAND | Modifiers::MAC_CMD)]
 fn take____other_modifiers____leaves_the_key(#[case] modifiers: Modifiers) {
-    let shortcuts = shortcuts(&[module("a", &["Mod+S".to_owned()])]);
-    let mut events = vec![key(Key::S, true, modifiers)];
+    let shortcuts = shortcuts(&[module("a", &["Mod+T".to_owned()])]);
+    let mut events = vec![key(Key::T, true, modifiers)];
 
-    let commands = shortcuts.take(&mut events);
+    let commands = shortcuts.take(&mut events, &[]);
 
-    assert_eq!(commands, [""; 0]);
+    assert_eq!(commands, []);
     assert_eq!(events.len(), 1);
+}
+
+#[rstest]
+#[case::save(Key::S, Modifiers::COMMAND, Standard::Save)]
+#[case::undo(Key::Z, Modifiers::COMMAND, Standard::Undo)]
+#[case::redo(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT, Standard::Redo)]
+#[case::redo_on_windows(Key::Y, Modifiers::COMMAND, Standard::Redo)]
+#[case::find(Key::F, Modifiers::COMMAND, Standard::Find)]
+fn take____standard_command____only_if_the_panel_offers_it(
+    #[case] pressed: Key,
+    #[case] modifiers: Modifiers,
+    #[case] standard: Standard,
+) {
+    let shortcuts = Shortcuts::default();
+    let others: Vec<Standard> = Standard::ALL
+        .into_iter()
+        .filter(|s| *s != standard)
+        .collect();
+    let mut events = vec![key(pressed, true, modifiers)];
+
+    assert_eq!(shortcuts.take(&mut events, &others), []);
+    assert_eq!(events.len(), 1);
+    let actions = shortcuts.take(&mut events, &[standard]);
+
+    assert_eq!(actions, [Action::Standard(standard)]);
+    assert_eq!(events, []);
+}
+
+#[test]
+fn take____standard_command_held_down____only_undo_goes_on() {
+    let held = |held| {
+        let mut event = key(held, true, Modifiers::COMMAND);
+        if let Event::Key { repeat, .. } = &mut event {
+            *repeat = true;
+        }
+        event
+    };
+    let mut events = vec![held(Key::Z), held(Key::S)];
+
+    let actions = Shortcuts::default().take(&mut events, &Standard::ALL);
+
+    assert_eq!(actions, [Action::Standard(Standard::Undo)]);
+    assert_eq!(events, []);
 }
 
 #[test]
@@ -100,9 +147,9 @@ fn new____same_keys____first_one_keeps_them() {
         key(Key::F5, true, Modifiers::NONE),
         key(Key::F4, true, Modifiers::NONE),
     ];
-    let commands = shortcuts.take(&mut events);
+    let commands = shortcuts.take(&mut events, &[]);
 
-    assert_eq!(commands, ["a.0", "a.2"]);
+    assert_eq!(commands, [run("a.0"), run("a.2")]);
     assert_eq!(shortcuts.text(&ctx, "a.1"), None);
     let expected = [
         "The command \"T1\" (a.1) has no shortcut, since F5 belongs to \"T0\" (a.0).",
@@ -114,6 +161,8 @@ fn new____same_keys____first_one_keeps_them() {
 #[rstest]
 #[case::copy("Mod+C", "text fields need")]
 #[case::redo("Mod+Shift+Z", "text fields need")]
+#[case::save("Mod+S", "belongs to File/Save")]
+#[case::find("Mod+F", "belongs to Edit/Find")]
 #[case::quit("Mod+Q", "the shell or the system needs")]
 #[case::next_panel("F6", "the shell or the system needs")]
 #[case::previous_panel("Shift+F6", "the shell or the system needs")]

@@ -4,8 +4,10 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 use egui::Context;
+use modshell_abi::commands::{AvailableCommands, SET_AVAILABLE, StandardCommand};
 use modshell_abi::message::{Answer, DragStart, PanelState, Request, Selection, ServiceRequest};
-use modshell_abi::{Canvas, decode, dialogs, encode, status, status_line};
+use modshell_abi::status_line::{NewNotice, NoticeLevel};
+use modshell_abi::{Canvas, commands, decode, dialogs, encode, status, status_line};
 use modshell_manifest::{Command, ModuleManifest, PanelInfo, Provided};
 use semver::Version;
 use tracing::{debug, warn};
@@ -23,10 +25,11 @@ use crate::{HostError, Module, Problem, StateDir, Trust};
 const MAX_SELECTION_SIZE: usize = 1024 * 1024;
 
 /// The services that the shell provides itself.
-pub(crate) fn shell_services() -> [Provided; 2] {
+pub(crate) fn shell_services() -> [Provided; 3] {
     let services = [
         (dialogs::SERVICE, dialogs::VERSION),
         (status_line::SERVICE, status_line::VERSION),
+        (commands::SERVICE, commands::VERSION),
     ];
     services.map(|(service, [major, minor, patch])| {
         Provided::new(service, Version::new(major, minor, patch))
@@ -387,9 +390,11 @@ impl Registry {
 
     /// Whether the panel is one of [`Registry::modified_panels`].
     pub(crate) fn is_modified(&self, panel_id: &str) -> bool {
-        if !self.panel_states.is_modified(panel_id) {
-            return false;
-        }
+        self.panel_states.is_modified(panel_id) && self.works(panel_id)
+    }
+
+    /// Whether the module of a panel is loaded and did not fail.
+    fn works(&self, panel_id: &str) -> bool {
         let module = self.find_panel(panel_id);
         let module = module.and_then(|(index, _)| self.entries[index].loaded());
         module.is_some_and(|module| !module.has_failed())
@@ -406,11 +411,7 @@ impl Registry {
         let (index, _) = found.ok_or_else(|| HostError::UnknownPanel(panel_id.to_owned()))?;
         let module = self.activate(index)?;
         let result = module.save_panel(panel_id);
-        if let Err(error) = &result
-            && module.has_failed()
-        {
-            self.report(module.name(), error);
-        }
+        self.report_failure(&module, &result);
         result
     }
 
@@ -582,10 +583,10 @@ impl Registry {
     /// Notes a dialog or a task, which the shell then shows. If that is not possible, the module gets an error.
     fn ask_shell(&self, caller: usize, request: &Request) {
         let id = &self.entries[caller].manifest.id;
-        let result = if request.call.service == dialogs::SERVICE {
-            self.dialogs.open(caller, id, request)
-        } else {
-            self.status_line.start(caller, id, request)
+        let result = match request.call.service.as_str() {
+            dialogs::SERVICE => self.dialogs.open(caller, id, request),
+            status_line::SERVICE => self.status_line.start(caller, id, request),
+            service => Err(format!("{service} has no method that answers later")),
         };
         if let Err(reason) = result {
             let service = &request.call.service;
@@ -601,6 +602,9 @@ impl Registry {
         if service == dialogs::SERVICE {
             warn!(module = %id, service, "called a service that only answers later");
             return Err(status::PROVIDER_FAILED);
+        }
+        if service == commands::SERVICE {
+            return self.set_commands(caller, call).map(|()| Vec::new());
         }
         let result = self
             .status_line
@@ -618,6 +622,71 @@ impl Registry {
         }
         self.ctx.request_repaint();
         Ok(Vec::new())
+    }
+
+    /// Notes which standard commands a panel can do. The error is a code from [`status`].
+    fn set_commands(&self, caller: usize, call: &ServiceRequest) -> Result<(), i32> {
+        let id = &self.entries[caller].manifest.id;
+        if call.method != SET_AVAILABLE {
+            warn!(module = %id, method = call.method, "called a method that {} does not have", call.service);
+            return Err(status::PROVIDER_FAILED);
+        }
+        let available = decode(&call.payload).map_err(|error| {
+            warn!(module = %id, "offered commands in a way that can't be read: {error}");
+            status::PROVIDER_FAILED
+        })?;
+        let AvailableCommands { panel_id, commands } = available;
+        if !self.is_own_panel(caller, &panel_id) {
+            return Err(status::NOT_FOUND);
+        }
+        if self.panel_states.set_commands(&panel_id, &commands) {
+            // The menus show it.
+            self.ctx.request_repaint();
+        }
+        Ok(())
+    }
+
+    /// Whether a panel can do a standard command at the moment. One of a module that failed can do nothing.
+    pub(crate) fn can_run_in_panel(&self, panel_id: &str, command: StandardCommand) -> bool {
+        self.panel_states.can_run(panel_id, command) && self.works(panel_id)
+    }
+
+    /// Has a panel do a standard command, if it can.
+    pub(crate) fn run_in_panel(
+        &self,
+        panel_id: &str,
+        command: StandardCommand,
+    ) -> Result<(), HostError> {
+        if !self.can_run_in_panel(panel_id, command) {
+            return Ok(());
+        }
+        let found = self.find_panel(panel_id);
+        let (index, _) = found.ok_or_else(|| HostError::UnknownPanel(panel_id.to_owned()))?;
+        let module = self.activate(index)?;
+        let result = module.standard_command(panel_id, command);
+        self.report_failure(&module, &result);
+        result
+    }
+
+    /// Lists an error as a problem if the module does not work any more.
+    fn report_failure(&self, module: &Module, result: &Result<(), HostError>) {
+        if let Err(error) = result
+            && module.has_failed()
+        {
+            self.report(module.name(), error);
+        }
+    }
+
+    /// Shows a notification of the module that a panel belongs to.
+    pub(crate) fn notify(&self, panel_id: &str, level: NoticeLevel, text: String) {
+        let Some((index, _)) = self.find_panel(panel_id) else {
+            return;
+        };
+        let id = &self.entries[index].manifest.id;
+        if let Err(refusal) = self.status_line.notify(id, &NewNotice { level, text }) {
+            warn!(module = %id, "a notification was not shown: {}", refusal.reason);
+        }
+        self.ctx.request_repaint();
     }
 
     /// Tells a module that the user wants one of its tasks to stop. It hears that after the frame.

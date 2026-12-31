@@ -49,6 +49,10 @@ pub const ANSWER: u32 = 15;
 /// another thread. It comes even if none of its panels can be seen. Request: empty. Response: empty. A module
 /// may not know this message.
 pub const WOKEN: u32 = 16;
+/// Has a panel do a standard command, such as Undo, that the module offered with
+/// [`SET_AVAILABLE`](crate::commands::SET_AVAILABLE). Request: [`PanelCommand`](crate::commands::PanelCommand).
+/// Response: empty.
+pub const STANDARD_COMMAND: u32 = 17;
 
 /// Kinds of items that don't belong to a module. Any module can offer and accept them.
 pub mod kind {

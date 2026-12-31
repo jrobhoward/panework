@@ -144,7 +144,7 @@ from unifying their dependencies with the shell's.
     "commands": [
       { "id": "search.open", "title": "Search notes", "panel": "search.results", "shortcut": "Mod+Shift+F" }
     ],
-    "menus": [{ "path": "Edit/Find", "command": "search.open" }],
+    "menus": [{ "path": "Edit/Search notes", "command": "search.open" }],
     "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }]
   }
 }
@@ -165,7 +165,8 @@ Rules:
   and `Shift+`. Anything else makes the manifest invalid. Alt is left out, since AltGr types characters on many
   keyboards, and is Ctrl and Alt on Windows.
 - Some shortcuts can't be had. Text fields need the letters A, C, H, K, U, V, W, X, Y and Z, with and without Shift. The
-  shell or the system needs `Mod+Q`, `Mod+0`, `F6` and `Shift+F6`. If two commands want the same one, the first keeps it.
+  shell or the system needs `Mod+Q`, `Mod+0`, `F6` and `Shift+F6`, and the standard commands of section 5.6 need `Mod+S`
+  and `Mod+F`. If two commands want the same one, the first keeps it.
   In all these cases the command works without a shortcut, and the Problems menu says why.
 - The shell takes shortcuts out of the input before a panel sees it. While the shell asks whether to save, they do
   nothing. Holding the keys down runs the command once.
@@ -203,6 +204,7 @@ Rules:
 | 14 | `REQUEST` | `{ id, call }`, where `call` is what `SERVICE` gets | empty. The answer comes through `answer`. Older modules may not know it |
 | 15 | `ANSWER` | `{ id, result }`: the bytes of the service, or why there are none | empty |
 | 16 | `WOKEN` | empty | empty. Older modules may not know it |
+| 17 | `STANDARD_COMMAND` | `{ panel_id, command }`, for a panel that offers the command | empty |
 
 ### 5.3 Host function table (module to host)
 
@@ -371,8 +373,26 @@ closed the dialog without a choice.
 - A notification for information goes away after 8 seconds, unless the pointer rests on one. A warning stays until it is
   closed. Each names its module. At most 4 are shown, and the others follow.
 - If a module fails, its text and its tasks vanish. Its notifications stay, since they tell of something that happened.
+- The shell uses notifications too, for example if a panel could not be saved. They name the module of the panel.
 - A module can have 20 tasks and 20 notifications. Texts are cut to a fixed length, and only notifications can have
   several lines.
+
+`shell.commands`, version 1.0, for commands that many panels have:
+
+| Method | Called with | Request | Answer |
+|---|---|---|---|
+| `set_available` | `call_service` | `{ panel_id, commands: [Undo, Redo or Find] }` | none |
+
+- The shell has the menu items `File/Save`, `Edit/Undo`, `Edit/Redo` and `Edit/Find`, with the keys `Mod+S`, `Mod+Z`,
+  `Mod+Shift+Z` or `Mod+Y`, and `Mod+F`. A panel does what they stand for.
+- A panel says with `set_available` which of them it can do at the moment. The message `STANDARD_COMMAND` then has it do
+  one. Save needs no such call: a panel can be saved if it is marked as modified, with the message from phase 10.
+- Keys go only to the panel with the keyboard focus. If it does not offer the command, it gets the keys like all others.
+  So text fields can undo in modules that know nothing of this.
+- A menu takes the focus. Its items are for the panel that had it last, unless that was closed or is behind another tab.
+  The panel then gets the focus back.
+- Holding the keys down repeats Undo and Redo, but not the others.
+- If a panel can't be saved, a notification says why.
 
 ## 6. Risks and how to handle them
 
@@ -657,13 +677,13 @@ a long task runs, and the task can be cancelled. A module that fails leaves no d
       says so.
 - [x] The shell looks for shortcuts before the panel gets the key. Keys that text fields need can't be taken. Section
       5.1 has the rules.
-- [ ] Standard commands go to the panel with the focus: save (the message of phase 10), undo, redo and find. A panel
-      says which of them it can do at the moment.
+- [x] Standard commands go to the panel with the focus: save (the message of phase 10), undo, redo and find. A panel
+      says which of them it can do at the moment. Section 5.6 has the rules.
 - [ ] A command can be searched by name and run, with a simple search of our own. `nucleo-matcher` is under MPL-2.0.
 - [ ] The menus can be opened from the keyboard.
 
-**Gate:** a person writes, saves and finds a note without the mouse. Shortcuts act only on the panel with the focus. A
-test types every key that text fields need, and none is lost.
+**Gate:** a person writes, saves and finds a note without the mouse. Shortcuts of standard commands act only on the panel
+with the focus, and those of a module work anywhere. A test types every key that text fields need, and none is lost.
 
 ### Phase 13: historian with made-up data
 Four new modules, on `egui_plot` and `egui_table`. None of them links to another.

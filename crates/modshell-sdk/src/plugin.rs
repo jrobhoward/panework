@@ -4,6 +4,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 
+use modshell_abi::commands::PanelCommand;
 use modshell_abi::message::{
     Answer, AnswerResult, CommandRequest, Drag, DragEnd, PanelRequest, Request, Selection,
     SelectionItem, ServiceChange, ServiceRequest,
@@ -15,7 +16,10 @@ use rustbridge::{
 };
 
 use crate::panel::PanelContext;
-use crate::{Host, Reply, RequestId, SaveError, ServiceError, StateError, UiModule, drag, egui};
+use crate::{
+    Host, Reply, RequestId, SaveError, ServiceError, StandardCommand, StateError, UiModule, drag,
+    egui,
+};
 
 /// Connects a [`UiModule`] to rustbridge. Used by [`export_module!`](crate::export_module).
 pub struct ModulePlugin<M>(PhantomData<fn() -> M>);
@@ -51,6 +55,7 @@ impl<M: UiModule> Plugin for ModulePlugin<M> {
         register_binary_handler(message::REQUEST, request_later);
         register_binary_handler(message::ANSWER, answered);
         register_binary_handler(message::WOKEN, woken);
+        register_binary_handler(message::STANDARD_COMMAND, standard_command);
         Ok(())
     }
 
@@ -86,6 +91,7 @@ trait DynModule {
     fn selection_changed(&mut self, items: &[SelectionItem], host: &Host);
     fn drag_ended(&mut self, accepted: bool, host: &Host);
     fn save_panel(&mut self, panel_id: &str, host: &Host) -> Result<(), SaveError>;
+    fn standard_command(&mut self, panel_id: &str, command: StandardCommand, host: &Host);
     fn panel_closed(&mut self, panel_id: &str, host: &Host);
     fn closing(&mut self, host: &Host);
     fn save_state(&mut self) -> Vec<u8>;
@@ -144,6 +150,10 @@ impl<M: UiModule> DynModule for M {
 
     fn save_panel(&mut self, panel_id: &str, host: &Host) -> Result<(), SaveError> {
         UiModule::save_panel(self, panel_id, host)
+    }
+
+    fn standard_command(&mut self, panel_id: &str, command: StandardCommand, host: &Host) {
+        UiModule::standard_command(self, panel_id, command, host);
     }
 
     fn panel_closed(&mut self, panel_id: &str, host: &Host) {
@@ -319,6 +329,15 @@ fn save_panel(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginE
     with_runtime(|runtime| {
         let saved = runtime.module.save_panel(&panel_id, &runtime.host);
         saved.map(|()| Vec::new()).map_err(handler_error)
+    })
+}
+
+fn standard_command(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let PanelCommand { panel_id, command } = decode(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        let Runtime { module, host, .. } = runtime;
+        module.standard_command(&panel_id, command, host);
+        Ok(Vec::new())
     })
 }
 

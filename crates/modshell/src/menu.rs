@@ -3,6 +3,7 @@ use egui::{Button, RichText, Ui};
 use modshell_host::Catalogue;
 
 use crate::shortcuts::Shortcuts;
+use crate::standard::Standard;
 
 /// The menu that lists all panels that exist once, along with what modules add to it.
 const VIEW: &str = "View";
@@ -14,6 +15,8 @@ const PROBLEMS_WIDTH: f32 = 420.0;
 pub(crate) enum Action {
     RunCommand(String),
     ShowPanel(String),
+    /// For the panel that the user works in.
+    Standard(Standard),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,6 +29,8 @@ struct Item {
 enum Content {
     Menu(Vec<Item>),
     Action(Action),
+    /// A line between the items around it.
+    Separator,
 }
 
 /// The menus, built once from the manifests.
@@ -37,6 +42,17 @@ pub(crate) struct Menus {
 impl Menus {
     pub(crate) fn new(catalogue: &Catalogue) -> Self {
         let mut items = Vec::new();
+        for standard in Standard::ALL {
+            insert(&mut items, &standard.path(), Action::Standard(standard));
+        }
+        for item in &mut items {
+            if let Content::Menu(items) = &mut item.content {
+                items.push(Item {
+                    title: String::new(),
+                    content: Content::Separator,
+                });
+            }
+        }
         for manifest in catalogue.manifests() {
             for menu in &manifest.contributes.menus {
                 let path: Vec<&str> = menu.parts().collect();
@@ -64,13 +80,13 @@ impl Menus {
 
     /// Shows the menu bar and returns what was chosen in it. Problems have a menu of their own.
     ///
-    /// Commands for which `can_run` is false are disabled.
+    /// Items for which `can_run` is false are disabled.
     pub(crate) fn show(
         &self,
         ui: &mut Ui,
         problems: &[String],
         shortcuts: &Shortcuts,
-        can_run: &dyn Fn(&str) -> bool,
+        can_run: &dyn Fn(&Action) -> bool,
     ) -> Option<Action> {
         let mut chosen = None;
         let commands = Commands { shortcuts, can_run };
@@ -94,7 +110,7 @@ impl Menus {
 /// What the menus have to know about commands.
 struct Commands<'a> {
     shortcuts: &'a Shortcuts,
-    can_run: &'a dyn Fn(&str) -> bool,
+    can_run: &'a dyn Fn(&Action) -> bool,
 }
 
 /// Adds an item, and the menus on the way to it if they are not there yet.
@@ -134,15 +150,26 @@ fn show(
         ui.push_id(index, |ui| match &item.content {
             Content::Action(action) => {
                 let mut button = Button::new(&item.title);
-                let mut enabled = true;
-                if let Action::RunCommand(command_id) = action {
-                    enabled = (commands.can_run)(command_id);
-                    if let Some(keys) = commands.shortcuts.text(ui.ctx(), command_id) {
-                        button = button.shortcut_text(keys);
+                let keys = match action {
+                    Action::RunCommand(command_id) => commands.shortcuts.text(ui.ctx(), command_id),
+                    Action::Standard(standard) => {
+                        let keys = standard.keys().first();
+                        keys.map(|keys| ui.ctx().format_shortcut(keys))
                     }
+                    Action::ShowPanel(_) => None,
+                };
+                if let Some(keys) = keys {
+                    button = button.shortcut_text(keys);
                 }
+                let enabled = (commands.can_run)(action);
                 if ui.add_enabled(enabled, button).clicked() {
                     *chosen = Some(action.clone());
+                }
+            }
+            Content::Separator => {
+                // Nothing may follow.
+                if index + 1 < items.len() {
+                    ui.separator();
                 }
             }
             Content::Menu(items) if bar => {

@@ -12,7 +12,10 @@ use tracing::{info, warn};
 
 use crate::bundle::read_manifest;
 use crate::registry::{Entry, Registry, shell_services};
-use crate::{Dialog, DialogChoice, HostError, Notice, Panel, StateDir, Task, Trust};
+use crate::{
+    Dialog, DialogChoice, HostError, Notice, NoticeLevel, Panel, StandardCommand, StateDir, Task,
+    Trust,
+};
 
 /// The modules that were found, and the ones of them that are loaded.
 ///
@@ -159,6 +162,26 @@ impl Catalogue {
     /// Returns [`HostError`] if there is no such panel, or if the module could not save it.
     pub fn save_panel(&self, panel_id: &str) -> Result<(), HostError> {
         self.registry.save_panel(panel_id)
+    }
+
+    /// Whether a panel can do a standard command, such as Undo, at the moment.
+    #[must_use]
+    pub fn can_run_in_panel(&self, panel_id: &str, command: StandardCommand) -> bool {
+        self.registry.can_run_in_panel(panel_id, command)
+    }
+
+    /// Has a panel do a standard command. Does nothing if the panel can't do it at the moment.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HostError`] if the module fails. That is also listed as a problem.
+    pub fn run_in_panel(&self, panel_id: &str, command: StandardCommand) -> Result<(), HostError> {
+        self.registry.run_in_panel(panel_id, command)
+    }
+
+    /// Shows a notification in the name of the module that a panel belongs to.
+    pub fn notify(&self, panel_id: &str, level: NoticeLevel, text: impl Into<String>) {
+        self.registry.notify(panel_id, level, text.into());
     }
 
     /// Forgets a copy of a panel for good, with all changes in it. This loads its module if needed. Drop the

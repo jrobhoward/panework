@@ -35,10 +35,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::{fs, mem};
 
-use modshell_sdk::egui::{Button, CentralPanel, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
+use modshell_sdk::egui::{Button, CentralPanel, Id, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
 use modshell_sdk::{
-    DropZone, Host, RequestId, SaveError, SelectionItem, ServiceError, StateError, UiModule,
-    dialogs, export_module, kind,
+    DropZone, Host, RequestId, SaveError, SelectionItem, ServiceError, StandardCommand, StateError,
+    UiModule, commands, dialogs, export_module, kind,
 };
 
 use crate::store::Store;
@@ -59,6 +59,8 @@ struct Notes {
     problem: Option<String>,
     /// The notes for which the user is choosing a file.
     saving: HashMap<RequestId, u64>,
+    /// What the editors have to undo or redo when they are drawn next, by panel.
+    undo: Vec<(String, StandardCommand)>,
 }
 
 impl UiModule for Notes {
@@ -66,7 +68,7 @@ impl UiModule for Notes {
         if panel_id == "notes.main" {
             Panel::left("list").show(ui, |ui| self.list(ui, host));
             CentralPanel::default().show(ui, |ui| {
-                self.editor(ui, host);
+                self.editor(panel_id, ui, host);
                 self.drop_zone(ui, host);
             });
         } else {
@@ -149,7 +151,12 @@ impl UiModule for Notes {
         Ok(())
     }
 
+    fn standard_command(&mut self, panel_id: &str, command: StandardCommand, _host: &Host) {
+        self.undo.push((panel_id.to_owned(), command));
+    }
+
     fn panel_closed(&mut self, panel_id: &str, _host: &Host) {
+        self.undo.retain(|(id, _)| id != panel_id);
         self.tabs.close(panel_id);
     }
 
@@ -257,6 +264,13 @@ impl Notes {
         }
     }
 
+    /// Undoes or redoes changes in an editor, if the user wanted that. Call it before the editor is added.
+    fn undo(&mut self, panel_id: &str, ui: &Ui, editor: Id) {
+        for (_, command) in self.undo.extract_if(.., |(id, _)| id == panel_id) {
+            commands::undo_in_text_field(ui, editor, command);
+        }
+    }
+
     /// A note in a tab of its own.
     fn tab(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
         ui.horizontal(|ui| {
@@ -269,13 +283,18 @@ impl Notes {
                 ui.label("This note was changed elsewhere. Saving replaces that.");
             }
         });
-        let Some(mut text) = self.tabs.text(panel_id, &self.store) else {
+        let text = self.tabs.text(panel_id, &self.store);
+        offer_undo(panel_id, text.is_some(), host);
+        let Some(mut text) = text else {
             ui.weak("This note was deleted.");
             return;
         };
+        let id = ui.make_persistent_id("editor");
+        self.undo(panel_id, ui, id);
         ScrollArea::vertical().show(ui, |ui| {
             let size = ui.available_size();
             let editor = TextEdit::multiline(&mut text)
+                .id(id)
                 .hint_text("Type a note")
                 .desired_width(f32::INFINITY);
             if ui.add_sized(size, editor).changed() {
@@ -381,8 +400,12 @@ impl Notes {
         !texts.is_empty()
     }
 
-    fn editor(&mut self, ui: &mut Ui, host: &Host) {
-        let id = self.store.selected();
+    fn editor(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
+        let note = self.store.selected();
+        offer_undo(panel_id, note.is_some(), host);
+        // Keeps undo and the cursor separate for each note.
+        let id = ui.make_persistent_id(("editor", note));
+        self.undo(panel_id, ui, id);
         let Some(text) = self.store.selected_text() else {
             ui.weak("No note is selected.");
             return;
@@ -392,9 +415,8 @@ impl Notes {
         }
         ScrollArea::vertical().show(ui, |ui| {
             let size = ui.available_size();
-            // The ID keeps undo and the cursor separate for each note.
             let editor = TextEdit::multiline(text)
-                .id_salt(id)
+                .id(id)
                 .hint_text("Type a note")
                 .desired_width(f32::INFINITY);
             let editor = ui.add_sized(size, editor);
@@ -407,6 +429,18 @@ impl Notes {
             }
         });
     }
+}
+
+/// Has the shell offer Undo and Redo for a panel with an editor. Whether there is something to undo is not known here:
+/// egui only tells after a copy of all texts from before.
+fn offer_undo(panel_id: &str, has_editor: bool, host: &Host) {
+    let commands: &[StandardCommand] = if has_editor {
+        &[StandardCommand::Undo, StandardCommand::Redo]
+    } else {
+        &[]
+    };
+    // Without the menu items, the keys work all the same.
+    let _ = host.set_available_commands(panel_id, commands);
 }
 
 /// Tells the users of the service that `list` has another result now.

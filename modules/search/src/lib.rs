@@ -7,7 +7,9 @@ use std::mem;
 use modshell_sdk::egui::{
     Button, CentralPanel, ScrollArea, Sense, TextEdit, TextStyle, TextWrapMode, Ui,
 };
-use modshell_sdk::{CallError, Host, SelectionItem, UiModule, export_module, kind};
+use modshell_sdk::{
+    CallError, Host, SelectionItem, StandardCommand, UiModule, export_module, kind,
+};
 use serde::Deserialize;
 
 const STORE: &str = "notes.store";
@@ -46,6 +48,8 @@ impl UiModule for Search {
     fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
         CentralPanel::default().show(ui, |ui| {
             if panel_id == "search.results" {
+                // Without it, only the menu item is missing.
+                let _ = host.set_available_commands(panel_id, &[StandardCommand::Find]);
                 self.results(ui, host);
             } else {
                 ui.label(format!("The search module has no panel {panel_id:?}."));
@@ -55,6 +59,10 @@ impl UiModule for Search {
 
     fn command(&mut self, command_id: &str, _host: &Host) {
         self.focus_field |= command_id == "search.open";
+    }
+
+    fn standard_command(&mut self, _panel_id: &str, command: StandardCommand, _host: &Host) {
+        self.focus_field |= command == StandardCommand::Find;
     }
 
     fn service_changed(&mut self, _service: &str, _host: &Host) {

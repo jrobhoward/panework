@@ -125,6 +125,8 @@ rustc 1.101. The project owner tried a few things by hand on Wayland, listed bel
 - Shortcuts, tried once each on Wayland and X11 with a throwaway copy of the shell that makes its own key events: they
   made a note, went to the search, opened a note in a tab and opened KDE's dialog to save it. What was typed afterwards
   went to the right panel each time. No person has pressed the real keys yet.
+- Undo and Save, tried once each on Wayland and X11 in the same way: Ctrl+Z and `Edit/Undo` changed the note, and typing
+  went on there. `File/Save` saved the tab in front, and the tab had the keyboard again afterwards.
 
 - Bundles that were built before panels could be open several times work without a new build. This was tried once with
   all four, in a test without a window.

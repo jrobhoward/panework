@@ -26,6 +26,8 @@
 //!   `step-task` and `end-task` do the same by hand, for the task that was started last. The second one can't be
 //!   cancelled.
 //! - `status` and `clear-status` set the text of the status line. `notify` and `warn` show a notification.
+//! - `offer` says that the panel `main` can do all standard commands, and `offer-copy` says that of the copy that was opened
+//!   last. `offer-nothing` takes the first one back, and `offer-other` tries it with the panel `peer.main`.
 //! - `open-copy` opens a copy of the panel whose ID is the first part of the command ID and `copies`. The
 //!   commands that follow are for the copy that was opened last. After a restart, that is the first one.
 //! - `show-copy` shows it. `show-other` tries to show the panel `peer.main`.
@@ -50,13 +52,18 @@ use modshell_sdk::egui::{Button, CentralPanel, Color32, ColorImage, Sense, Textu
 use modshell_sdk::status_line::{self, NoticeLevel};
 use modshell_sdk::{
     CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
-    StateError, UiModule, dialogs, export_module, kind,
+    StandardCommand, StateError, UiModule, dialogs, export_module, kind,
 };
 
 /// Provided by another instance of this module in tests.
 const PEER: &str = "peer.relay";
 /// The kind of item that this module selects and drags.
 const TEXT: &str = "crashy.text";
+const ALL: [StandardCommand; 3] = [
+    StandardCommand::Undo,
+    StandardCommand::Redo,
+    StandardCommand::Find,
+];
 /// The parts of the work that a thread does.
 const STEPS: u16 = 100;
 /// How long each part takes.
@@ -224,6 +231,10 @@ impl UiModule for Crashy {
                 let text = "This is a warning. It stays until it is closed.";
                 host.notify(NoticeLevel::Warning, text).map(|()| Vec::new())
             }
+            Some("offer") => offer(host, &main_panel(command_id), &ALL),
+            Some("offer-nothing") => offer(host, &main_panel(command_id), &[]),
+            Some("offer-copy") => offer(host, &self.copy, &ALL),
+            Some("offer-other") => offer(host, "peer.main", &ALL),
             Some("open-copy") => self.open_copy(command_id, host),
             Some("show-copy") => host.show_panel(&self.copy).map(|()| Vec::new()),
             Some("show-other") => host.show_panel("peer.main").map(|()| Vec::new()),
@@ -350,6 +361,10 @@ impl UiModule for Crashy {
         marked.map_err(SaveError::new)
     }
 
+    fn standard_command(&mut self, panel_id: &str, command: StandardCommand, _host: &Host) {
+        self.answer = format!("{command:?} in {panel_id}");
+    }
+
     fn panel_closed(&mut self, panel_id: &str, _host: &Host) {
         self.answer = format!("closed {panel_id}");
     }
@@ -413,6 +428,16 @@ impl Crashy {
         host.set_panel(&self.copy, title, modified)
             .map(|()| Vec::new())
     }
+}
+
+fn main_panel(command_id: &str) -> String {
+    let module = command_id.split('.').next().unwrap_or_default();
+    format!("{module}.main")
+}
+
+fn offer(host: &Host, panel_id: &str, commands: &[StandardCommand]) -> Result<Vec<u8>, CallError> {
+    host.set_available_commands(panel_id, commands)
+        .map(|()| Vec::new())
 }
 
 fn requested(

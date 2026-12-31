@@ -11,7 +11,9 @@ use egui::{
 };
 use egui_dock::tab_viewer::OnCloseResponse;
 use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabPath, TabViewer};
-use modshell_host::{Catalogue, Dialog, DialogContent, HostError, Panel, SLOW_FRAME, StateDir};
+use modshell_host::{
+    Catalogue, Dialog, DialogContent, HostError, NoticeLevel, Panel, SLOW_FRAME, StateDir,
+};
 use modshell_manifest::Dock;
 use tracing::error;
 
@@ -24,6 +26,7 @@ use crate::notices::Notices;
 use crate::pointer;
 use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
+use crate::standard::Standard;
 use crate::status_bar;
 
 /// Share of the height for what is above a bottom panel.
@@ -65,6 +68,8 @@ pub(crate) struct Shell {
     file_dialogs: HashMap<u64, FileDialog>,
     /// The notifications that are shown.
     notices: Notices,
+    /// The panel that had the keyboard focus last. A menu takes the focus, but is for this one.
+    last_focused: Option<String>,
     /// The panel to show after a question was answered or cancelled. egui lets no panel have the focus in the frame that
     /// follows a question, so this waits for one frame.
     return_to: Option<String>,
@@ -175,6 +180,7 @@ impl Shell {
             asked: HashMap::new(),
             file_dialogs: HashMap::new(),
             notices: Notices::default(),
+            last_focused: None,
             return_to: None,
             closing: Vec::new(),
             may_close: false,
@@ -242,10 +248,15 @@ impl Shell {
         if (f6 || shift_f6) && self.question.is_none() {
             self.move_focus(ui.ctx(), shift_f6);
         }
+        let focused = self.focused(ui.ctx());
+        if focused.is_some() {
+            self.last_focused.clone_from(&focused);
+        }
         let mut pressed = Vec::new();
         // A question about closing comes first.
         if self.question.is_none() {
-            pressed = ui.input_mut(|input| self.shortcuts.take(&mut input.events));
+            let offered = self.offered(focused.as_deref());
+            pressed = ui.input_mut(|input| self.shortcuts.take(&mut input.events, &offered));
         }
         if !pressed.is_empty() {
             // Otherwise a menu would stay open over what the command shows.
@@ -256,7 +267,14 @@ impl Shell {
         self.finish_tabs();
         let problems = self.problems(ui.ctx());
         let bar = egui::Panel::top("menu bar");
-        let can_run = |command_id: &str| self.panels.catalogue.can_run_command(command_id);
+        // Opening a menu has taken the focus from the panel.
+        let current = self.last_focused.clone().filter(|id| self.is_visible(id));
+        let offered = self.offered(current.as_deref());
+        let can_run = |action: &Action| match action {
+            Action::RunCommand(command_id) => self.panels.catalogue.can_run_command(command_id),
+            Action::ShowPanel(_) => true,
+            Action::Standard(standard) => offered.contains(standard),
+        };
         let chosen = bar.show(ui, |ui| {
             self.menus.show(ui, &problems, &self.shortcuts, &can_run)
         });
@@ -268,16 +286,11 @@ impl Shell {
         // All of this comes last because egui takes the focus from a panel that is drawn in the same
         // frame as a click elsewhere, such as one on the menu. A panel also has to see first what was typed before a
         // shortcut.
-        for command_id in pressed {
-            // Its menu item would be disabled.
-            if self.panels.catalogue.can_run_command(&command_id) {
-                self.run_command(&command_id);
-            }
+        for action in pressed {
+            self.run(ui.ctx(), &action, focused.as_deref());
         }
-        match chosen {
-            None => {}
-            Some(Action::ShowPanel(panel_id)) => self.show_panel(ui.ctx(), &panel_id),
-            Some(Action::RunCommand(command_id)) => self.run_command(&command_id),
+        if let Some(action) = chosen {
+            self.run(ui.ctx(), &action, current.as_deref());
         }
         self.panels.catalogue.deliver_changes();
         // A panel would take the keyboard from the question, so it waits.
@@ -294,10 +307,58 @@ impl Shell {
         self.save_later(ui.ctx());
     }
 
-    fn run_command(&self, command_id: &str) {
-        // The catalogue lists a failure as a problem, which the menu bar shows.
-        if let Err(error) = self.panels.catalogue.run_command(command_id) {
-            error!("the command {command_id} failed: {error}");
+    /// The standard commands that a panel can do at the moment.
+    fn offered(&self, panel_id: Option<&str>) -> Vec<Standard> {
+        let Some(panel_id) = panel_id else {
+            return Vec::new();
+        };
+        let catalogue = &self.panels.catalogue;
+        let mut offered = Standard::ALL.to_vec();
+        offered.retain(|standard| match standard.command() {
+            Some(command) => catalogue.can_run_in_panel(panel_id, command),
+            None => catalogue.is_modified(panel_id),
+        });
+        offered
+    }
+
+    /// Whether the panel is open, and not behind another tab.
+    fn is_visible(&self, panel_id: &str) -> bool {
+        let path = self.dock.find_tab_from(|id| id == panel_id);
+        path.is_some_and(|path| {
+            let leaf = self.dock.leaf(path.node_path());
+            leaf.is_ok_and(|leaf| leaf.active == path.tab)
+        })
+    }
+
+    /// Does what the user wants. Standard commands are for the panel `current`.
+    fn run(&mut self, ctx: &Context, action: &Action, current: Option<&str>) {
+        let catalogue = &self.panels.catalogue;
+        match action {
+            Action::ShowPanel(panel_id) => self.show_panel(ctx, panel_id),
+            Action::RunCommand(command_id) => {
+                // It came from a shortcut, and its menu item would be disabled.
+                if !catalogue.can_run_command(command_id) {
+                    return;
+                }
+                // The catalogue lists a failure as a problem, which the menu bar shows.
+                if let Err(error) = catalogue.run_command(command_id) {
+                    error!("the command {command_id} failed: {error}");
+                }
+            }
+            Action::Standard(standard) => {
+                let Some(panel_id) = current else {
+                    return;
+                };
+                let result = match standard.command() {
+                    Some(command) => catalogue.run_in_panel(panel_id, command),
+                    None => catalogue.save_panel(panel_id),
+                };
+                if let Err(error) = result {
+                    catalogue.notify(panel_id, NoticeLevel::Warning, error.to_string());
+                }
+                // A menu took the focus.
+                self.show_panel(ctx, panel_id);
+            }
         }
     }
 

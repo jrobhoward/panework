@@ -65,6 +65,9 @@
   to the shell. Modules never see these keys.
 - The menus can't be opened from the keyboard.
 - The user can't change shortcuts. If two modules want the same one, the order in which they are found decides.
+- `notes` can't find text within a note. Find works in `search`.
+- In `notes`, Undo and Redo can be clicked even if there is nothing to undo.
+- For Undo in the menu, a text field needs some code in its module. Without that, only the keys work.
 - A shortcut takes its keys from all panels, also from one that uses them itself. That panel is not told.
 - A shortcut with a digit was not tried on keyboards that need Shift for digits, such as French ones.
 - A module with one small panel takes about 11 MB, and each further panel about 4 MB. A closed panel keeps

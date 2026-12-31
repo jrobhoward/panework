@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use egui::Context;
+use modshell_abi::commands::{PanelCommand, StandardCommand};
 use modshell_abi::message::{
     Answer, CommandRequest, Drag, DragEnd, PanelRequest, Request, ServiceChange,
 };
@@ -209,6 +210,20 @@ impl Module {
     /// Has the module save the changes in a panel.
     pub(crate) fn save_panel(&self, panel_id: &str) -> Result<(), HostError> {
         self.panel_message(message::SAVE_PANEL, panel_id)
+    }
+
+    /// Has a panel do a standard command.
+    pub(crate) fn standard_command(
+        &self,
+        panel_id: &str,
+        command: StandardCommand,
+    ) -> Result<(), HostError> {
+        let request = PanelCommand {
+            panel_id: panel_id.to_owned(),
+            command,
+        };
+        let request = encode(&request).map_err(|error| self.error(error))?;
+        self.change(message::STANDARD_COMMAND, &request).map(drop)
     }
 
     /// Tells the module that a copy of a panel is gone.

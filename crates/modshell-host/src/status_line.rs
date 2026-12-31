@@ -134,7 +134,7 @@ impl StatusLine {
         }
     }
 
-    fn notify(&self, module: &str, new: &NewNotice) -> Result<Outcome, Refusal> {
+    pub(crate) fn notify(&self, module: &str, new: &NewNotice) -> Result<Outcome, Refusal> {
         let text = lines(new.text.trim(), MAX_NOTICE);
         if text.is_empty() {
             return refuse("a notification needs a text".to_owned());

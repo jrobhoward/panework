@@ -32,7 +32,7 @@ impl PanelContext {
     }
 }
 
-fn fonts() -> FontDefinitions {
+pub(crate) fn fonts() -> FontDefinitions {
     let name = "Roboto";
     let mut fonts = FontDefinitions::empty();
     let roboto = FontData::from_static(modshell_fonts::ROBOTO_REGULAR);

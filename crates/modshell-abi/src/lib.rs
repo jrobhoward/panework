@@ -10,6 +10,7 @@
 //! NaN are not checked: the receiver has to do that before using them.
 
 mod codec;
+pub mod commands;
 pub mod cursor;
 pub mod dialogs;
 mod error;

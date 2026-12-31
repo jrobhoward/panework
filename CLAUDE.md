@@ -20,7 +20,8 @@ macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tri
 `PLAN.md` are open. From phase 10 on, a data historian drives the roadmap. Phase 10 (several panels of one
 kind) passed on Linux. The tasks of phase 11 are done: services can answer later,
 and the shell shows dialogs, progress and notifications for modules. Nobody has gone through its gate yet.
-Phase 12 has been started: commands can have shortcuts. The other tasks are open.
+Phase 12 has been started: commands can have shortcuts, and Save, Undo, Redo and Find go to the panel that is used. The
+search for commands by name and menus from the keyboard are open.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan

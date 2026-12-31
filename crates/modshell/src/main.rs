@@ -13,6 +13,7 @@ mod pointer;
 mod question;
 mod shell;
 mod shortcuts;
+mod standard;
 mod status_bar;
 
 use std::env;

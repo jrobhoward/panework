@@ -27,6 +27,7 @@
 
 #[cfg(feature = "wgpu")]
 mod canvas;
+pub mod commands;
 pub mod dialogs;
 mod drag;
 mod error;
@@ -51,6 +52,7 @@ compile_error!("turn on the feature of one egui version");
 
 #[cfg(feature = "wgpu")]
 pub use canvas::Canvas;
+pub use commands::StandardCommand;
 pub use drag::DropZone;
 #[cfg(feature = "egui-035")]
 pub use egui_035 as egui;
@@ -149,8 +151,8 @@ pub trait UiModule: Default + 'static {
     /// took the items. By default, nothing happens.
     fn drag_ended(&mut self, _accepted: bool, _host: &Host) {}
 
-    /// Saves the changes in a panel that [`Host::set_panel`] marked as modified, because the user wants that
-    /// before the panel or the shell closes. Once they are saved, take the mark away with
+    /// Saves the changes in a panel that [`Host::set_panel`] marked as modified, because the user wants that, for
+    /// example before the panel or the shell closes. Once they are saved, take the mark away with
     /// [`Host::set_panel`]. That can be later, for example when a thread is done: the shell waits for it.
     ///
     /// # Errors
@@ -159,6 +161,13 @@ pub trait UiModule: Default + 'static {
     fn save_panel(&mut self, _panel_id: &str, _host: &Host) -> Result<(), SaveError> {
         Err(SaveError::new("this module can't save changes"))
     }
+
+    /// Does a standard command, such as Undo, in a panel that offered it with [`Host::set_available_commands`]. By
+    /// default, nothing happens.
+    ///
+    /// The panel is drawn afterwards. For a text field of egui, keep the command until then, and pass it to
+    /// [`commands::undo_in_text_field`].
+    fn standard_command(&mut self, _panel_id: &str, _command: StandardCommand, _host: &Host) {}
 
     /// The user closed a copy of a panel for good. Forget what belongs to it, also changes that are not
     /// saved: the user was asked about them. A later copy can get the same ID. By default, nothing happens.

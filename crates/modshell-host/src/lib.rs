@@ -33,6 +33,7 @@ pub use bundle::Trust;
 pub use catalogue::{Catalogue, Problem};
 pub use dialogs::{Dialog, DialogChoice, DialogContent};
 pub use error::HostError;
+pub use modshell_abi::commands::StandardCommand;
 pub use modshell_abi::dialogs::FileFilter;
 pub use modshell_abi::status_line::NoticeLevel;
 pub use module::Module;

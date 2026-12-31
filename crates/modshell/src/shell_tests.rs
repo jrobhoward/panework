@@ -306,10 +306,11 @@ fn start____bundle_removed____its_menus_and_panels_are_gone() {
         shown.contains(&"File") && shown.contains(&"Notes"),
         "{shown:?}"
     );
-    assert!(
-        !shown.contains(&"Edit") && !shown.contains(&"Search"),
-        "{shown:?}"
-    );
+    assert!(!shown.contains(&"Search"), "{shown:?}");
+    // Closes that menu first.
+    window.key(Key::Escape, Modifiers::NONE);
+    window.click_text("Edit");
+    assert!(window.shows("Find") && !window.shows("Search notes"));
 }
 
 #[test]
@@ -319,7 +320,7 @@ fn menu____command_with_panel____loads_module_and_focuses_field() {
 
     window.click_text("Edit");
     assert!(!window.is_loaded("modshell.search"));
-    window.click_text("Find");
+    window.click_text("Search notes");
     window.type_text("kaffe");
 
     assert!(window.is_loaded("modshell.search"));
@@ -679,7 +680,8 @@ fn start____notes_missing____search_is_a_problem() {
     let mut window = Window::new(ModulesDir::new().with_module("search"));
 
     assert!(window.shows("Problems (1)"));
-    assert!(!window.shows("Edit"));
+    window.click_text("Edit");
+    assert!(window.shows("Find") && !window.shows("Search notes"));
 }
 
 #[test]
@@ -1024,7 +1026,7 @@ fn restart____saved____layout_and_notes_are_back() {
     window.click(EDITOR);
     window.type_text("kept");
     window.click_text("Edit");
-    window.click_text("Find");
+    window.click_text("Search notes");
     window.frame(vec![]);
 
     let mut window = window.restart();
@@ -2143,4 +2145,157 @@ fn text_field____module_wants_all_shortcuts____gets_every_key_it_needs(
     assert_eq!(window.text(), Some(alphabet.repeat(2)));
     assert_eq!(window.focused(), [panel_id]);
     assert!(!window.is_loaded("crashy"));
+}
+
+/// Two notes in tabs of their own, side by side, each with a change that is not saved. The second one has the focus.
+fn window_with_two_modified_notes() -> Window {
+    let mut window = window_with_modified_note(None);
+    window.key(Key::N, Modifiers::COMMAND);
+    window.type_text("second");
+    window.key(Key::O, Modifiers::COMMAND);
+    window.click(EDITOR);
+    window.key(Key::End, Modifiers::COMMAND);
+    window.type_text("!");
+    window
+}
+
+/// The standard commands whose menu items are not disabled now, if the panel can still be seen.
+fn offered(window: &mut Window) -> Vec<Standard> {
+    window.frame(vec![]);
+    window.shell.offered(window.shell.last_focused.as_deref())
+}
+
+#[test]
+fn save____by_key____saves_only_the_panel_with_the_focus() {
+    let mut window = window_with_two_modified_notes();
+    let modified = |window: &Window| window.shell.panels.catalogue.modified_panels();
+    assert_eq!(modified(&window), [FIRST, "notes.note#2"]);
+
+    window.key(Key::S, Modifiers::COMMAND);
+
+    assert_eq!(modified(&window), [FIRST]);
+    assert_eq!(window.focused(), ["notes.note#2"]);
+    // Nothing has the focus now.
+    window.click_text("Notes");
+    assert!(window.focused().is_empty());
+    window.key(Key::S, Modifiers::COMMAND);
+    assert_eq!(modified(&window), [FIRST]);
+}
+
+#[test]
+fn save____by_menu____is_for_the_panel_that_had_the_focus() {
+    let mut window = window_with_modified_note(None);
+
+    window.click_text("File");
+    window.click_text("Save");
+    window.type_text("?");
+
+    // The menu was closed, and what was typed went on where it was before.
+    assert_eq!(window.focused(), [FIRST]);
+    assert_eq!(window.text().as_deref(), Some("first!?"));
+    assert_eq!(note(&mut window).as_deref(), Some("first!"));
+}
+
+#[test]
+fn save____module_refuses____user_is_told() {
+    let mut window = Window::new(ModulesDir::new().with_module_as("m", "crashy", COPIES));
+    window.command("m.open-copy");
+    window.command("m.modify");
+    window.command("m.save-refuse");
+    window.frame(vec![]);
+
+    window.key(Key::S, Modifiers::COMMAND);
+
+    assert!(window.shows("refused on purpose"));
+    assert_eq!(window.shell.panels.catalogue.modified_panels().len(), 1);
+    assert!(!window.shows("Problems"));
+
+    window.key(Key::S, Modifiers::COMMAND);
+
+    assert!(window.shell.panels.catalogue.modified_panels().is_empty());
+}
+
+#[test]
+fn undo____by_key_and_by_menu____changes_the_note_and_typing_goes_on() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    for typed in ["one", " two", " three"] {
+        window.type_text(typed);
+        // Then it is a step of its own.
+        wait(&mut window, 2.0);
+    }
+
+    window.key(Key::Z, Modifiers::COMMAND);
+    window.click_text("Edit");
+    window.click_text("Undo");
+    window.type_text("!");
+
+    assert_eq!(window.text().as_deref(), Some("one!"));
+}
+
+#[test]
+fn undo____held_down____goes_on_until_redo_brings_some_back() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    for typed in ["a", "b", "c", "d"] {
+        window.type_text(typed);
+        wait(&mut window, 2.0);
+    }
+
+    for _ in 0..3 {
+        window.frame(vec![key(Key::Z, true, Modifiers::COMMAND)]);
+    }
+    window.frame(vec![key(Key::Z, false, Modifiers::COMMAND)]);
+    // Reading the text would move the cursor, and egui forgets then what was undone. So this counts on: only from "a",
+    // two steps lead to "abc".
+    window.key(Key::Y, Modifiers::COMMAND);
+    window.click_text("Edit");
+    window.click_text("Redo");
+
+    assert_eq!(window.text().as_deref(), Some("abc"));
+}
+
+#[test]
+fn find____in_the_search_panel____leads_to_its_field() {
+    let mut window = Window::with_both_modules();
+    window.click(EDITOR);
+    window.type_text("apples");
+    // In the panel, but not in its field.
+    window.click(pos2(400.0, 560.0));
+    assert_eq!(window.focused(), ["search.results"]);
+
+    window.key(Key::F, Modifiers::COMMAND);
+    window.type_text("app");
+
+    assert_eq!(window.text().as_deref(), Some("app"));
+}
+
+#[test]
+fn offered____standard_commands____follow_the_panel_that_is_used() {
+    let mut window = Window::with_both_modules();
+
+    assert_eq!(offered(&mut window), []);
+    window.click(EDITOR);
+    assert_eq!(offered(&mut window), [Standard::Undo, Standard::Redo]);
+    // A menu does not change that.
+    window.click_text("Edit");
+    assert_eq!(offered(&mut window), [Standard::Undo, Standard::Redo]);
+    // The first click only closes the menu.
+    window.click(SEARCH);
+    window.click(SEARCH);
+    assert_eq!(offered(&mut window), [Standard::Find]);
+}
+
+#[test]
+fn is_visible____another_tab_in_front____menus_are_not_for_the_hidden_one() {
+    let mut window = window_with_modified_note(None);
+    assert!(window.shell.is_visible(FIRST));
+
+    window.click_text("Notes");
+
+    assert_eq!(window.shell.last_focused.as_deref(), Some(FIRST));
+    assert!(!window.shell.is_visible(FIRST));
+    window.click_text("File");
+    window.click_text("Save");
+    assert_eq!(window.shell.panels.catalogue.modified_panels(), [FIRST]);
 }

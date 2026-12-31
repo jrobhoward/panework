@@ -7,6 +7,7 @@
 
 use std::fmt::Debug;
 
+use modshell_abi::commands::{self, AvailableCommands, PanelCommand, StandardCommand};
 use modshell_abi::cursor;
 use modshell_abi::dialogs::{self, FileFilter, OpenFile, Question, SaveFile};
 use modshell_abi::message::{
@@ -405,6 +406,25 @@ fn dialogs____encoded____have_pinned_bytes() {
 }
 
 #[test]
+fn commands____encoded____have_pinned_bytes() {
+    use StandardCommand::{Find, Redo, Undo};
+    let available = AvailableCommands {
+        panel_id: "p".into(),
+        commands: vec![Undo, Redo, Find],
+    };
+    let command = PanelCommand {
+        panel_id: "p".into(),
+        command: Find,
+    };
+
+    assert_eq!(commands::SERVICE, "shell.commands");
+    assert_eq!(commands::VERSION, [1, 0, 0]);
+    assert_eq!(commands::SET_AVAILABLE, "set_available");
+    assert_encoding(&available, b"\x01p\x03\x00\x01\x02");
+    assert_encoding(&command, b"\x01p\x02");
+}
+
+#[test]
 fn status_line____encoded____has_pinned_bytes() {
     let notice = |level| NewNotice {
         level,
@@ -453,6 +473,8 @@ fn status_line____encoded____has_pinned_bytes() {
 proptest! {
     #[test]
     fn decode____arbitrary_bytes____never_panics(bytes in vec(any::<u8>(), 0..512)) {
+        let _ = decode::<AvailableCommands>(&bytes);
+        let _ = decode::<PanelCommand>(&bytes);
         let _ = decode::<NewNotice>(&bytes);
         let _ = decode::<NewTask>(&bytes);
         let _ = decode::<TaskUpdate>(&bytes);
