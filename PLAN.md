@@ -128,6 +128,7 @@ modshell/
     table/                    the values of a chart as numbers, and as CSV files
     source/                   the values of the historian, on a thread of its own; no panel
     cluster/                  the connections to the nodes of a cluster of bulkhead; no panel
+    topology/                 shows the nodes of a cluster of bulkhead, and switches the primary over
   xtask/                      builds and bundles modules, runs the shell
   spike/                      headless proof of concept; its own workspace, excluded here
 ```
@@ -903,7 +904,8 @@ its HTTP server.
 2026-12-31 that a client for the whole cluster comes first.
 
 ### Phase 18: a client for a cluster of bulkhead
-**State:** started, with the client crate in bulkhead.
+**State:** all tasks are done. The gate passed on Linux with three real nodes, without a window (`FINDINGS.md`). Nobody
+has tried it in a window yet. The other systems were not tried.
 
 A cluster of bulkhead typically has three nodes: a primary, a standby and a witness, which decides between the two.
 Until now, `source` knows the address of one node. The new module keeps a connection to each of them, shows how they
@@ -918,7 +920,7 @@ apps, whose HTTP routes answer each request once.
 
 - [x] **In bulkhead: a crate with only the client.** The client with TLS brought in the whole node, with its database,
       QUIC and more: 165 crates. `bulkhead-admin-client` has the client and the types of the admin API, and needs 70.
-      The rest of bulkhead uses it from there. It is in the branch `feature/admin-client`, which is not pushed yet. A
+      The rest of bulkhead uses it from there. It is in the branch `feature/admin-client`, which is on GitHub. A
       small program with only this crate was tried with three nodes on Linux: it had a stream from each, and the
       answers of all, after 46 ms. It switched the primary over and back.
 - [x] **`"start": true` in the manifest** loads a module without a panel or a command, so that it can tell of
@@ -929,25 +931,26 @@ apps, whose HTTP routes answer each request once.
 - [x] **`cluster`**, a module without a panel. It keeps one stream of events to each node, on a thread of its own, and
       asks a node for its members, its standing in the pair and its apps when the stream begins and when an event says
       so. It asks for these after the stream is open, so that nothing in between is missed. How far the replication is
-      comes in no event, so it asks for that every two seconds. After a lost connection it tries again, less and less
-      often, up to every eight seconds.
+      comes in no event, nor does the start of an app, so it also asks every two seconds. After a lost connection it
+      tries again, less and less often, up to every eight seconds.
 - [x] Its page in the options has the path of a contacts file. That is the one that `bulkhead shell` uses, with the
       address and the public key of each node, and the private key of the operator. The module reads the key from
       where it is, and never keeps or shows it.
 - [x] **It offers the service `bulkhead.cluster`:** what is known of each node, the last events, and commands. The
       types are in `libs/cluster-data`, like those of the historian.
-- [ ] **`topology`** shows the nodes: role, epoch, apps, and how far the standby is behind. Between them, it shows who
+- [x] **`topology`** shows the nodes: role, epoch, apps, and how far the standby is behind. Between them, it shows who
       hears whom. Each node is shown with what it says itself, since nodes can disagree while something fails. If two
       say that they are the primary, the view says so. Below are the last events.
 - [x] **A notification** when a node is gone, when it is back, and when there is a new primary, also with the view
       closed.
-- [ ] **One command: a planned switchover.** It goes to the node that says it is the primary, after a question. The
+- [x] **One command: a planned switchover.** It goes to the node that says it is the primary, after a question. The
       node decides, and a refusal is shown with its reason. The node answers before the other one has taken over, in
       the trial 0.13 to 0.26 s before. So the view says that it is under way until an event names the new primary. If
       the connection is lost before the answer, the module says that nobody knows whether it happened. It never sends a
       command twice by itself.
-- [ ] Tests with a server that behaves like a node, also a bad one: lines without an end, answers of the wrong kind, a
-      stream that stalls, a wrong key. `docs/CLUSTER.md` has steps to start three nodes for a trial.
+- [x] Tests with a server that behaves like a node, also a bad one: events that make no sense, answers of the wrong
+      kind, a node that stalls, a wrong key. Lines without an end are tested in bulkhead. `docs/CLUSTER.md` has steps
+      to start three nodes for a trial.
 
 **Which node gets what.** Status comes from all three. Apps can be asked on the primary and on the standby, which has
 a copy of the replicated data that can be slightly behind. The witness has no apps and no data. Commands for apps go

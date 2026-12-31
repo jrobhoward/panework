@@ -138,6 +138,11 @@ apart from saved notes.
 | 58 | The node is stopped for a while: the status line says so, and the line ends. When the node is back, the line goes on after a gap | | |
 | 59 | `View/Alarms` lists the alarms. A value of 200 in the second register raises `pump-1-pressure` within about a second, and the status line counts it. "Acknowledge" changes its state, and nothing moves while the pointer is there | | |
 | 60 | The gate of phase 17, with the app `recorder` and "A Postgres database" turned on too: a new value of the second register is a step in an open chart. After a restart of modshell, the chart still has it, and a gap for the time without the node | | |
+| 61 | Three nodes as in `CLUSTER.md`. In the options, on the page "Cluster", their contacts file and "Connect" lead to three times "Connected". `View/Topology` shows a primary, a standby and a witness, with solid lines between them, light and dark | | |
+| 62 | The first node is killed while the view is closed: within about four seconds, notifications say that `alpha` is gone and that `beta` is the primary. The view shows the same, and `counter` runs on `beta` | | |
+| 63 | The first node is started again: a notification says that it is back, and within about ten seconds the view shows it as the standby | | |
+| 64 | "Switch over…" asks first. "Cancel" changes nothing. "Hand over" makes `alpha` the primary within a second | | |
+| 65 | The gate of phase 18: after a restart of modshell with the view closed, killing a node still leads to a notification. While nothing changes, `top` shows no work of modshell | | |
 
 ## What is known not to work
 

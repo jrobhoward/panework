@@ -80,6 +80,10 @@
   40 seconds.
 - Current values from bulkhead have no times of their own, are kept in memory only, and come over HTTP without encryption.
   `BULKHEAD.md` has all limits.
+- `cluster` needs the key of an operator of bulkhead, which can also stop, replace and remove apps. bulkhead has no key
+  that can only read. `CLUSTER.md` has all limits.
+- `cluster` can be built only with Rust 1.99 and with the repository of bulkhead on GitHub. It was never built for macOS
+  or Windows.
 - `alarms` says nothing of an alarm until its panel was opened once, since modules are loaded only then.
 - The password of the database was only kept with GNOME Keyring in a trial. KWallet, macOS and Windows were not tried.
 - Encrypted connections were only tried with a server on the same computer, and with certificates from a file. A server

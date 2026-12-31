@@ -260,6 +260,36 @@ read both the database and the node:
 
 Not tried: more than one node or device, a node on another computer, and a node that answers slowly.
 
+### A cluster of bulkhead
+
+Phase 18 was tried with three real nodes on the Linux computer above: with the module `cluster` in the harness, and with
+`cluster` and `topology` as release bundles in the shell, without a window. Pictures of the view were looked at. The
+nodes had a timeout of 1 s and a lease of 2 s.
+
+| What | Measured |
+|---|---|
+| From "Connect" to three nodes with a connection | 18 ms |
+| From killing the primary to the lost connection in the status line | 4 ms |
+| To the notification that the node is gone, which the other nodes have to say | 0.9 s |
+| To the notification of the new primary | 3.2 s, and 12 ms after the event of that node |
+| From starting the node again to a connection | 3.6 s, since the attempts get rarer |
+| From the confirmed switchover to the notification of the new primary | 0.24 s |
+| Requests to draw while nothing changed, in 5 s | 0 |
+| A frame of the shell with the view | 0.46 ms at p99, for 3,223 frames |
+
+These are single runs, not series. With a wrong key for one node, the other two were connected as fast as before.
+
+- The pictures showed mistakes that no test had looked for. The text below the boxes went through one of them, and a
+  time was cut off.
+- A real node showed one more. When a standby has become the primary, its apps start a moment later, and bulkhead has no
+  event for that. The view said "standby" for an app that was running. Now the module also asks every two seconds.
+- bulkhead repeats some events, such as one for each connection that is down. The module leaves out repetitions of a
+  state, but not of something that happened, such as a crash.
+- Neither the ABI nor `HostApi` had to change. The manifest got `start`, and the shell has no word of bulkhead in its
+  code.
+
+Not tried: a window, nodes on other computers, a slow network, clocks that differ, and more than one pair.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer

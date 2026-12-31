@@ -27,8 +27,10 @@ pages of modules, light and dark, and a file with the name and icon of the progr
 Postgres) are done, and its gate was measured on Linux without a window. Nobody has tried it in a window yet.
 Phase 16 (a test harness for modules) passed on Linux. `docs/TESTING.md` says which kind of test is for what.
 Phase 17 (current values and alarms from bulkhead) passed on Linux. The app that writes values to Postgres is in the
-bulkhead repository, in the branch `feature/scada-recorder`. Phase 18 (a client for a cluster of bulkhead) has been
-started, with the client crate in the branch `feature/admin-client` of the bulkhead repository.
+bulkhead repository, in the branch `feature/scada-recorder`. The tasks of phase 18 (a client for a cluster of bulkhead)
+are done, with the modules `cluster` and `topology`, and its gate passed on Linux without a window. Nobody has tried it
+in a window yet. `cluster` gets its client crate from the branch `feature/admin-client` of the bulkhead repository on
+GitHub.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the
 commands below as that changes.
 
