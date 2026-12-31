@@ -77,7 +77,8 @@ impl Shell {
         Box::leak(Box::new(Self {
             bell: Bell {
                 test_thread: thread::current().id(),
-                woken: AtomicBool::new(false),
+                // The shell wakes such a module once it is loaded.
+                woken: AtomicBool::new(manifest.start),
                 redraws: AtomicU64::new(0),
             },
             manifest,

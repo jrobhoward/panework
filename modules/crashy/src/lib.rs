@@ -323,6 +323,9 @@ impl UiModule for Crashy {
     }
 
     fn woken(&mut self, host: &Host) {
+        if self.answer.is_empty() && self.work.is_empty() && self.working.is_empty() {
+            self.answer = "woken without a reason".to_owned();
+        }
         self.work.retain(|work| {
             let steps = work.steps.load(Ordering::Acquire);
             let text = format!("{steps} of {STEPS}");

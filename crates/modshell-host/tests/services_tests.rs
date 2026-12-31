@@ -80,6 +80,27 @@ fn scan(modules: &ModulesDir, state: &TempDir) -> Catalogue {
 }
 
 #[test]
+fn start_next____module_without_a_panel____is_called_once_with_its_host() {
+    let start = r#""abi": 1, "start": true"#;
+    let fixture = Fixture::new(&CALLER.replace(r#""abi": 1"#, start));
+
+    assert!(fixture.catalogue.start_next());
+    fixture.catalogue.save();
+    let loaded = fixture.saved("caller");
+    fixture.catalogue.deliver_changes();
+    let called = fixture.answer();
+
+    // An empty answer is not saved.
+    assert_eq!(loaded, None);
+    assert_eq!(called, "woken without a reason");
+    // A module that is loaded for another reason hears nothing.
+    fixture.catalogue.create_panel("peer.main").unwrap();
+    fixture.catalogue.deliver_changes();
+    fixture.catalogue.save();
+    assert_eq!(fixture.saved("peer"), None);
+}
+
+#[test]
 fn call_service____provider_calls_back____is_busy() {
     let fixture = Fixture::new(CALLER);
 

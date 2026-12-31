@@ -365,6 +365,26 @@ fn panel____changed_by_a_thread____is_drawn_again_only_if_asked_for() {
 }
 
 #[test]
+fn harness____module_that_starts_with_the_shell____is_woken_after_its_state_is_back() {
+    let manifest = MANIFEST.replacen("\"abi\": 1", "\"abi\": 1, \"start\": true", 1);
+    assert_ne!(manifest, MANIFEST);
+    let mut test = Harness::<Module>::new(&manifest);
+
+    test.restore(b"saved").unwrap();
+    assert_eq!(test.module.answer, "");
+    test.settle();
+
+    assert_eq!(
+        (test.module.name.as_str(), test.module.answer.as_str()),
+        ("saved", "woken")
+    );
+    // Only once.
+    test.module.answer.clear();
+    test.settle();
+    assert_eq!(test.module.answer, "");
+}
+
+#[test]
 fn restore____saved_state____is_there_before_the_first_frame() {
     let mut test = harness();
     test.command("test.show");

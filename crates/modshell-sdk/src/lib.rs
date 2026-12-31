@@ -136,6 +136,9 @@ pub trait UiModule: Default + 'static {
     /// Something in this module has called [`Host::request_repaint`], for example a thread that is done. This
     /// comes even if none of the module's panels can be seen. By default, nothing happens.
     ///
+    /// It also comes once after the module was loaded, if its manifest has `"start": true`. That is the place to start
+    /// what the module watches, since nobody may ever use one of its panels.
+    ///
     /// Several calls can lead to only one of this. Calling [`Host::request_repaint`] in here leads to the next
     /// one, so don't do that each time.
     fn woken(&mut self, _host: &Host) {}

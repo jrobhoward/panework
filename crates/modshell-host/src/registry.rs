@@ -197,6 +197,10 @@ impl Registry {
             Ok(module) => {
                 self.restore(entry, module);
                 self.tell_selection(index, module);
+                if entry.manifest.start {
+                    // Nothing else may ever call it, and it needs a call to get its host.
+                    module.wake();
+                }
             }
             Err(error) => self.report(id, error),
         }

@@ -336,7 +336,8 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
   the answer is dropped. 1000 requests of a module can wait. When the shell closes, open requests get no answer.
 - After `request_repaint`, a module gets `WOKEN`, also if none of its panels can be seen. That is how a thread hands
   over what it has done: it keeps the result, asks for a repaint, and the module picks it up on the UI thread. So
-  `request_repaint` stays the only function for other threads.
+  `request_repaint` stays the only function for other threads. A module with `"start": true` gets `WOKEN` once after it
+  was loaded, since it needs a call to do anything.
 - Requests, answers and changes are passed on after each frame, and also while the window is minimized.
 - `shell.dialogs` is a service of the shell. Section 5.6 has its methods. It is called with `request_service`, since the
   user needs time. `call_service` is refused.

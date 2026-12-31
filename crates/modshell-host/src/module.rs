@@ -172,6 +172,11 @@ impl Module {
         self.change(message::ANSWER, &answer).map(drop)
     }
 
+    /// Has the module told that it was woken, as if it had asked for a repaint.
+    pub(crate) fn wake(&self) {
+        self.context.wake();
+    }
+
     /// Whether the module has asked for a repaint since the last time.
     pub(crate) fn take_woken(&self) -> bool {
         self.context.take_woken()

@@ -56,6 +56,12 @@ impl HostContext {
         before
     }
 
+    /// Notes that the module wants to be called. Can be called on any thread.
+    pub(crate) fn wake(&self) {
+        self.woken.store(true, Ordering::Release);
+        self.request_redraw();
+    }
+
     pub(crate) fn take_woken(&self) -> bool {
         self.woken.swap(false, Ordering::AcqRel)
     }
@@ -204,8 +210,7 @@ unsafe extern "C" fn request_repaint(ctx: *mut c_void) {
     // SAFETY: passed on from the caller.
     unsafe {
         with_context(ctx, |context| {
-            context.woken.store(true, Ordering::Release);
-            context.request_redraw();
+            context.wake();
             status::OK
         })
     };
