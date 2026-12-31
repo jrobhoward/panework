@@ -910,9 +910,11 @@ after 0.9 s that it was gone, and the standby said after 3.4 s that it was the p
 for nodes and a lease of 2 s. So no WebSockets are needed for this. They could still make sense for the values of
 apps, whose HTTP routes answer each request once.
 
-- [ ] **In bulkhead: a crate with only the client.** Today, the client with TLS brings in the whole node, with its
-      database, QUIC and more: 165 crates. It becomes `bulkhead-admin-client`, with the types of the admin API. The
-      rest of bulkhead uses it from there. In a branch of its own, `feature/admin-client`.
+- [x] **In bulkhead: a crate with only the client.** The client with TLS brought in the whole node, with its database,
+      QUIC and more: 165 crates. `bulkhead-admin-client` has the client and the types of the admin API, and needs 70.
+      The rest of bulkhead uses it from there. It is in the branch `feature/admin-client`, which is not pushed yet. A
+      small program with only this crate was tried with three nodes on Linux: it had a stream from each, and the
+      answers of all, after 46 ms. It switched the primary over and back.
 - [ ] **`"start": true` in the manifest** loads a module without a panel or a command, so that it can tell of
       something that nobody is looking at. The shell does it after its window is shown, one module for each frame,
       since loading one takes about 30 ms on Linux and 150 ms on macOS. An older shell ignores it. This is an
@@ -933,8 +935,10 @@ apps, whose HTTP routes answer each request once.
 - [ ] **A notification** when a node is gone, when it is back, and when there is a new primary, also with the view
       closed.
 - [ ] **One command: a planned switchover.** It goes to the node that says it is the primary, after a question. The
-      node decides, and a refusal is shown with its reason. If the connection is lost before the answer, the module
-      says that nobody knows whether it happened. It never sends a command twice by itself.
+      node decides, and a refusal is shown with its reason. The node answers before the other one has taken over, in
+      the trial 0.13 to 0.26 s before. So the view says that it is under way until an event names the new primary. If
+      the connection is lost before the answer, the module says that nobody knows whether it happened. It never sends a
+      command twice by itself.
 - [ ] Tests with a server that behaves like a node, also a bad one: lines without an end, answers of the wrong kind, a
       stream that stalls, a wrong key. `docs/CLUSTER.md` has steps to start three nodes for a trial.
 
