@@ -733,7 +733,8 @@ throwaway benchmark without a window it took 4.3 ms. With 40 lines it took 24.6 
 has to be drawn on a canvas of phase 8.
 
 **State:** the first part passes as an automated test (`historian____tags_to_csv____charts_are_back_after_a_restart`), and
-`trend` with 8 lines takes 3.1 ms at p99. No person has gone through it yet. `docs/LINUX.md` lists what to try.
+`trend` with 8 lines takes 3.1 ms at p99. The project owner tried the rest on Linux with Wayland on 2026-12-30, and
+reported that it looks good. The single steps were not recorded.
 
 ### Phase 14: settings and appearance
 A module that has settings adds a page to one Options window. One that has none does nothing.

@@ -199,7 +199,8 @@ any change to the shell, the SDK or the contract. They know each other's service
 - LibreOffice 26.2 takes a time in a CSV file as a date only without the offset of the time zone. So that is in a column
   of its own.
 
-Everything was tried in tests and in pictures drawn without a window, on Linux. Nobody has used it in a window yet.
+Everything was tried in tests on Linux. The project owner also tried it in a window there, on Wayland, and reported that
+it looks good. The single steps were not recorded.
 
 ## Input methods and several monitors
 

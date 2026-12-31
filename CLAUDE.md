@@ -21,8 +21,8 @@ macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tri
 kind) passed on Linux. The tasks of phase 11 are done: services can answer later,
 and the shell shows dialogs, progress and notifications for modules. Nobody has gone through its gate yet.
 The tasks of phase 12 are done too: shortcuts, standard commands such as Save and Undo, a search for commands, and menus
-from the keyboard. Nobody has gone through its gate yet. The tasks of phase 13 are done: the modules `source`, `tags`,
-`trend` and `table` are a historian with calculated values. Its gate passed as a test, but no person has gone through it.
+from the keyboard. Nobody has gone through its gate yet. Phase 13 passed on Linux: the modules `source`, `tags`, `trend`
+and `table` are a historian with calculated values. Phase 14 (settings and appearance) has been started.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
