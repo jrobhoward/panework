@@ -421,22 +421,23 @@ closed the dialog without a choice.
 
 - `Mod+Comma` or `Tools/Options…` opens a window with options. It lists a page of the shell, and the `settings` of all
   manifests. The search for commands finds the pages too.
-- A page of a module is drawn like a panel, with the same messages and the same rules. Its module is loaded when the page
-  is shown for the first time. If the module fails, the page says so, and the others go on.
-- There is no OK, Apply or Cancel. A change counts at once, and the module keeps it in its saved state. If something has to
-  be confirmed, the page has a button for it.
+- A page of a module is drawn like a panel, with the same messages and the same rules. Its module is loaded when the
+  page is shown for the first time. If the module fails, the page says so, and the others go on.
+- There is no OK, Apply or Cancel. A change counts at once, and the module keeps it in its saved state. If something
+  has to be confirmed, the page has a button for it.
 - A module opens its page with `show_panel` and the ID of the page. It can't open that of another module.
 - A page has no title of its own, can't be marked as modified, and offers no standard commands. The module gets
   `NOT_FOUND` if it tries.
 - Everything else can be used while the window is open, so that the user sees what a change does. Questions of modules
   appear above it.
-- F6 leads from the last panel to the list of pages, then to the page of a module, and then to the shell. Escape closes the
-  window, unless a page of a module has the keyboard: that gets all keys. The panel from before has the keyboard again.
+- F6 leads from the last panel to the list of pages, then to the page of a module, and then to the shell. Escape closes
+  the window, unless a page of a module has the keyboard: that gets all keys. The panel from before has the keyboard
+  again.
 
 ### 5.9 The program file
 
-A program built on the shell consists of the shell, modules and a file `program.json` beside the shell. Another place can be
-given with `--program`. Without the file, the program is called modshell.
+A program built on the shell consists of the shell, modules and a file `program.json` beside the shell. Another place
+can be given with `--program`. `programs/historian` has an example. Without the file, the program is called modshell.
 
 ```json
 {
@@ -451,11 +452,11 @@ given with `--program`. Without the file, the program is called modshell.
 - `id` names the directory for the user's data, so that two programs don't share it. On Linux, it is also the ID of the
   application: the desktop takes the icon from the file `<id>.desktop`, if one is installed. It can have ASCII letters,
   digits, dots, hyphens and underscores.
-- `name` is the title of the window. `Help/About` shows it too, with `version`, `about` and the icon, and lists the modules
-  and the directory with the user's data.
+- `name` is the title of the window. `Help/About` shows it too, with `version`, `about` and the icon, and lists the
+  modules and the directory with the user's data.
 - `icon` is a square PNG file with sides of at most 1024 pixels, found from the directory of the program file.
-- Only `id` and `name` are needed. Unknown fields are ignored. A mistake in the file ends the program with a message, so
-  that whoever ships it notices.
+- Only `id` and `name` are needed. Unknown fields are ignored. A mistake in the file ends the program with a message,
+  so that whoever ships it notices.
 
 ## 6. Risks and how to handle them
 

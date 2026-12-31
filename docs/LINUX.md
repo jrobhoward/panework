@@ -120,6 +120,14 @@ apart from saved notes.
 | 40 | `View/Values` opens a table at the bottom, with the values of the chart that was clicked last | | |
 | 41 | "Save as CSV…" saves them, a notification says how many rows there are, and a spreadsheet can open the file | | |
 | 42 | The gate of phase 13: after a restart, the charts are there with their tags and time ranges | | |
+| 43 | Ctrl+Comma or `Tools/Options…` opens the options. "Light" and "Dark" change the shell and all panels at once, also `scene` and the charts. "As the system" follows the desktop, also when that changes meanwhile | | |
+| 44 | "Larger" and "Smaller" change the size of everything. Text stays sharp, and the window with options stays usable | | |
+| 45 | The page "Notes" sets the size of the text in notes, which changes in the panel at once. The page "Search" sets whether upper and lower case letters are different, and the results follow | | |
+| 46 | `Tools/Let the test module open its settings`, and then "Crash" in the page: the page says so. The other pages, the notes and the menus go on | | |
+| 47 | The options can be moved and resized, and the panels used while they are open. Escape closes them, and typing goes on in the panel from before. F6 leads there and into a page | | |
+| 48 | Panels dragged around, then `View/Reset layout`: they are where they were at the first start. A note in a tab of its own stays open | | |
+| 49 | `target/release/modshell --program programs/historian/program.json target/modules` has the title Historian, an icon in `Help/About`, and none of the notes from before. On X11, the desktop shows the icon too | | |
+| 50 | The gate of phase 14: after a restart, the colors, the size and the settings on both pages are as they were | | |
 
 ## What is known not to work
 

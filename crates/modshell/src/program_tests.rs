@@ -42,6 +42,19 @@ fn read____all_fields____are_there() {
 }
 
 #[test]
+fn read____example_in_the_repository____is_usable() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../programs/historian/program.json"
+    );
+
+    let program = Program::read(Path::new(path)).unwrap();
+
+    assert_eq!(program.name, "Historian");
+    assert!(program.icon.is_some());
+}
+
+#[test]
 fn read____only_what_is_needed____has_no_icon() {
     let dir = TempDir::new().unwrap();
     let json = json!({ "id": "a", "name": "A" });

@@ -1,0 +1,7 @@
+{
+  "id": "modshell-historian",
+  "name": "Historian",
+  "version": "0.1.0",
+  "about": "Shows the values of a plant over time, as charts and tables. The plant and its values are made up.",
+  "icon": "icon.png"
+}

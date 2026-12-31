@@ -72,6 +72,10 @@
   expects. LibreOffice 26.2 read the times as dates in a trial. Others were not tried.
 - `source` has only calculated values. For more than 500,000 values of a tag in one request, it leaves some out, so a
   short peak can be missing in a chart of several days.
+- The options are a window within the shell's window. They can't be moved to another monitor alone.
+- Settings are only kept with the rest of a module's saved state. They can't be exported, and nothing sets them for all
+  users of a computer.
+- The Problems menu names slow panels, but not slow settings pages.
 - On Wayland, the icon from `program.json` is only in the About window. The desktop shows the one of an installed `.desktop`
   file, and the shell does not install one.
 - On Linux, "As the system" needs a desktop that says through the XDG desktop portal whether it is light or dark. Without
