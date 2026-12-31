@@ -1,5 +1,7 @@
 #![allow(non_snake_case)]
 
+use proptest::prelude::*;
+
 use super::*;
 
 fn chart(tags: &[&str]) -> Chart {
@@ -145,6 +147,50 @@ fn is_valid____setups____only_possible_ones() {
     assert!(!with(|setup| setup.tags[1].color = 0));
     assert!(!with(|setup| setup.tags[1].color = MAX_LINES));
     assert!(!with(|setup| setup.tags[1].name = "a".to_owned()));
+}
+
+#[test]
+fn zoom____at_a_place____keeps_the_time_there() {
+    let mut chart = chart(&[]);
+    chart.set_range(1000 * SECOND, 2000 * SECOND);
+
+    chart.zoom(0.5, 0.25);
+    let inner = (chart.setup().from, chart.setup().to);
+    chart.zoom(2.0, 0.25);
+
+    assert_eq!(inner, (1125 * SECOND, 1625 * SECOND));
+    assert_eq!(chart.setup().from, 1000 * SECOND);
+    assert_eq!(chart.setup().to, 2000 * SECOND);
+}
+
+#[test]
+fn pan____part____moves_by_that_much_until_the_limit() {
+    let mut chart = chart(&[]);
+    chart.set_range(1000 * SECOND, 2000 * SECOND);
+
+    chart.pan(-0.5);
+    assert_eq!(chart.setup().from, 500 * SECOND);
+    chart.pan(-1.0);
+
+    assert_eq!(chart.setup().from, 0);
+    assert_eq!(chart.length(), 1000 * SECOND);
+}
+
+proptest! {
+    #[test]
+    fn set_range____anything____is_possible_afterwards(
+        from: Time, to: Time, factor: f64, place in 0.0..=1.0_f64, part: f64,
+    ) {
+        let mut chart = Chart::default();
+
+        chart.set_range(from, to);
+        prop_assert!(chart.setup().is_valid());
+        chart.zoom(factor, place);
+        prop_assert!(chart.setup().is_valid());
+        chart.pan(part);
+
+        prop_assert!(chart.setup().is_valid());
+    }
 }
 
 #[test]

@@ -57,7 +57,8 @@ Notable changes to modshell. The format follows
   panel by its name and runs it. No module can have these keys. A note that is opened in a tab can be typed into at once.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `trend`: a module that shows the values of tags as charts, with a time axis in local time. A chart takes tags that are
-  dropped on it, 8 at most. Charts are still there when the program starts again.
+  dropped on it, 8 at most. The wheel zooms, dragging moves the chart, and the values at the pointer are shown above
+  it. Charts are still there when the program starts again.
 - `tags`: a module that shows the tags of the historian as a tree, with a search. What is selected there is the shell's
   selection, and can be dragged to other panels.
 - `source`: a module with calculated values of a plant that does not exist, for the historian. It reduces them to the

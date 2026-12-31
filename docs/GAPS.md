@@ -65,6 +65,8 @@
   to the shell. Modules never see these keys.
 - On Linux, a module that makes a Vulkan instance of its own on another thread could crash the shell, since the loader
   does not always survive that. This was only seen in tests. `Canvas` uses the shell's instance.
+- A chart shows 8 tags at most, since there are no more colours that are easy to tell apart. It does not follow the
+  current time by itself: the button "Now" moves it there.
 - `source` has only calculated values. For more than 500,000 values of a tag in one request, it leaves some out, so a
   short peak can be missing in a chart of several days.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.

@@ -18,9 +18,10 @@ fn number____value____has_five_digits_at_most(#[case] value: f64, #[case] expect
 
 #[rstest]
 #[case::whole_numbers((-2.0, 11.0), 100.0, &[0.0, 5.0, 10.0])]
-#[case::fractions((5.95, 6.32), 120.0, &[6.0, 6.1, 6.2, 6.3])]
-#[case::large_numbers((1390.0, 1510.0), 60.0, &[1400.0, 1450.0, 1500.0])]
-#[case::no_space((0.0, 1.0), 0.0, &[0.0])]
+#[case::fractions((5.95, 6.35), 120.0, &[6.0, 6.1, 6.2, 6.3])]
+#[case::large_numbers((1380.0, 1520.0), 80.0, &[1400.0, 1450.0, 1500.0])]
+#[case::not_at_the_edge((0.0, 10.0), 100.0, &[5.0])]
+#[case::no_space((0.0, 1.0), 0.0, &[])]
 #[case::impossible((0.0, f64::INFINITY), 100.0, &[])]
 fn value_marks____range____are_round(
     #[case] (low, high): (f64, f64),
@@ -33,6 +34,35 @@ fn value_marks____range____are_round(
     for (mark, expected) in marks.iter().zip(expected) {
         assert!((mark.value - expected).abs() < 1e-9, "{marks:?}");
     }
+}
+
+#[rstest]
+#[case(79.5, 0.5, "79.5")]
+#[case(6.100_000_000_000_000_5, 0.1, "6.1")]
+#[case(-0.000_000_1, 20.0, "0")]
+#[case(1400.0, 50.0, "1400")]
+#[case(0.002, 0.002, "0.002")]
+fn mark_text____value____has_the_decimals_of_the_step(
+    #[case] value: f64,
+    #[case] step_size: f64,
+    #[case] expected: &str,
+) {
+    assert_eq!(mark_text(GridMark { value, step_size }), expected);
+}
+
+#[rstest]
+#[case("Line 1/Pump A/Speed", 30, "Line 1/Pump A/Speed")]
+#[case("Line 1/Pump A/Speed", 15, "…/Pump A/Speed")]
+#[case("Line 1/Pump A/Speed", 3, "…/Speed")]
+#[case("Speed", 3, "Speed")]
+fn shorten____name____keeps_the_end(
+    #[case] name: &str,
+    #[case] space: usize,
+    #[case] expected: &str,
+) {
+    let short = shorten(name, |text| text.chars().count() <= space);
+
+    assert_eq!(short, expected);
 }
 
 #[rstest]

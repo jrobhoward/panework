@@ -143,9 +143,8 @@ impl Trend {
 }
 
 fn contents(ui: &mut Ui, chart: &mut Chart, clock: &Clock) {
-    let setup = chart.setup();
-    ui.label(clock.range(setup.from, setup.to));
-    if setup.tags.is_empty() {
+    view::time_range(ui, chart, clock, now());
+    if chart.setup().tags.is_empty() {
         ui.weak("Drag tags here. Or select them, and open a new chart from the File menu.");
         return;
     }

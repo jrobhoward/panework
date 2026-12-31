@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 
 /// Tags in one chart, at most. There are no more colours that people can tell apart.
 pub(crate) const MAX_LINES: usize = 8;
+/// The shortest time range.
+const MIN_LENGTH: Time = SECOND / 100;
+/// No chart shows anything after this, which is in the year 2286. Nor before 1970.
+const LATEST: Time = 10_000_000_000 * SECOND;
 /// What a new chart shows.
 const DEFAULT_LENGTH: Time = 3600 * SECOND;
 
@@ -14,6 +18,8 @@ pub(crate) struct Chart {
     setup: Setup,
     pub(crate) fetch: Fetch<RequestId>,
     lines: Vec<Line>,
+    /// The time that the pointer is at.
+    pub(crate) pointer: Option<Time>,
     /// Why there are no values for what is wanted now.
     pub(crate) problem: Option<String>,
 }
@@ -77,6 +83,35 @@ impl Chart {
             }
         }
         left_out
+    }
+
+    /// Shows another time range, or the nearest one that is possible.
+    pub(crate) fn set_range(&mut self, from: Time, to: Time) {
+        let length = to.saturating_sub(from).clamp(MIN_LENGTH, LATEST);
+        self.setup.from = from.clamp(0, LATEST - length);
+        self.setup.to = self.setup.from + length;
+    }
+
+    /// Moves the range by a part of its length. Later is positive.
+    pub(crate) fn pan(&mut self, part: f64) {
+        let by = scaled(self.length(), part);
+        self.set_range(
+            self.setup.from.saturating_add(by),
+            self.setup.to.saturating_add(by),
+        );
+    }
+
+    /// Shows `factor` times as much. The time at `place`, from 0 to 1, stays where it is.
+    pub(crate) fn zoom(&mut self, factor: f64, place: f64) {
+        let length = self.length();
+        let new = scaled(length, factor).clamp(MIN_LENGTH, LATEST);
+        let from = self.setup.from + scaled(length - new, place);
+        self.set_range(from, from.saturating_add(new));
+    }
+
+    /// How much time the chart shows.
+    pub(crate) fn length(&self) -> Time {
+        self.setup.to - self.setup.from
     }
 
     pub(crate) fn remove(&mut self, name: &str) {
@@ -236,6 +271,13 @@ impl Line {
         let (low, high) = (*series.low.get(index)?, *series.high.get(index)?);
         (!low.is_nan() && !high.is_nan()).then_some((low, high))
     }
+}
+
+/// Rounded, and at the limit if it is too much.
+fn scaled(time: Time, factor: f64) -> Time {
+    #[allow(clippy::cast_possible_truncation, reason = "stops at the limits")]
+    let time = (time as f64 * factor).round() as Time;
+    time
 }
 
 #[cfg(test)]

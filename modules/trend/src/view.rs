@@ -1,10 +1,10 @@
 //! Draws a chart: a legend, and below it a plot for each unit. All plots have the same time axis.
 
 use egui_plot::{GridMark, Line as PlotLine, Plot, PlotPoints};
-use historian_data::MAX_POINTS;
+use historian_data::{MAX_POINTS, SECOND, Time};
 use modshell_sdk::egui::{
-    Align, Button, Color32, Label, Layout, Response, RichText, Sense, Stroke, TextStyle, Ui, Vec2,
-    pos2, vec2,
+    Align, Button, Color32, Label, Layout, PointerButton, Rect, Response, RichText, Sense, Stroke,
+    TextStyle, Ui, Vec2, pos2, vec2,
 };
 
 use crate::chart::{Chart, ChartTag, Line, MAX_LINES};
@@ -16,6 +16,8 @@ const LINE_WIDTH: f32 = 2.0;
 const MARK_DISTANCE: f32 = 90.0;
 /// The same for a value axis.
 const VALUE_DISTANCE: f32 = 24.0;
+/// No mark of a value axis is closer to the edge of the plot than this.
+const EDGE: f32 = 7.0;
 /// What the labels of a value axis get at least, so that the plots start at the same place.
 const VALUE_AXIS_WIDTH: f32 = 48.0;
 /// What the labels of the time axis need.
@@ -25,6 +27,19 @@ const MIN_PLOT_HEIGHT: f32 = 40.0;
 const GRID_STRENGTH: f32 = 0.15;
 /// The space for a value in the legend, so that nothing moves when it changes.
 const VALUE_WIDTH: f32 = 120.0;
+/// How much more or less a click on a button shows.
+const BUTTON_ZOOM: f64 = 2.0;
+/// The same for a wheel that turns by one point. A notch is about 50 of them.
+const WHEEL_ZOOM: f64 = 1.005;
+const HOUR: Time = 3600 * SECOND;
+/// Lengths of time that have a button.
+const LENGTHS: [(&str, Time); 5] = [
+    ("Hour", HOUR),
+    ("8 hours", 8 * HOUR),
+    ("Day", 24 * HOUR),
+    ("Week", 7 * 24 * HOUR),
+    ("30 days", 30 * 24 * HOUR),
+];
 const KEY_WIDTH: f32 = 16.0;
 const BUTTON_WIDTH: f32 = 18.0;
 
@@ -73,34 +88,40 @@ pub(crate) fn points(ui: &Ui) -> u32 {
     points
 }
 
-/// Shows the tags with their colours and last values, in columns. Returns the tag that the user wants to remove.
+/// Shows the tags with their colours and values, in columns. The values are those at the pointer, or the last ones. Returns the tag that the user wants to remove.
 pub(crate) fn legend(ui: &mut Ui, chart: &Chart) -> Option<String> {
     let mut removed = None;
     let tags = &chart.setup().tags;
     let font = TextStyle::Body.resolve(ui.style());
-    let width = |tag: &ChartTag| {
-        let text = tag.name.clone();
+    let width = |text: &str| {
+        let text = text.to_owned();
         let galley = ui
             .painter()
             .layout_no_wrap(text, font.clone(), Color32::WHITE);
         galley.size().x.ceil()
     };
-    let name_width = tags.iter().map(width).fold(0.0, f32::max);
+    let name_width = tags.iter().map(|tag| width(&tag.name));
+    let name_width = name_width.fold(0.0, f32::max);
     let space = ui.spacing().item_spacing.x;
     let others = KEY_WIDTH + VALUE_WIDTH + BUTTON_WIDTH + 4.0 * space;
     let available = ui.available_width();
-    // At least one column. A long name is cut off then.
+    // At least one column. Long names are shortened then.
     let name_width = name_width.min(available - others).max(0.0);
-    let mut columns = tags.chunks(1);
+    let names: Vec<String> = tags
+        .iter()
+        .map(|tag| shorten(&tag.name, |text| width(text) <= name_width))
+        .collect();
+    let entries: Vec<(&ChartTag, &String)> = tags.iter().zip(&names).collect();
+    let mut columns = entries.chunks(1);
     for count in 2..=MAX_LINES {
         if f32::from(u8::try_from(count).unwrap_or(u8::MAX)) * (name_width + others) <= available {
-            columns = tags.chunks(count);
+            columns = entries.chunks(count);
         }
     }
     for row in columns {
         ui.horizontal(|ui| {
-            for tag in row {
-                if entry(ui, chart, tag, name_width) {
+            for (tag, name) in row {
+                if entry(ui, chart, tag, name, name_width) {
                     removed = Some(tag.name.clone());
                 }
             }
@@ -109,12 +130,27 @@ pub(crate) fn legend(ui: &mut Ui, chart: &Chart) -> Option<String> {
     removed
 }
 
+/// Leaves out folders at the beginning of a name until the rest fits. The last part always stays.
+fn shorten(name: &str, fits: impl Fn(&str) -> bool) -> String {
+    if fits(name) {
+        return name.to_owned();
+    }
+    let mut short = name.to_owned();
+    for (index, _) in name.match_indices('/') {
+        short = format!("…{}", &name[index..]);
+        if fits(&short) {
+            break;
+        }
+    }
+    short
+}
+
 /// Returns whether the user wants to remove the tag.
-fn entry(ui: &mut Ui, chart: &Chart, tag: &ChartTag, name_width: f32) -> bool {
+fn entry(ui: &mut Ui, chart: &Chart, tag: &ChartTag, name: &str, name_width: f32) -> bool {
     let line = chart.line(&tag.name);
     let value = line.map(|line| value_text(line, chart)).unwrap_or_default();
     line_key(ui, color(ui, tag.color));
-    cell(ui, name_width, Label::new(&tag.name));
+    cell(ui, name_width, Label::new(name));
     cell(ui, VALUE_WIDTH, Label::new(RichText::new(value).strong()));
     let button = Button::new("×").small();
     let button = ui.add_sized([BUTTON_WIDTH, ui.available_height()], button);
@@ -142,7 +178,7 @@ fn value_text(line: &Line, chart: &Chart) -> String {
         return "does not exist".to_owned();
     };
     // The end is not part of the range.
-    match line.at(chart.setup().to - 1) {
+    match line.at(chart.pointer.unwrap_or(chart.setup().to - 1)) {
         Some((low, high)) if low < high => {
             format!("{} – {} {}", number(low), number(high), series.unit)
         }
@@ -165,17 +201,87 @@ pub(crate) fn number(value: f64) -> String {
     }
 }
 
+/// Buttons for the time range, and what it is.
+pub(crate) fn time_range(ui: &mut Ui, chart: &mut Chart, clock: &Clock, now: Time) {
+    ui.horizontal_wrapped(|ui| {
+        for (title, length) in LENGTHS {
+            let button = ui.selectable_label(chart.length() == length, title);
+            let help = format!("Show the last {}", title.to_lowercase());
+            if button.on_hover_text(help).clicked() {
+                chart.set_range(now - length, now);
+            }
+        }
+        ui.separator();
+        if ui.button("Now").on_hover_text("Move to now").clicked() {
+            chart.set_range(now - chart.length(), now);
+        }
+        if ui.button("+").on_hover_text("Show less time").clicked() {
+            chart.zoom(1.0 / BUTTON_ZOOM, 0.5);
+        }
+        if ui.button("−").on_hover_text("Show more time").clicked() {
+            chart.zoom(BUTTON_ZOOM, 0.5);
+        }
+        ui.separator();
+        let (from, to) = (chart.setup().from, chart.setup().to);
+        ui.add(Label::new(clock.range(from, to)).extend());
+    });
+}
+
+/// Moves and zooms the chart as the user drags it and turns the wheel. Returns whether anything has changed.
+fn navigate(ui: &Ui, chart: &mut Chart, plot: &Response, frame: Rect) -> bool {
+    let before = (chart.setup().from, chart.setup().to);
+    let width = frame.width().max(1.0);
+    if plot.dragged_by(PointerButton::Primary) {
+        chart.pan(f64::from(-plot.drag_delta().x / width));
+    }
+    let pointer = plot.hover_pos().filter(|pos| frame.contains(*pos));
+    let place = pointer.map(|pos| f64::from((pos.x - frame.left()) / width));
+    if let Some(place) = place {
+        let (scroll, zoom) = ui.input(|input| (input.smooth_scroll_delta, input.zoom_delta()));
+        if zoom.to_bits() != 1.0_f32.to_bits() {
+            chart.zoom(1.0 / f64::from(zoom), place);
+        } else if scroll.y != 0.0 {
+            chart.zoom(WHEEL_ZOOM.powf(f64::from(-scroll.y)), place);
+        }
+        if scroll.x != 0.0 {
+            chart.pan(f64::from(-scroll.x / width));
+        }
+    }
+    let setup = chart.setup();
+    let has_moved = before != (setup.from, setup.to);
+    let time = place.map(|place| {
+        #[allow(clippy::cast_possible_truncation, reason = "is in the range")]
+        let after_start = (chart.length() as f64 * place) as Time;
+        setup.from + after_start
+    });
+    if plot.contains_pointer() {
+        let is_new = chart.pointer != time;
+        chart.pointer = time;
+        return has_moved || is_new;
+    }
+    has_moved
+}
+
 /// Shows the lines, in all the space that is left.
-pub(crate) fn plots(ui: &mut Ui, chart: &Chart, clock: &Clock) {
-    let units = chart.units();
+pub(crate) fn plots(ui: &mut Ui, chart: &mut Chart, clock: &Clock) {
+    let units: Vec<String> = chart.units().into_iter().map(str::to_owned).collect();
     let count = f32::from(u8::try_from(units.len()).unwrap_or(u8::MAX));
     ui.spacing_mut().item_spacing = Vec2::ZERO;
     let height = (ui.available_height() - TIME_AXIS_HEIGHT) / count.max(1.0);
     let height = height.max(MIN_PLOT_HEIGHT);
+    let mut is_pointed_at = false;
     for (index, unit) in units.iter().enumerate() {
         let is_last = index + 1 == units.len();
         let height = height + if is_last { TIME_AXIS_HEIGHT } else { 0.0 };
-        plot(ui, chart, clock, unit, height, is_last);
+        let (response, frame) = plot(ui, chart, clock, unit, height, is_last);
+        is_pointed_at |= response.contains_pointer();
+        if navigate(ui, chart, &response, frame) {
+            // What is above was drawn before this.
+            ui.ctx().request_repaint();
+        }
+    }
+    if !is_pointed_at && chart.pointer.take().is_some() {
+        ui.ctx().request_repaint();
     }
 }
 
@@ -186,7 +292,7 @@ fn plot(
     unit: &str,
     height: f32,
     has_time_axis: bool,
-) -> Response {
+) -> (Response, Rect) {
     let setup = chart.setup();
     let (from, to) = (setup.from as f64, setup.to as f64);
     let step = Step::at_least((to - from) * f64::from(MARK_DISTANCE / ui.available_width()));
@@ -215,6 +321,7 @@ fn plot(
         .grid_fade(0.0)
         .x_grid_spacer(move |_| marks.clone())
         .y_grid_spacer(move |_| value_marks(low, high, height))
+        .y_axis_formatter(|mark, _| mark_text(mark))
         // The label is in the middle of a mark, and not wider than the distance to the next.
         .x_axis_formatter(|mark, _| {
             #[allow(clippy::cast_possible_truncation, reason = "it was a time before")]
@@ -237,6 +344,13 @@ fn plot(
         }
     });
     let frame = *response.transform.frame();
+    if let Some(time) = chart.pointer {
+        let place = (time - setup.from) as f64 / (to - from);
+        #[allow(clippy::cast_possible_truncation, reason = "from 0 to 1")]
+        let x = frame.left() + frame.width() * place as f32;
+        let stroke = Stroke::new(1.0, ui.visuals().text_color().gamma_multiply(0.6));
+        ui.painter().vline(x, frame.y_range(), stroke);
+    }
     let font = TextStyle::Small.resolve(ui.style());
     let text_color = ui.visuals().text_color();
     let galley = ui
@@ -247,7 +361,7 @@ fn plot(
     let behind = galley.rect.translate(place.to_vec2()).expand(2.0);
     ui.painter().rect_filled(behind, 2.0, background);
     ui.painter().galley(place, galley, text_color);
-    response.response
+    (response.response, frame)
 }
 
 /// The value axis for lines with these lowest and highest values.
@@ -271,15 +385,30 @@ fn value_marks(low: f64, high: f64, height: f32) -> Vec<GridMark> {
     let steps = [1.0, 2.0, 5.0, 10.0].map(|digit| digit * power);
     let step = steps.into_iter().find(|step| *step >= least);
     let step = step.unwrap_or(10.0 * power);
-    let first = (low / step).ceil();
+    // Not at the edge, where the label would touch that of the next plot.
+    let edge = (high - low) * f64::from(EDGE / height.max(1.0));
+    let first = ((low + edge) / step).ceil();
     let marks = (0_u8..=u8::MAX).map(|number| (first + f64::from(number)) * step);
     marks
-        .take_while(|value| *value <= high)
+        .take_while(|value| *value <= high - edge)
         .map(|value| GridMark {
             value,
             step_size: step,
         })
         .collect()
+}
+
+/// With as many decimals as it takes to tell the marks apart.
+fn mark_text(mark: GridMark) -> String {
+    let decimals = (0..=9_i32).find(|decimals| 10_f64.powi(-decimals) <= mark.step_size * 1.001);
+    let decimals = decimals.and_then(|decimals| usize::try_from(decimals).ok());
+    // Zero can come out as a tiny number.
+    let value = if mark.value.abs() < mark.step_size / 2.0 {
+        0.0
+    } else {
+        mark.value
+    };
+    format!("{value:.*}", decimals.unwrap_or(9))
 }
 
 #[cfg(test)]

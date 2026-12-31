@@ -715,7 +715,7 @@ Four new modules, on `egui_plot` and `egui_table`. None of them links to another
 - [x] A service has one provider. So every kind of source goes into this one module. The setting that chooses between
       them comes with the second one, in phase 15.
 - [x] `tags` shows the tags as a tree. They can be selected and dragged.
-- [ ] `trend` is a chart, and can be open several times. Tags are dropped on it. Zooming and moving ask for new
+- [x] `trend` is a chart, and can be open several times. Tags are dropped on it. Zooming and moving ask for new
       values, and the old ones stay until those arrive. Tags with different units are in plots of their own, one above
       the other with the same time axis, since several scales in one plot are easily misread.
 - [ ] `table` shows the same values as numbers, and saves them as CSV.

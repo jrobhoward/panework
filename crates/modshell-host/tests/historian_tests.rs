@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, Event, Pos2, RawInput, Rect, Shape, UiBuilder, pos2, vec2};
 use modshell_host::{Catalogue, Panel, StandardCommand, StateDir, Trust};
-use modshell_testing::{ModulesDir, button, click};
+use modshell_testing::{ModulesDir, button, click, wheel};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -156,6 +156,13 @@ impl Window {
         names.collect()
     }
 
+    /// The time range of a chart.
+    fn chart_range(&self, panel_id: &str) -> (i64, i64) {
+        let charts: Value = serde_json::from_str(&self.saved("modshell.trend")).unwrap();
+        let time = |name: &str| charts[panel_id][name].as_i64().unwrap();
+        (time("from"), time("to"))
+    }
+
     /// Runs the command for a new chart, and shows it.
     fn open_chart(&mut self) {
         self.catalogue.run_command("trend.new").unwrap();
@@ -278,4 +285,26 @@ fn trend____program_starts_again____charts_are_the_same() {
     assert_eq!(window.saved("modshell.trend"), saved);
     // It has asked for the values again.
     assert!(window.vertices > 1000);
+}
+
+#[test]
+fn trend____wheel_and_dragging____change_the_time_range() {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+    window.click(PRESSURE);
+    window.open_chart();
+    let (from, to) = window.chart_range(NEW_CHART);
+
+    window.frame(vec![Event::PointerMoved(CHART.center())]);
+    window.frame(vec![wheel(100.0)]);
+    window.settle();
+    let (zoomed_from, zoomed_to) = window.chart_range(NEW_CHART);
+    window.drag(CHART.center(), CHART.center() + vec2(200.0, 0.0));
+    let (moved_from, moved_to) = window.chart_range(NEW_CHART);
+
+    assert!(from < zoomed_from && zoomed_to < to);
+    // Dragging to the right shows what was before, and as much of it.
+    assert!(moved_from < zoomed_from);
+    let change = (moved_to - moved_from) - (zoomed_to - zoomed_from);
+    assert!(change.abs() < 10, "{change}");
 }
