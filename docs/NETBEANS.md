@@ -51,7 +51,7 @@ phase 10 on.
 | Search for a command by name | built in; 2 add to it | No | **Do**, small |
 | Toolbar | 7 | No. Needs icons in bundles | **Later** |
 | Menu items with a check mark | common | No | **Later**, small |
-| Context menus put together from modules | common | A module draws its own, cut off at the edge of its panel | **Do**, phase 18 |
+| Context menus put together from modules | common | A module draws its own, cut off at the edge of its panel | **Do**, phase 19 |
 
 ## Talking to the user
 
@@ -88,7 +88,7 @@ phase 10 on.
 | Drag and drop between modules | not counted | Yes | **Have** |
 | Work in the background | 7 | A module can use threads and call `request_repaint` | **Module**. An example is missing |
 | Trees and tables (Nodes and Explorer, over 70,000 lines) | 8 | No. `egui_ltreeview` and `egui_table` support egui 0.38 | **Module** |
-| **Properties window** that shows whatever is selected | 7 | No. A service has one provider, and this needs many | **Do**, phase 18, with pages instead of a service |
+| **Properties window** that shows whatever is selected | 7 | No. A service has one provider, and this needs many | **Do**, phase 19, with pages instead of a service |
 | Opening files by type (`File/Open` finds the module) | 5 | No | **Later**, after file dialogs |
 | Undo and redo | 6 | Only inside a text field | **Module**. The shell only routes the command, see above |
 | Virtual file system | 8 | Modules read files themselves | **No**. Large, and nothing here needs it |

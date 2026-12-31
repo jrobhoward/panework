@@ -694,7 +694,8 @@ historian that shows whether the phases before were good enough. `docs/NETBEANS.
 | 15 | Historian on Postgres |
 | 16 | A harness, with which a module can be tested without the shell |
 | 17 | Live values and alarms from bulkhead |
-| 18 | A menu and a page of properties for what is selected, and modules that start with the shell |
+| 18 | A client for a cluster of bulkhead: a view of its nodes, and modules that start with the shell |
+| 19 | A menu and a page of properties for what is selected |
 
 What is left of phases 5 and 8 waits, unless the historian needs it. Phase 9 is optional. As before, the designs are
 starting points, and nothing below was tried unless it says so.
@@ -892,15 +893,86 @@ acknowledged. If bulkhead stops for a while, the chart shows a gap and not a lin
 **Later:** a connection that stays open, such as WebSockets, once bulkhead accepts one. Nothing of the kind was found in
 its HTTP server.
 
-**Afterwards,** stop and reassess: what did the historian lack? Phase 18 has the answer.
+**Afterwards,** stop and reassess: what did the historian lack? Phase 19 has the answer. The project owner decided on
+2026-12-31 that a client for the whole cluster comes first.
 
-### Phase 18: what is selected, and what must not be missed
+### Phase 18: a client for a cluster of bulkhead
+**State:** started, with the client crate in bulkhead.
+
+A cluster of bulkhead typically has three nodes: a primary, a standby and a witness, which decides between the two.
+Until now, `source` knows the address of one node. The new module keeps a connection to each of them, shows how they
+are, and lets other modules use that without knowing how it is done.
+
+**What is there already** (tried with three nodes on one computer, with bulkhead cecab07 and its command line): each
+node has a remote admin API over TLS 1.3 with pinned keys, the witness too. `GET /v1/events` is an answer that never
+ends, with a line for each event, and an empty one every 15 seconds. When the primary was killed, the other two said
+after 0.9 s that it was gone, and the standby said after 3.4 s that it was the primary. That was with a timeout of 1 s
+for nodes and a lease of 2 s. So no WebSockets are needed for this. They could still make sense for the values of
+apps, whose HTTP routes answer each request once.
+
+- [ ] **In bulkhead: a crate with only the client.** Today, the client with TLS brings in the whole node, with its
+      database, QUIC and more: 165 crates. It becomes `bulkhead-admin-client`, with the types of the admin API. The
+      rest of bulkhead uses it from there. In a branch of its own, `feature/admin-client`.
+- [ ] **`"start": true` in the manifest** loads a module without a panel or a command, so that it can tell of
+      something that nobody is looking at. The shell does it after its window is shown, one module for each frame,
+      since loading one takes about 30 ms on Linux and 150 ms on macOS. An older shell ignores it. This is an
+      exception for modules that watch something, not the rule.
+- [ ] **`cluster`**, a module without a panel. It keeps one stream of events to each node, on a thread of its own, and
+      asks a node for its members, its standing in the pair and its apps when the stream begins and when an event says
+      so. It asks for these after the stream is open, so that nothing in between is missed. How far the replication is
+      comes in no event, so it asks for that every two seconds. After a lost connection it tries again, less and less
+      often, up to every eight seconds.
+- [ ] Its page in the options has the path of a contacts file. That is the one that `bulkhead shell` uses, with the
+      address and the public key of each node, and the private key of the operator. The module reads the key from
+      where it is, and never keeps or shows it.
+- [ ] **It offers the service `bulkhead.cluster`:** what is known of each node, the last events, and commands. The
+      types are in `libs/cluster-data`, like those of the historian.
+- [ ] **`topology`** shows the nodes: role, epoch, apps, and how far the standby is behind. Between them, it shows who
+      hears whom. Each node is shown with what it says itself, since nodes can disagree while something fails. If two
+      say that they are the primary, the view says so. Below are the last events.
+- [ ] **A notification** when a node is gone, when it is back, and when there is a new primary, also with the view
+      closed.
+- [ ] **One command: a planned switchover.** It goes to the node that says it is the primary, after a question. The
+      node decides, and a refusal is shown with its reason. If the connection is lost before the answer, the module
+      says that nobody knows whether it happened. It never sends a command twice by itself.
+- [ ] Tests with a server that behaves like a node, also a bad one: lines without an end, answers of the wrong kind, a
+      stream that stalls, a wrong key. `docs/CLUSTER.md` has steps to start three nodes for a trial.
+
+**Which node gets what.** Status comes from all three. Apps can be asked on the primary and on the standby, which has
+a copy of the replicated data that can be slightly behind. The witness has no apps and no data. Commands for apps go
+to the primary. Commands for the cluster differ: a deployment goes to both, and only the standby can be told to take
+over without its partner.
+
+**Limits that are known before the start:**
+
+- bulkhead has no operators who may only read. A key that can watch can also stop and deploy apps. That is a lot for a
+  desktop program, and the page in the options has to say so. Operators with fewer rights would be a change in
+  bulkhead.
+- The admin API makes no promise between versions of the client and the node. So unknown fields are ignored, and an
+  answer that can't be read is shown for that node only.
+- The clocks of the computer and of the nodes may differ by 60 seconds at most. Otherwise, the node refuses the
+  client.
+- The client crate needs Rust 1.99, and modshell 1.95. A module can need a newer Rust than the shell, but
+  `cargo xtask check` has to know that.
+- Modules can use the crate only once it can be fetched from the repository of bulkhead, and `deny.toml` has to allow
+  that source. The project owner decides when the branch is pushed.
+
+**Gate:** on Linux, with three nodes. The view shows all three with their roles within two seconds after "Connect".
+The primary is killed: the view shows the lost connection at once, then what the other two say, and the new primary
+within half a second after that node says so. A notification says it too, with the view closed. When the node is back,
+it is shown as the standby. A switchover from the view swaps the two. A wrong key affects only its node. While nothing
+changes, the shell does not draw. The shell has no word of bulkhead in its code.
+
+**Not in this phase:** deploying, stopping and upgrading apps, logs, values of apps, and `source` finding the primary
+by itself.
+
+### Phase 19: what is selected, and what must not be missed
 **State:** planned, not started. The design was checked against the code, but nothing of it was tried.
 
 Three things were missing when the historian was used with real values:
 
-- **Tags without units.** What the recorder writes has none, and no module can add them. Tags with the same unit share a
-  plot, so a counter in the thousands made a step from 101 to 180 almost invisible.
+- **Tags without units.** What the recorder writes has none, and no module can add them. Tags with the same unit share
+  a plot, so a counter in the thousands made a step from 101 to 180 almost invisible.
 - **An alarm nobody hears of.** A module is loaded when it is first used. So nothing tells of an alarm until somebody
   has opened the panel with the alarms.
 - **No way from a tag to what can be done with it**, other than dragging it or finding the right menu.
@@ -908,16 +980,14 @@ Three things were missing when the historian was used with real values:
 Of the eight programs in `docs/NETBEANS.md`, seven have a window with the properties of what is selected. The shell
 already has the parts: one selection with kinds, and pages of modules in its options.
 
-**In the contract:** `abi` stays at 1, and `HostApi` does not change. The manifest gets `start`, `properties` and
-`context_menus`, which an older shell ignores. The shell gets one more service, `shell.menus`. A module that requires it
-is refused by an older shell, with the reason, like for any other service.
+**In the contract:** `abi` stays at 1, and `HostApi` does not change. The manifest gets `properties` and
+`context_menus`, which an older shell ignores. The shell gets one more service, `shell.menus`. A module that requires
+it is refused by an older shell, with the reason, like for any other service.
 
-- [ ] **Modules that start with the shell.** `"start": true` in the manifest loads a module without a panel or a
-      command. The shell does it after its window is shown, one module for each frame, since loading one takes about
-      30 ms on Linux and 150 ms on macOS. This is an exception for modules that watch something, not the rule.
-- [ ] **`alarms` uses that**, and sends a notification when an alarm is raised. Several at once are one notification,
-      and an alarm that comes and goes does not fill the window with them. It brings in `source`, which then connects at
-      the start, and may have the system ask to unlock its keychain.
+- [ ] **`alarms` starts with the shell**, as phase 18 makes possible, and sends a notification when an alarm is
+      raised. Several at once are one notification, and an alarm that comes and goes does not fill the window with
+      them. It brings in `source`, which then connects at the start, and may have the system ask to unlock its
+      keychain.
 - [ ] **A panel with properties.** `"properties": [{ "id": "source.tag", "kind": "historian.tag", "title": "Tag" }]`
       says that a module has a page for a kind of item. `View/Properties` is a panel of the shell that shows the page
       for what is selected. The module draws it like a page of the options, and knows the selection already. Several
@@ -926,11 +996,11 @@ is refused by an older shell, with the reason, like for any other service.
 - [ ] **`source` has a page for tags**, with the unit and the description. They can be changed if the values come from
       Postgres and a new setting allows it, which is off at first. The connection stays read-only apart from this one
       statement, and the user in the database needs one more right: `UPDATE (unit, description)` on `historian.tag`.
-      What was typed is saved for the tag that it was typed for, also if another one is selected in between. Charts take
-      the new unit at once. The recorder of bulkhead does not touch tags that exist.
+      What was typed is saved for the tag that it was typed for, also if another one is selected in between. Charts
+      take the new unit at once. The recorder of bulkhead does not touch tags that exist.
 - [ ] **`trend` has a page for charts**, with the start and the end of the time range as text. So far, there are only
-      buttons and the wheel. It is also the second module with a page, without which nobody would see whether the design
-      fits more than one.
+      buttons and the wheel. It is also the second module with a page, without which nobody would see whether the
+      design fits more than one.
 - [ ] **Context menus.** `"context_menus": [{ "kind": "historian.tag", "command": "trend.new" }]` puts a command into
       the menu for a kind. A module selects the item under the pointer and asks `shell.menus` for the menu. The shell
       draws it above all panels, so it is not cut off, with the entries of all modules and "Properties". Shift+F10,
@@ -950,14 +1020,16 @@ again.
 **Not in this phase:** adding or deleting tags, limits of alarms (they are in the configuration of the node), a toolbar,
 and shortcuts that the user can change.
 
-### Candidates after phase 18
+### Candidates after phase 19
 Not decided. The sizes are rough guesses.
 
 | What | Why | Size |
 |---|---|---|
+| `source` follows the primary | It knows one address. If that node is gone, there are no new values, although the standby has taken over. With phase 18, it can ask which node is the primary | Small |
+| More commands for the cluster | Start, stop and upgrade apps, and read their logs. The admin API has all of them. Better after bulkhead has operators with fewer rights | Medium |
 | A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |
 | A panel in a window of its own (phase 9) | For two monitors. Stretching the shell's window across both works so far | Medium |
-| A connection to the node that stays open | Wanted by the project owner in the long run. The current way brings changes within 0.2 seconds. bulkhead has to accept WebSockets or something like it first | Large |
+| Values of apps over a connection that stays open | Wanted by the project owner in the long run. The current way brings changes within 0.2 seconds. The routes of apps in bulkhead need answers that go on, or WebSockets, first. Phase 18 does this only for the state of the cluster | Large |
 | `README.md` and CI | Needed before the repository becomes public (open question 8) | Small |
 | The historian on macOS and Windows | `source` was never built there. Needs such computers | Unknown |
 
