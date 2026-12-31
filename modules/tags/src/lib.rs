@@ -25,6 +25,7 @@ struct Tags {
     focus_field: bool,
     /// Names of the tags that are selected here.
     selected: Vec<String>,
+    /// Whether the shell was told of the drag that goes on.
     is_dragging: bool,
     /// Why the last drag did not begin, or the last selection was not passed on.
     problem: Option<String>,
@@ -49,6 +50,8 @@ impl UiModule for Tags {
                 Err(error) => Loading::Failed(error.to_string()),
             };
         }
+        // The shell does not say that a drag has ended if it had refused it.
+        self.is_dragging &= ui.input(|input| input.pointer.any_down());
         // Without it, only the menu item is missing.
         let _ = host.set_available_commands("tags.main", &[StandardCommand::Find]);
         Panel::bottom("about").show(ui, |ui| self.about(ui));

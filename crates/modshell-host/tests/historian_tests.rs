@@ -7,12 +7,13 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use egui::{Context, Event, Pos2, RawInput, Rect, Shape, UiBuilder, pos2, vec2};
+use egui::{Context, Event, HoveredFile, Pos2, RawInput, Rect, Shape, UiBuilder, pos2, vec2};
 use modshell_host::{Catalogue, DialogChoice, Panel, StandardCommand, StateDir, Trust};
-use modshell_testing::{ModulesDir, button, click, wheel};
+use modshell_testing::{ModulesDir, button, click, hovered_file, wheel};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -86,12 +87,18 @@ impl Window {
     }
 
     fn frame(&mut self, events: Vec<Event>) {
+        self.frame_with_files(events, vec![]);
+    }
+
+    /// While the user holds files over the window.
+    fn frame_with_files(&mut self, events: Vec<Event>, hovered_files: Vec<HoveredFile>) {
         self.time += 1.0 / 60.0;
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
             time: Some(self.time),
             focused: true,
             events,
+            hovered_files,
             ..RawInput::default()
         };
         let output = self.ctx.run_ui(input, |ui| {
@@ -202,6 +209,30 @@ fn tags____tag_is_dragged____arrives_with_its_name() {
     window.open("listener.main", LISTENER_AT);
     window.open("tags.main", TAGS);
 
+    window.drag(PRESSURE, LISTENER_AT.center());
+
+    assert_eq!(window.seen(), r#"dropped "Line 1/Boiler/Pressure""#);
+}
+
+#[test]
+fn tags____drag_is_refused____next_one_works() {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+    window.open("listener.main", LISTENER_AT);
+    let files = || vec![hovered_file(Path::new("a.txt"))];
+
+    // The shell has only one drag at a time.
+    for event in [
+        Event::PointerMoved(PRESSURE),
+        button(PRESSURE, true),
+        Event::PointerMoved(PRESSURE + vec2(30.0, 30.0)),
+        Event::PointerMoved(PRESSURE + vec2(60.0, 60.0)),
+        button(PRESSURE + vec2(60.0, 60.0), false),
+    ] {
+        window.frame_with_files(vec![event], files());
+    }
+    window.settle();
+    assert_eq!(window.seen(), "");
     window.drag(PRESSURE, LISTENER_AT.center());
 
     assert_eq!(window.seen(), r#"dropped "Line 1/Boiler/Pressure""#);
