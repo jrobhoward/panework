@@ -1,6 +1,7 @@
 //! The service and the settings page, without the shell.
 #![allow(non_snake_case)]
 
+use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 
 use historian_data::{AlarmState, SECOND, TagList, Time, Values};
@@ -175,11 +176,20 @@ fn page____node_of_bulkhead____its_values_go_on_after_the_others() {
     let calculated = tag_names(&mut test).len();
 
     follow(&mut test, &node.address());
-    // One time for the settings, and one for the new tag.
-    assert_eq!(test.take_changes(), [ALARM_SERVICE, SERVICE]);
-    test.wait_until(|test| test.take_changes() == [SERVICE]);
+    // Like another module, this asks for the tags only when it is told of a change. There is one for the settings, and
+    // one for the new tag, unless the node was quick enough for both to be the same.
+    let mut told = BTreeSet::new();
+    let mut names = Vec::new();
+    test.wait_until(|test| {
+        let changes = test.take_changes();
+        if changes.contains(&SERVICE.to_owned()) {
+            names = tag_names(test);
+        }
+        told.extend(changes);
+        names.contains(&TAG.to_owned())
+    });
+    assert!(told.contains(ALARM_SERVICE));
     assert!(test.panel(PAGE).shows("Connected."));
-    let names = tag_names(&mut test);
     let request = ValuesRequest {
         tags: vec![names[0].clone(), TAG.to_owned()],
         from: 0,
@@ -189,7 +199,7 @@ fn page____node_of_bulkhead____its_values_go_on_after_the_others() {
     let values = Values::decode(&ask(&mut test, VALUES, &request.encode()).unwrap()).unwrap();
 
     assert_eq!(names.len(), calculated + 1);
-    assert!(names.is_sorted() && names.contains(&TAG.to_owned()));
+    assert!(names.is_sorted());
     assert_eq!(values.series[1].as_ref().unwrap().low, [100.0]);
 
     // It is turned off without another click.
