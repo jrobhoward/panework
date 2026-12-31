@@ -133,6 +133,10 @@ apart from saved notes.
 | 53 | The second half: `sudo systemctl stop postgresql` while a chart is open. The chart keeps its lines, the status line says why there are no new ones, and the window reacts as before. After `sudo systemctl start postgresql`, both go on without help within 30 seconds | | |
 | 54 | A user with a password (`createuser --pwprompt reader`, the rights as in `POSTGRES.md`) and the server `localhost`: without the password, the page says that it is missing. With it, there is a connection, and after a restart too. The keychain of the desktop has an entry "modshell historian" | | |
 | 55 | A wrong name of the server, a wrong port and a wrong database: the page says what is wrong, and nothing else is disturbed. Back on "A made-up plant", the charts show the calculated values again | | |
+| 56 | A node of bulkhead as in `BULKHEAD.md`. In the options, on the page "Historian", its address and "Connect to bulkhead" lead to "Connected.", and `View/Tags` has a folder `pump-1` | | |
+| 57 | A chart with `pump-1/holding/0`, and "Now" turned on: the line grows to the right without flickering. "+" and the wheel keep its end at the edge. Dragging the chart turns "Now" off, and the chart stands still | | |
+| 58 | The node is stopped for a while: the status line says so, and the line ends. When the node is back, the line goes on after a gap | | |
+| 59 | `View/Alarms` lists the alarms. A value of 200 in the second register raises `pump-1-pressure` within about a second, and the status line counts it. "Acknowledge" changes its state, and nothing moves while the pointer is there | | |
 
 ## What is known not to work
 

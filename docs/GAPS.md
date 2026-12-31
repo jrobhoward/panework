@@ -78,6 +78,7 @@
   40 seconds.
 - Current values from bulkhead have no times of their own, are kept in memory only, and come over HTTP without encryption.
   `BULKHEAD.md` has all limits.
+- `alarms` says nothing of an alarm until its panel was opened once, since modules are loaded only then.
 - The password of the database was only kept with GNOME Keyring in a trial. KWallet, macOS and Windows were not tried.
 - Encrypted connections were only tried with a server on the same computer, and with certificates from a file. A server
   whose certificate the system trusts was not tried. The module can't prove who it is with a certificate of its own.

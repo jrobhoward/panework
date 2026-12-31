@@ -26,6 +26,14 @@ address of the register. They have no unit. A chart shows them as they come in w
 - If the node does not answer, or if it says that a device is offline, the lines have a gap. The node goes on sending
   the last values of such a device, but they are not current.
 
+## Alarms
+
+The module `alarms` lists the alarms that the app `control` of the example raises, and acknowledges them. `View/Alarms`
+opens it. It has no address of its own: `source` asks the node once a second, and offers the alarms as the service
+`historian.alarms`. The rules for alarms are in the configuration of `control`.
+
+While the pointer is in the panel, no alarm changes its place, so that a click can't meet another one.
+
 ## Limits
 
 - The answers of the node have no times. So a value has the time at which it arrived, from the clock of this computer.
@@ -33,3 +41,66 @@ address of the register. They have no unit. A chart shows them as they come in w
 - If a value goes up and down again within 0.2 seconds, that can be missed.
 - The connection is not encrypted, and there is no password. For another computer, the page has a warning.
 - A node with more than 10,000 values is refused.
+- Until the panel with the alarms was opened once, nothing tells the user of an alarm.
+- Everybody who can reach the node can acknowledge alarms. The node does not know who did it.
+
+## A node for trials
+
+These steps were tried on Linux, in a checkout of bulkhead, but without `--release`. They start one node with one made-up device, which has four
+registers. The first one counts up. `/tmp/node` can be any other directory, but its path has to be short.
+
+```bash
+cargo build --release -p bulkhead -p bulkhead-runner -p bulkhead-resolve -p bulkhead-ingress \
+  -p bulkhead-modbus --bins --example fake_device \
+  -p example-scada-points -p example-scada-hmi -p example-scada-control
+export PATH="$PWD/target/release:$PATH" SCADA="$PWD/examples/scada" APPS="$PWD/target/release"
+mkdir /tmp/node && cd /tmp/node && bulkhead keygen signer --no-password
+cat > policy.toml <<'END'
+[apps.points]
+grant = ["bulkhead:logging", "bulkhead:keyvalue"]
+buckets = ["points"]
+[apps.hmi]
+grant = ["bulkhead:http-routes", "bulkhead:keyvalue", "bulkhead:logging"]
+buckets = ["points"]
+[apps.control]
+grant = ["bulkhead:http-routes", "bulkhead:keyvalue", "bulkhead:logging", "bulkhead:config", "bulkhead-modbus:modbus"]
+buckets = ["points"]
+END
+cat > node.toml <<END
+data_dir = "/tmp/node/data"
+admin_socket = "/tmp/node/a.sock"
+max_instances = 32
+trusted_keys = ["$(tail -n 1 signer.pub)"]
+policy = "/tmp/node/policy.toml"
+[http.main]
+address = "127.0.0.1:18080"
+[buckets.points]
+durability = "memory"
+[extensions."bulkhead-modbus:modbus".devices.pump-1]
+address = "127.0.0.1:15021"
+poll_ms = 100
+timeout_ms = 500
+deliver_to = "points"
+holding = [{ start = 0, count = 4 }]
+END
+# One node alone can't replicate anything.
+sed 's/"replicated"/"disk"/' "$SCADA/control/bulkhead.toml" > control.toml
+"$APPS/examples/fake_device" 127.0.0.1:15021 &
+bulkhead node --config node.toml > node.log 2>&1 &
+```
+
+As soon as `/tmp/node/a.sock` is there, the apps can be started. The node remembers them.
+
+```bash
+export BULKHEAD_SOCKET=/tmp/node/a.sock
+bulkhead bundle "$SCADA/points/bulkhead.toml" "$APPS/example-scada-points" --key signer.key -o points.rbp
+bulkhead bundle "$SCADA/hmi/bulkhead.toml" "$APPS/example-scada-hmi" --key signer.key -o hmi.rbp
+bulkhead bundle control.toml "$APPS/example-scada-control" --key signer.key -o control.rbp
+for app in points hmi control; do bulkhead deploy $app.rbp; done
+```
+
+The address for the options is `127.0.0.1:18080`. A value above 150 in the second register raises an alarm:
+
+```bash
+curl -d '{"device":"pump-1","table":"holding","address":1,"value":200}' http://127.0.0.1:18080/scada/write
+```

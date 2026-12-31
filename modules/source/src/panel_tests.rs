@@ -197,6 +197,47 @@ fn page____node_of_bulkhead____its_values_go_on_after_the_others() {
     assert_eq!(tag_names(&mut test).len(), calculated);
 }
 
+/// Something else has written the older values of the node to the database, under the same name.
+#[test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+fn page____database_and_node____values_are_one_line() {
+    let server = Server::with_password("secret", "");
+    server.run_sql("postgres", historian_postgres::SCHEMA);
+    let insert = format!(
+        "INSERT INTO historian.tag (name, unit) VALUES ('{TAG}', 'bar');
+        INSERT INTO historian.value (tag_id, time, value)
+            SELECT id, now() - interval '1 minute', 90 FROM historian.tag;"
+    );
+    server.run_sql("postgres", &insert);
+    let node = TestNode::new();
+    let mut test = harness();
+    connect(&mut test, server.port(), "secret");
+    follow(&mut test, &node.address());
+    let request = ValuesRequest {
+        tags: vec![TAG.to_owned()],
+        from: 0,
+        to: Time::from(i32::MAX) * SECOND,
+        points: 100,
+    };
+    let mut series = None;
+    test.wait_until(|test| {
+        // Fails until both connections are there.
+        let answer = ask(test, VALUES, &request.encode()).ok();
+        let values = answer.and_then(|answer| Values::decode(&answer).ok());
+        series = values.and_then(|mut values| values.series.remove(0));
+        series
+            .as_ref()
+            .is_some_and(|series| series.times.len() == 2)
+    });
+
+    let series = series.unwrap();
+    assert_eq!(
+        (series.unit.as_str(), &series.low[..]),
+        ("bar", &[90.0, 100.0][..])
+    );
+    assert_eq!(tag_names(&mut test), [TAG]);
+}
+
 #[test]
 fn page____node_is_not_there____says_why_and_the_rest_goes_on() {
     let mut test = harness();

@@ -280,6 +280,24 @@ fn follow____value_changes____comes_in_soon_and_with_few_requests() {
 }
 
 #[test]
+fn follow____values_change_all_the_time____asks_five_times_in_a_second() {
+    let node = TestNode::new();
+    let fixture = Fixture::new(&node.address());
+    fixture.wait_for(is_connected);
+
+    let start = Instant::now();
+    let mut value = 0.0;
+    while start.elapsed() < Duration::from_secs(1) {
+        value += 1.0;
+        node.set(value);
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    let count = node.state.lock().requests.len();
+    assert!((3..=7).contains(&count), "{count}");
+}
+
+#[test]
 fn follow____node_stops_for_a_while____leaves_a_gap_and_goes_on() {
     let node = TestNode::new();
     let fixture = Fixture::new(&node.address());
