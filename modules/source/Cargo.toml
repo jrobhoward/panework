@@ -24,6 +24,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
+modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
 postgres-testing = { path = "../../libs/postgres-testing", version = "0.1.0" }
 proptest = "1"
 

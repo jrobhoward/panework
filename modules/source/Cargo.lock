@@ -1232,12 +1232,34 @@ name = "modshell-fonts"
 version = "0.1.0"
 
 [[package]]
+name = "modshell-manifest"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "modshell-rules"
+version = "0.1.0"
+dependencies = [
+ "modshell-abi",
+ "modshell-manifest",
+ "semver",
+ "serde",
+]
+
+[[package]]
 name = "modshell-sdk"
 version = "0.1.0"
 dependencies = [
  "egui",
  "modshell-abi",
  "modshell-fonts",
+ "modshell-manifest",
+ "modshell-rules",
  "rustbridge",
  "thiserror",
 ]
@@ -1948,6 +1970,16 @@ name = "self_cell"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ab42ca02749e120097e328d91d415325bdf43b1c72c4c8badf37375fe40a813"
+
+[[package]]
+name = "semver"
+version = "1.0.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+dependencies = [
+ "serde",
+ "serde_core",
+]
 
 [[package]]
 name = "serde"

@@ -22,7 +22,7 @@ use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
 use modshell_sdk::{Host, Reply, ServiceError, StateError, UiModule, export_module};
 use serde::{Deserialize, Serialize};
 
-use crate::keychain::SystemKeychain;
+use crate::keychain::{Keychain, SystemKeychain};
 use crate::settings::{Choice, Page, Settings};
 use crate::worker::{Connection, News, Subject, Worker};
 
@@ -30,9 +30,9 @@ const PAGE: &str = "source.settings";
 /// Version of the saved state. A later one may look different.
 const STATE_VERSION: u32 = 1;
 
-#[derive(Default)]
 struct Source {
     settings: Settings,
+    keychain: Arc<dyn Keychain>,
     page: Page,
     worker: Option<Worker>,
     /// How the connection is. `None` if there is none to be had.
@@ -44,6 +44,12 @@ struct Source {
 }
 
 /// What is saved.
+impl Default for Source {
+    fn default() -> Self {
+        Self::new(Arc::new(SystemKeychain))
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct State {
     version: u32,
@@ -120,6 +126,18 @@ impl UiModule for Source {
 }
 
 impl Source {
+    fn new(keychain: Arc<dyn Keychain>) -> Self {
+        Self {
+            settings: Settings::default(),
+            keychain,
+            page: Page::default(),
+            worker: None,
+            connection: None,
+            waiting: HashMap::new(),
+            count: 0,
+        }
+    }
+
     fn start(&mut self, subject: Subject, reply: Reply, host: &Host) {
         self.count += 1;
         let number = self.count;
@@ -131,7 +149,7 @@ impl Source {
         self.worker.get_or_insert_with(|| {
             let host = host.clone();
             let wake = move || host.request_repaint();
-            Worker::new(&self.settings, password, Arc::new(SystemKeychain), wake)
+            Worker::new(&self.settings, password, Arc::clone(&self.keychain), wake)
         })
     }
 
@@ -175,3 +193,7 @@ fn say(host: &Host, text: &str) {
 }
 
 export_module!(Source);
+
+#[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;
