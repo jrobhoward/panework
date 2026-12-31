@@ -66,3 +66,7 @@ impl Scene {
 }
 
 export_module!(Scene);
+
+#[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;
