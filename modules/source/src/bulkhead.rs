@@ -10,7 +10,8 @@ use historian_data::Time;
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use ureq::{Agent, Error};
+use ureq::http::Response;
+use ureq::{Agent, Body, Error};
 
 use crate::live::Live;
 use crate::worker::Connection;
@@ -97,15 +98,15 @@ impl Follower {
     ) -> Self {
         let (sender, news) = mpsc::channel();
         let (stop, stopped) = mpsc::channel();
-        let settings = settings.clone();
+        let node = Node::new(settings);
         thread::spawn(move || {
             let tell = |news| {
                 // Fails only if nobody wants the news any more.
                 let _ = sender.send(news);
                 wake();
             };
-            match settings.url() {
-                Ok(url) => follow(&Node::new(url), &live, &stopped, tell),
+            match node {
+                Ok(node) => follow(&node, &live, &stopped, tell),
                 Err(reason) => tell(News::Connection(Connection::Missing {
                     reason,
                     tries_again: false,
@@ -205,13 +206,16 @@ impl Table {
     }
 }
 
-struct Node {
+/// The node, as far as this module needs it.
+#[derive(Debug)]
+pub(crate) struct Node {
     agent: Agent,
     url: String,
 }
 
 impl Node {
-    fn new(url: String) -> Self {
+    /// Fails if the address is not possible. Nothing is sent yet.
+    pub(crate) fn new(settings: &Settings) -> Result<Self, String> {
         let config = Agent::config_builder()
             .timeout_global(Some(WAIT + PATIENCE))
             .http_status_as_error(false)
@@ -219,10 +223,10 @@ impl Node {
             // A node is in the same network. Otherwise the environment could name one.
             .proxy(None)
             .build();
-        Self {
+        Ok(Self {
             agent: config.into(),
-            url,
-        }
+            url: settings.url()?,
+        })
     }
 
     /// All values, as soon as there is another revision than this one, or after a while.
@@ -241,21 +245,36 @@ impl Node {
         Ok(table)
     }
 
-    fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
-        let answer = self.agent.get(format!("{}{path}", self.url)).call();
-        let mut answer = answer.map_err(|error| reason(&error))?;
-        let body = answer.body_mut().with_config().limit(MAX_ANSWER);
-        let body = body.read_to_vec().map_err(|error| reason(&error))?;
-        let status = answer.status();
-        if !status.is_success() {
-            let body = String::from_utf8_lossy(&body);
-            let line = body.lines().next().unwrap_or_default();
-            let line: String = line.chars().take(MAX_REASON).collect();
-            return Err(format!("the node has answered {}: {line}", status.as_u16()));
-        }
+    pub(crate) fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
+        let body = body(self.agent.get(self.address(path)).call())?;
         serde_json::from_slice(&body)
             .map_err(|error| format!("the node has sent something unexpected: {error}"))
     }
+
+    /// Has the node do something.
+    pub(crate) fn post(&self, path: &str) -> Result<(), String> {
+        body(self.agent.post(self.address(path)).send_empty())?;
+        Ok(())
+    }
+
+    fn address(&self, path: &str) -> String {
+        format!("{}{path}", self.url)
+    }
+}
+
+/// What the node has sent, if that is not a refusal.
+fn body(answer: Result<Response<Body>, Error>) -> Result<Vec<u8>, String> {
+    let mut answer = answer.map_err(|error| reason(&error))?;
+    let body = answer.body_mut().with_config().limit(MAX_ANSWER);
+    let body = body.read_to_vec().map_err(|error| reason(&error))?;
+    let status = answer.status();
+    if !status.is_success() {
+        let body = String::from_utf8_lossy(&body);
+        let line = body.lines().next().unwrap_or_default();
+        let line: String = line.chars().take(MAX_REASON).collect();
+        return Err(format!("the node has answered {}: {line}", status.as_u16()));
+    }
+    Ok(body)
 }
 
 fn reason(error: &Error) -> String {

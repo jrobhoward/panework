@@ -7,9 +7,12 @@
 //! In addition, another thread can follow the current values of a node of bulkhead. They stay in memory. Each answer has
 //! the stored values first, and then those that came in after them.
 //!
+//! The alarms of that node are the service `historian.alarms`.
+//!
 //! A thread finds the values, since that can take a while. Requests wait in line there.
 #![forbid(unsafe_code)]
 
+mod alarms;
 mod bulkhead;
 mod keychain;
 mod live;
@@ -22,12 +25,15 @@ mod worker;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use historian_data::{Message, SERVICE, TAGS, VALUES, ValuesRequest};
+use historian_data::{
+    ACKNOWLEDGE, ALARM_SERVICE, ALARMS, AlarmList, Message, SERVICE, TAGS, VALUES, ValuesRequest,
+};
 use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
 use modshell_sdk::{Host, Reply, ServiceError, StateError, UiModule, export_module};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
+use crate::alarms::Watch;
 use crate::bulkhead::Follower;
 use crate::keychain::{Keychain, SystemKeychain};
 use crate::live::Live;
@@ -52,6 +58,14 @@ struct Source {
     node: Option<Connection>,
     /// What the status line says.
     said: String,
+    /// Watches the alarms of the node, once somebody has asked for them.
+    watch: Option<Watch>,
+    /// `None` as long as they are not known.
+    alarms: Option<Result<AlarmList, String>>,
+    /// Those who have asked for the alarms before they were known.
+    alarm_waiting: Vec<Reply>,
+    /// Those who want an alarm to be acknowledged, by number.
+    acknowledging: HashMap<u64, Reply>,
     /// Requests that the worker has not answered yet, by number.
     waiting: HashMap<u64, Reply>,
     /// How many requests there were.
@@ -88,15 +102,17 @@ impl UiModule for Source {
         }
     }
 
-    fn request(&mut self, _service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
-        match method {
-            TAGS => self.start(Subject::Tags, reply, host),
-            VALUES => match ValuesRequest::decode(request) {
+    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
+        match (service, method) {
+            (SERVICE, TAGS) => self.start(Subject::Tags, reply, host),
+            (SERVICE, VALUES) => match ValuesRequest::decode(request) {
                 Ok(request) => self.start(Subject::Values(request), reply, host),
                 Err(error) => reply.send(Err(ServiceError::new(error))),
             },
+            (ALARM_SERVICE, ALARMS) => self.send_alarms(reply, host),
+            (ALARM_SERVICE, ACKNOWLEDGE) => self.acknowledge(request, reply, host),
             _ => reply.send(Err(ServiceError::new(format!(
-                "no method {SERVICE}/{method}"
+                "no method {service}/{method}"
             )))),
         }
     }
@@ -113,6 +129,9 @@ impl UiModule for Source {
                     let _ = host.service_changed(SERVICE);
                 }
             }
+        }
+        while let Some(news) = self.watch.as_ref().and_then(Watch::next) {
+            self.hear_of_alarms(news, host);
         }
         while let Some(worker) = &self.worker {
             match worker.next() {
@@ -164,6 +183,10 @@ impl Source {
             follower: None,
             node: None,
             said: String::new(),
+            watch: None,
+            alarms: None,
+            alarm_waiting: Vec::new(),
+            acknowledging: HashMap::new(),
             waiting: HashMap::new(),
             count: 0,
         }
@@ -197,6 +220,65 @@ impl Source {
         }
     }
 
+    /// The watch of the alarms, which starts now if there was none. Fails if there is no node.
+    fn watch(&mut self, host: &Host) -> Result<&Watch, ServiceError> {
+        let settings = &self.settings.bulkhead;
+        if !settings.enabled {
+            let problem = "the page \"Historian\" in the options names no node of bulkhead";
+            return Err(ServiceError::new(problem));
+        }
+        Ok(self.watch.get_or_insert_with(|| {
+            let host = host.clone();
+            Watch::new(settings, move || host.request_repaint())
+        }))
+    }
+
+    fn send_alarms(&mut self, reply: Reply, host: &Host) {
+        if let Err(error) = self.watch(host) {
+            reply.send(Err(error));
+            return;
+        }
+        match &self.alarms {
+            Some(alarms) => reply.send(encoded(alarms)),
+            None => self.alarm_waiting.push(reply),
+        }
+    }
+
+    fn acknowledge(&mut self, name: &[u8], reply: Reply, host: &Host) {
+        let number = self.count + 1;
+        let name = String::from_utf8(name.to_vec()).map_err(ServiceError::new);
+        let sent = name.and_then(|name| {
+            self.watch(host)?.acknowledge(number, name);
+            Ok(())
+        });
+        match sent {
+            Ok(()) => {
+                self.count = number;
+                self.acknowledging.insert(number, reply);
+            }
+            Err(error) => reply.send(Err(error)),
+        }
+    }
+
+    fn hear_of_alarms(&mut self, news: alarms::News, host: &Host) {
+        match news {
+            alarms::News::Alarms(alarms) => {
+                for reply in self.alarm_waiting.drain(..) {
+                    reply.send(encoded(&alarms));
+                }
+                if self.alarms.replace(alarms).is_some() {
+                    // Fails only if nobody uses the service.
+                    let _ = host.service_changed(ALARM_SERVICE);
+                }
+            }
+            alarms::News::Acknowledged(number, result) => {
+                if let Some(reply) = self.acknowledging.remove(&number) {
+                    reply.send(result.map(|()| Vec::new()).map_err(ServiceError::new));
+                }
+            }
+        }
+    }
+
     /// Takes the values from somewhere else. Those who wait get an error, and ask again since the service has changed.
     fn change(&mut self, choice: Choice, host: &Host) {
         match choice {
@@ -218,6 +300,11 @@ impl Source {
                 self.follower = None;
                 *self.live.lock() = Live::default();
                 self.node = None;
+                self.watch = None;
+                self.alarms = None;
+                self.alarm_waiting.clear();
+                self.acknowledging.clear();
+                let _ = host.service_changed(ALARM_SERVICE);
             }
         }
         self.follow_node(host);
@@ -264,6 +351,11 @@ impl Source {
             self.said = text;
         }
     }
+}
+
+fn encoded(alarms: &Result<AlarmList, String>) -> Result<Vec<u8>, ServiceError> {
+    let alarms = alarms.as_ref().map_err(ServiceError::new)?;
+    Ok(alarms.encode())
 }
 
 export_module!(Source);

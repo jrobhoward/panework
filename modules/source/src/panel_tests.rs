@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use historian_data::{SECOND, TagList, Time, Values};
+use historian_data::{AlarmState, SECOND, TagList, Time, Values};
 use modshell_sdk::egui::{Key, Modifiers};
 use modshell_sdk::testing::{Harness, TestPanel};
 use postgres_testing::{Server, USER};
@@ -27,7 +27,16 @@ fn harness() -> Harness<Source> {
 
 /// Asks the module, and waits for the answer.
 fn ask(test: &mut Harness<Source>, method: &str, request: &[u8]) -> Result<Vec<u8>, ServiceError> {
-    let id = test.request(SERVICE, method, request);
+    ask_for(test, SERVICE, method, request)
+}
+
+fn ask_for(
+    test: &mut Harness<Source>,
+    service: &str,
+    method: &str,
+    request: &[u8],
+) -> Result<Vec<u8>, ServiceError> {
+    let id = test.request(service, method, request);
     let mut answer = None;
     test.wait_until(|test| {
         answer = test.take_answer(id);
@@ -167,7 +176,7 @@ fn page____node_of_bulkhead____its_values_go_on_after_the_others() {
 
     follow(&mut test, &node.address());
     // One time for the settings, and one for the new tag.
-    assert_eq!(test.take_changes(), [SERVICE]);
+    assert_eq!(test.take_changes(), [ALARM_SERVICE, SERVICE]);
     test.wait_until(|test| test.take_changes() == [SERVICE]);
     assert!(test.panel(PAGE).shows("Connected."));
     let names = tag_names(&mut test);
@@ -211,6 +220,37 @@ fn page____node_is_not_there____says_why_and_the_rest_goes_on() {
     tag_names(&mut test);
     test.wait_until(|test| test.status().is_some());
     assert_eq!(test.panel(PAGE).widget("Address").value, "127.0.0.1:1");
+}
+
+#[test]
+fn alarms____of_the_node____can_be_acknowledged() {
+    let node = TestNode::new();
+    node.raise("pressure", "160");
+    let mut test = harness();
+    let error = ask_for(&mut test, ALARM_SERVICE, ALARMS, b"").unwrap_err();
+    assert!(error.to_string().contains("names no node"), "{error}");
+
+    follow(&mut test, &node.address());
+    let states = |test: &mut Harness<Source>| {
+        let list = ask_for(test, ALARM_SERVICE, ALARMS, b"").unwrap();
+        let alarms = AlarmList::decode(&list).unwrap().alarms.into_iter();
+        alarms.map(|alarm| alarm.state).collect::<Vec<_>>()
+    };
+    assert_eq!(states(&mut test), [AlarmState::Active]);
+    test.take_changes();
+    let answer = ask_for(&mut test, ALARM_SERVICE, ACKNOWLEDGE, b"pressure");
+    assert_eq!(answer.unwrap(), b"");
+
+    test.wait_until(|test| test.take_changes().contains(&ALARM_SERVICE.to_owned()));
+    assert_eq!(states(&mut test), [AlarmState::Acknowledged]);
+    let error = ask_for(&mut test, ALARM_SERVICE, ACKNOWLEDGE, b"other").unwrap_err();
+    assert!(error.to_string().contains("no alarm other"), "{error}");
+
+    // Whoever has seen them hears that they are gone.
+    test.take_changes();
+    test.panel(PAGE).click(NODE);
+    assert!(test.take_changes().contains(&ALARM_SERVICE.to_owned()));
+    assert!(ask_for(&mut test, ALARM_SERVICE, ALARMS, b"").is_err());
 }
 
 #[test]

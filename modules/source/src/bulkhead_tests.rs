@@ -24,6 +24,8 @@ pub(crate) struct State {
     revision: u64,
     points: BTreeMap<String, f64>,
     device: String,
+    /// The status and the value of each alarm.
+    alarms: BTreeMap<String, (&'static str, String)>,
     /// Instead of all that: the status and the text of each answer.
     pub(crate) refusal: Option<(u16, String)>,
     /// The first line of each request.
@@ -41,6 +43,7 @@ impl TestNode {
             revision: 1,
             points: BTreeMap::from([(TAG.to_owned(), 100.0)]),
             device: "online".to_owned(),
+            alarms: BTreeMap::new(),
             refusal: None,
             requests: Vec::new(),
         };
@@ -78,6 +81,13 @@ impl TestNode {
     pub(crate) fn set(&self, value: f64) {
         self.change(|state| {
             state.points.insert(TAG.to_owned(), value);
+        });
+    }
+
+    pub(crate) fn raise(&self, alarm: &str, value: &str) {
+        self.change(|state| {
+            let entry = ("active", value.to_owned());
+            state.alarms.insert(alarm.to_owned(), entry);
         });
     }
 
@@ -126,7 +136,7 @@ fn serve(mut stream: &TcpStream, state: &Mutex<State>, is_over: &AtomicBool) -> 
             }
             thread::sleep(Duration::from_millis(5));
         }
-        let (status, body) = answer(&state.lock());
+        let (status, body) = answer(&mut state.lock(), &first);
         let head = format!(
             "HTTP/1.1 {status} X\r\ncontent-length: {}\r\n\r\n",
             body.len()
@@ -135,9 +145,34 @@ fn serve(mut stream: &TcpStream, state: &Mutex<State>, is_over: &AtomicBool) -> 
     }
 }
 
-fn answer(state: &State) -> (u16, String) {
+/// For the alarms as `control` does, and for everything else as `hmi`.
+fn answer(state: &mut State, request: &str) -> (u16, String) {
     if let Some(refusal) = &state.refusal {
         return refusal.clone();
+    }
+    if let Some(name) = request.strip_prefix("POST /scada/alarms/") {
+        let name = name.split('/').next().unwrap();
+        return match state.alarms.get_mut(name) {
+            Some((status @ "active", _)) => {
+                *status = "acked";
+                (200, "{}".to_owned())
+            }
+            Some(_) => (409, format!("alarm {name} has nothing to acknowledge")),
+            None => (404, format!("no alarm {name}")),
+        };
+    }
+    if request.starts_with("GET /scada/alarms ") {
+        let alarms = state.alarms.iter().map(|(name, (status, value))| {
+            let changed_ms = 1_700_000_000_123_u64;
+            let alarm =
+                serde_json::json!({ "status": status, "value": value, "changed_ms": changed_ms });
+            (name.clone(), alarm)
+        });
+        let alarms: serde_json::Map<_, _> = alarms.collect();
+        return (
+            200,
+            serde_json::json!({ "version": "1.0.0", "alarms": alarms }).to_string(),
+        );
     }
     let table = serde_json::json!({
         "revision": state.revision,
@@ -148,7 +183,7 @@ fn answer(state: &State) -> (u16, String) {
     (200, table.to_string())
 }
 
-fn settings(address: &str) -> Settings {
+pub(crate) fn settings(address: &str) -> Settings {
     Settings {
         enabled: true,
         address: address.to_owned(),

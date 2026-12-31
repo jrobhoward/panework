@@ -17,10 +17,20 @@
 //! The answers can take a while. An error is a reason for the user. If there are other tags or values than before, the
 //! service reports that it has changed.
 //!
+//! # Alarms
+//!
+//! The same module can also provide the service [`ALARM_SERVICE`]. It reports that it has changed whenever an alarm has.
+//!
+//! | Method | Request | Answer |
+//! |---|---|---|
+//! | [`ALARMS`] | empty | [`AlarmList`] |
+//! | [`ACKNOWLEDGE`] | the name of an alarm as UTF-8 | empty, once that is done |
+//!
 //! Everything is encoded with `postcard`, which does not describe itself. So a change of these types needs a new major
 //! version of the service.
 #![forbid(unsafe_code)]
 
+mod alarms;
 mod fetch;
 mod parts;
 mod text;
@@ -29,6 +39,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub use crate::alarms::{Alarm, AlarmList, AlarmState};
 pub use crate::fetch::Fetch;
 pub use crate::parts::Parts;
 pub use crate::text::number;
@@ -39,6 +50,13 @@ pub const SERVICE: &str = "historian.source";
 pub const TAGS: &str = "tags";
 /// Method that returns values of some tags.
 pub const VALUES: &str = "values";
+
+/// Name of the service for alarms.
+pub const ALARM_SERVICE: &str = "historian.alarms";
+/// Method that returns all alarms.
+pub const ALARMS: &str = "alarms";
+/// Method that acknowledges an alarm.
+pub const ACKNOWLEDGE: &str = "acknowledge";
 
 /// Kind of a selected or dragged tag. Its data is the name as UTF-8.
 pub const TAG: &str = "historian.tag";

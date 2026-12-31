@@ -3,7 +3,10 @@
   "id": "modshell.source",
   "version": "0.1.0",
   "abi": 1,
-  "provides": [{ "service": "historian.source", "version": "1.0.0" }],
+  "provides": [
+    { "service": "historian.source", "version": "1.0.0" },
+    { "service": "historian.alarms", "version": "1.0.0" }
+  ],
   "requires": [{ "service": "shell.status", "version": "^1.0" }],
   "contributes": {
     "settings": [{ "id": "source.settings", "title": "Historian" }]
