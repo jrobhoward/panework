@@ -10,7 +10,7 @@ use egui::{
     ViewportCommand, WidgetText,
 };
 use egui_dock::tab_viewer::OnCloseResponse;
-use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabPath, TabViewer};
+use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabViewer};
 use modshell_host::{
     Catalogue, Dialog, DialogContent, HostError, NoticeLevel, Panel, SLOW_FRAME, StateDir,
 };
@@ -25,7 +25,7 @@ use crate::fonts;
 use crate::layout::{Layout, Positions};
 use crate::menu::{Action, Menus};
 use crate::notices::Notices;
-use crate::options::Options;
+use crate::options::{self, Options};
 use crate::pointer;
 use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
@@ -79,8 +79,10 @@ pub(crate) struct Shell {
     file_dialogs: HashMap<u64, FileDialog>,
     /// The notifications that are shown.
     notices: Notices,
-    /// The panel that had the keyboard focus last. A menu takes the focus, but is for this one.
+    /// The panel or settings page that had the keyboard focus last. A menu takes the focus, but is for this one.
     last_focused: Option<String>,
+    /// The panel in a tab that had the keyboard focus last.
+    last_tab: Option<String>,
     /// The panel to show after a question was answered or cancelled. egui lets no panel have the focus in the frame that
     /// follows a question, so this waits for one frame.
     return_to: Option<String>,
@@ -201,6 +203,7 @@ impl Shell {
             file_dialogs: HashMap::new(),
             notices: Notices::default(),
             last_focused: None,
+            last_tab: None,
             return_to: None,
             closing: Vec::new(),
             may_close: false,
@@ -281,6 +284,9 @@ impl Shell {
         let focused = self.focused(ui.ctx());
         if focused.is_some() {
             self.last_focused.clone_from(&focused);
+            if focused.as_deref() != self.options.page() {
+                self.last_tab.clone_from(&focused);
+            }
         }
         let mut pressed = Vec::new();
         if is_free {
@@ -313,8 +319,8 @@ impl Shell {
         self.show_status(ui);
         self.panels.catalogue.find_dragged_files();
         self.draw_panels(ui);
-        if self.options.show(ui.ctx()) {
-            self.return_to = self.current();
+        if self.options.show(ui.ctx(), &self.panels.catalogue) {
+            self.return_to.clone_from(&self.last_tab);
             ui.ctx().request_repaint();
         }
         self.appearance = Appearance::of(ui.ctx());
@@ -340,7 +346,9 @@ impl Shell {
         self.panels.catalogue.deliver_changes();
         // A panel would take the keyboard from the question or the search, so it waits.
         if self.question.is_none() && self.search.is_none() {
-            let return_to = self.return_to.take().into_iter();
+            let return_to = self.return_to.take();
+            // The tab or the window with options may be gone by now.
+            let return_to = return_to.filter(|id| self.is_visible(id)).into_iter();
             // Modules can run commands too, whenever they are called.
             for panel_id in return_to.chain(self.panels.catalogue.take_panels_to_show()) {
                 self.show_panel(ui.ctx(), &panel_id);
@@ -379,13 +387,16 @@ impl Shell {
         offered
     }
 
-    /// The panel that the user works in. Menus and the search for commands take the focus from it, but are for this one.
+    /// The panel or settings page that the user works in. Menus and the search for commands take the focus from it, but are for this one.
     fn current(&self) -> Option<String> {
         self.last_focused.clone().filter(|id| self.is_visible(id))
     }
 
-    /// Whether the panel is open, and not behind another tab.
+    /// Whether the panel or settings page is open, and not behind another one.
     fn is_visible(&self, panel_id: &str) -> bool {
+        if self.options.page() == Some(panel_id) {
+            return true;
+        }
         let path = self.dock.find_tab_from(|id| id == panel_id);
         path.is_some_and(|path| {
             let leaf = self.dock.leaf(path.node_path());
@@ -481,8 +492,11 @@ impl Shell {
         self.question = Some(Question::new(closing, modified, return_to));
     }
 
-    /// The panel with the keyboard focus, by ID.
+    /// The panel or settings page with the keyboard focus, by ID.
     fn focused(&self, ctx: &Context) -> Option<String> {
+        if self.options.is_page_focused(ctx) {
+            return self.options.page().map(str::to_owned);
+        }
         let mut tabs = self.dock.iter_all_tabs().map(|(_, id)| id);
         tabs.find(|id| self.panels.has_focus(id, ctx)).cloned()
     }
@@ -606,8 +620,11 @@ impl Shell {
             let is_free = focused.as_ref().is_none_or(|id| {
                 let mut manifests = self.panels.catalogue.manifests();
                 let module = manifests.find(|manifest| manifest.id == dialog.module);
-                let mut panels = module.into_iter().flat_map(|m| &m.contributes.panels);
-                panels.any(|panel| panel.describes(id))
+                module.is_some_and(|module| {
+                    let contributes = &module.contributes;
+                    contributes.panels.iter().any(|panel| panel.describes(id))
+                        || contributes.settings.iter().any(|page| page.id == *id)
+                })
             });
             let asked = self.asked.entry(dialog.id).or_default();
             asked.follow_focus(focused.as_ref(), is_free && no_other);
@@ -738,8 +755,14 @@ impl Shell {
         }
     }
 
-    /// Opens the panel's tab, or brings it to the front, and gives it the keyboard focus.
+    /// Opens the panel's tab, or brings it to the front, and gives it the keyboard focus. Also for a settings page, which
+    /// is in the window with options.
     fn show_panel(&mut self, ctx: &Context, panel_id: &str) {
+        if options::pages(&self.panels.catalogue).any(|page| page.id == panel_id) {
+            self.options.open_page(panel_id);
+            ctx.request_repaint();
+            return;
+        }
         let find = |dock: &DockState<String>| dock.find_tab_from(|id| id == panel_id);
         if find(&self.dock).is_none() {
             self.open_tab(panel_id.to_owned());
@@ -792,33 +815,62 @@ impl Shell {
         main.split_tabs(NodeIndex::root(), split, fraction, vec![panel_id]);
     }
 
-    /// Moves the keyboard focus to the next panel, or after the last one back to the shell and what modules ask. A panel
-    /// keeps Tab for itself, so this is the way out of it without a mouse.
+    /// Moves the keyboard focus to the next panel, then to the window with options and the page in it, and at last back to
+    /// the shell and what modules ask. A panel keeps Tab for itself, so this is the way out of it without a mouse.
     fn move_focus(&mut self, ctx: &Context, backwards: bool) {
-        let tabs = self.dock.iter_all_tabs();
-        let tabs = tabs.filter(|(_, id)| !self.panels.has_failed(id));
-        let tabs: Vec<(TabPath, String)> = tabs.map(|(path, id)| (path, id.clone())).collect();
-        let mut ids = tabs.iter().map(|(_, id)| id);
-        let current = ids.position(|id| self.panels.has_focus(id, ctx));
-        // The shell itself comes after the last panel.
-        let stops = tabs.len() + 1;
-        let step = if backwards { stops - 1 } else { 1 };
-        let next = (current.unwrap_or(tabs.len()) + step) % stops;
-        if let Some((_, panel_id)) = tabs.get(next) {
-            self.show_panel(ctx, panel_id);
-        } else {
-            // The oldest question, if there is one.
-            let asked = self.asked.iter_mut().min_by_key(|(id, _)| **id);
-            if let Some((_, asked)) = asked {
-                asked.request_focus();
+        let tabs = self.dock.iter_all_tabs().map(|(_, id)| id);
+        let tabs = tabs.filter(|id| !self.panels.has_failed(id));
+        let mut stops: Vec<Stop> = tabs.map(|id| Stop::Panel(id.clone())).collect();
+        if self.options.is_open() {
+            stops.push(Stop::Options);
+        }
+        if let Some(page_id) = self
+            .options
+            .page()
+            .filter(|_| self.options.has_working_page())
+        {
+            stops.push(Stop::Panel(page_id.to_owned()));
+        }
+        stops.push(Stop::Shell);
+        let current = match self.focused(ctx) {
+            Some(panel_id) => Stop::Panel(panel_id),
+            None if self.options.has_focus() => Stop::Options,
+            None => Stop::Shell,
+        };
+        let last = stops.len() - 1;
+        let current = stops.iter().position(|stop| *stop == current);
+        let step = if backwards { last } else { 1 };
+        let next = (current.unwrap_or(last) + step) % stops.len();
+        match stops.swap_remove(next) {
+            Stop::Panel(panel_id) => self.show_panel(ctx, &panel_id),
+            Stop::Options => {
+                self.options.open();
+                ctx.request_repaint();
             }
-            ctx.memory_mut(|memory| {
-                if let Some(id) = memory.focused() {
-                    memory.surrender_focus(id);
+            Stop::Shell => {
+                // The oldest question, if there is one.
+                let asked = self.asked.iter_mut().min_by_key(|(id, _)| **id);
+                if let Some((_, asked)) = asked {
+                    asked.request_focus();
                 }
-            });
+                ctx.memory_mut(|memory| {
+                    if let Some(id) = memory.focused() {
+                        memory.surrender_focus(id);
+                    }
+                });
+            }
         }
     }
+}
+
+/// A place that F6 leads to.
+#[derive(Debug, PartialEq, Eq)]
+enum Stop {
+    /// A panel, or the page of a module in the window with options.
+    Panel(String),
+    /// The rest of the window with options.
+    Options,
+    Shell,
 }
 
 /// Whether an action is possible now. `offered` are the standard commands of the panel that the user works in.

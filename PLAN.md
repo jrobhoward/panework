@@ -417,6 +417,22 @@ closed the dialog without a choice.
   that.
 - While the search is open, no shortcut works and no panel can take the keyboard. A question about closing ends it.
 
+### 5.8 Options
+
+- `Mod+Comma` or `Tools/Options…` opens a window with options. It lists a page of the shell, and the `settings` of all
+  manifests. The search for commands finds the pages too.
+- A page of a module is drawn like a panel, with the same messages and the same rules. Its module is loaded when the page
+  is shown for the first time. If the module fails, the page says so, and the others go on.
+- There is no OK, Apply or Cancel. A change counts at once, and the module keeps it in its saved state. If something has to
+  be confirmed, the page has a button for it.
+- A module opens its page with `show_panel` and the ID of the page. It can't open that of another module.
+- A page has no title of its own, can't be marked as modified, and offers no standard commands. The module gets
+  `NOT_FOUND` if it tries.
+- Everything else can be used while the window is open, so that the user sees what a change does. Questions of modules
+  appear above it.
+- F6 leads from the last panel to the list of pages, then to the page of a module, and then to the shell. Escape closes the
+  window, unless a page of a module has the keyboard: that gets all keys. The panel from before has the keyboard again.
+
 ## 6. Risks and how to handle them
 
 | Risk | Handling |
@@ -742,13 +758,13 @@ reported that it looks good. The single steps were not recorded.
 ### Phase 14: settings and appearance
 A module that has settings adds a page to one Options window. One that has none does nothing.
 
-- [ ] The manifest can list settings pages, each with an ID and a title. The shell shows them in its Options window,
+- [x] The manifest can list settings pages, each with an ID and a title. The shell shows them in its Options window,
       beside its own pages. An older shell ignores the list.
-- [ ] The module draws its page like a panel, with the same messages, so a page can hold anything that a panel can. The
+- [x] The module draws its page like a panel, with the same messages, so a page can hold anything that a panel can. The
       module is loaded when its page is opened, not when the window is.
 - [ ] Changes count at once, and the module keeps them in its saved state. A page that needs a confirmation, such as a
       connection, has a button for it. OK, Apply and Cancel for all pages, as in NetBeans, would need more messages.
-- [ ] A module can ask the shell to open its page. In phase 15, `source` does so if it has no connection yet.
+- [x] A module can ask the shell to open its page. In phase 15, `source` does so if it has no connection yet.
 - [x] The shell's own page: light, dark or as the system, and the size of the interface.
 - [ ] Name, icon and the About window come from a file, so that a program built on the shell needs no change in its
       code.

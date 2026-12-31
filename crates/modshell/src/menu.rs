@@ -18,6 +18,7 @@ const PROBLEMS_WIDTH: f32 = 420.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
     RunCommand(String),
+    /// Shows a panel, or a settings page.
     ShowPanel(String),
     /// For the panel that the user works in.
     Standard(Standard),

@@ -13,7 +13,7 @@ use egui::{
     Event, FullOutput, KeyboardShortcut, PointerButton, Pos2, RawInput, Rect, Shape, TextStyle,
     Vec2, ViewportEvent, ViewportId, pos2, vec2,
 };
-use egui_dock::{NodePath, TabInsert};
+use egui_dock::{NodePath, TabInsert, TabPath};
 use modshell_host::{DialogChoice, Trust};
 use modshell_testing::{
     ModuleLibrary, ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
@@ -110,7 +110,8 @@ impl Window {
         });
         output.textures_delta.clear();
         self.commands.extend_from_slice(commands(&output));
-        for (id, panel) in &self.shell.panels.created {
+        let pages = self.shell.options.created();
+        for (id, panel) in self.shell.panels.created.iter().chain(pages) {
             match panel {
                 // This one is there to fail.
                 Ok(panel) if id != "crashy.main" && !self.may_fail => {
@@ -2749,6 +2750,129 @@ fn options____user_works_elsewhere____stay_open_and_get_no_keys() {
     let output = window.frame(vec![]);
     let repaint_delay = output.viewport_output[&ViewportId::ROOT].repaint_delay;
     assert_eq!(repaint_delay, Duration::MAX, "the shell should go idle");
+}
+
+/// With the notes and the test module, whose settings page looks like its panel.
+fn window_with_pages() -> Window {
+    let mut window = Window::new(ModulesDir::new().with_module("notes").with_module("crashy"));
+    window.may_fail = true;
+    window.click(EDITOR);
+    window
+}
+
+/// The button of the test module that makes it panic, in its settings page.
+const CRASH: Pos2 = pos2(297.0, 213.0);
+
+#[test]
+fn options____opened____load_a_module_only_for_its_page() {
+    let mut window = window_with_pages();
+
+    window.key(Key::Comma, Modifiers::COMMAND);
+    window.wait();
+    assert!(window.shows("Test module") && window.shows("Larger"));
+    assert!(!window.is_loaded("modshell.crashy"));
+    window.click_text("Test module");
+    window.wait();
+
+    assert!(window.is_loaded("modshell.crashy"));
+    assert!(!window.shows("Larger"));
+    assert!(!window.tabs().contains(&"crashy.settings"));
+}
+
+#[test]
+fn options____page_panics____window_and_other_pages_go_on() {
+    let mut window = window_with_pages();
+    window.key(Key::Comma, Modifiers::COMMAND);
+    window.wait();
+    window.click_text("Test module");
+    window.wait();
+
+    window.click(CRASH);
+    window.wait();
+
+    assert!(window.shows("This panel stopped working"));
+    window.click_text("Appearance");
+    window.click_text("Light");
+    assert_eq!(window.ctx.theme(), egui::Theme::Light);
+    window.click(pos2(400.0, 60.0));
+    window.type_text("still works");
+    assert_eq!(window.text().as_deref(), Some("still works"));
+}
+
+#[test]
+fn options____module_wants_its_page____has_the_focus_until_f6() {
+    let mut window = window_with_pages();
+
+    window.command("crashy.show-settings");
+    window.wait();
+    assert_eq!(
+        window.shell.focused(&window.ctx).as_deref(),
+        Some("crashy.settings")
+    );
+    // The module gets this key.
+    window.key(Key::Escape, Modifiers::NONE);
+    window.wait();
+    assert!(window.shell.options.is_open());
+    // Leads to the shell, to the only tab, to the list of pages, and back to the page.
+    let mut stops = Vec::new();
+    for _ in 0..4 {
+        window.key(Key::F6, Modifiers::NONE);
+        window.wait();
+        stops.push(match window.shell.focused(&window.ctx) {
+            Some(panel_id) => panel_id,
+            None if window.shell.options.has_focus() => "list".to_owned(),
+            None => "shell".to_owned(),
+        });
+    }
+
+    assert_eq!(stops, ["shell", "notes.main", "list", "crashy.settings"]);
+    window.key(Key::F6, Modifiers::SHIFT);
+    window.wait();
+    window.key(Key::Escape, Modifiers::NONE);
+    window.wait();
+    assert!(!window.shell.options.is_open());
+    assert_eq!(window.focused(), ["notes.main"]);
+}
+
+#[test]
+fn search_commands____name_of_a_page____opens_it() {
+    let mut window = window_with_pages();
+
+    window.key(Key::P, Modifiers::COMMAND | Modifiers::SHIFT);
+    window.type_text("test module options");
+    window.key(Key::Enter, Modifiers::NONE);
+    window.wait();
+
+    assert_eq!(window.shell.options.page(), Some("crashy.settings"));
+    assert_eq!(
+        window.shell.focused(&window.ctx).as_deref(),
+        Some("crashy.settings")
+    );
+}
+
+#[test]
+fn options____closed_while_the_page_asks____answer_does_not_open_them_again() {
+    let mut window = window_with_pages();
+    window.command("crashy.show-settings");
+    window.wait();
+    // The question belongs to the module of the page, so it may take the focus from that.
+    window
+        .shell
+        .panels
+        .catalogue
+        .run_command("crashy.ask")
+        .unwrap();
+    // The panel of the command would get the focus otherwise.
+    drop(window.shell.panels.catalogue.take_panels_to_show());
+    window.wait();
+    assert!(is_asked(&mut window));
+
+    window.shell.options.close();
+    window.key(Key::Enter, Modifiers::NONE);
+    window.wait();
+
+    assert!(!is_asked(&mut window));
+    assert!(!window.shell.options.is_open());
 }
 
 /// What a person does for the gate of phase 13, except for looking at it.
