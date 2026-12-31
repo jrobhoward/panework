@@ -9,7 +9,6 @@ mod export;
 mod rows;
 
 use historian_data::{Fetch, Message, SERVICE, VALUES, VIEW, Values, ValuesRequest, View, number};
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use modshell_sdk::egui::{Align, CentralPanel, Id, Label, Layout, Margin, Panel, RichText, Ui};
 use modshell_sdk::{
@@ -220,9 +219,7 @@ impl TableDelegate for Table {
             return;
         };
         let Some(index) = cell.col_nr.checked_sub(1) else {
-            let time = Timestamp::from_microsecond(time);
-            let time = time.map(|time| time.to_zoned_datetime(self.zone.0.clone()));
-            let time = time.map(|time| time.strftime("%Y-%m-%d %H:%M:%S%.f").to_string());
+            let time = self.rows.time_text(row, &self.zone.0);
             margin(ui, |ui| {
                 ui.label(time.unwrap_or_default());
             });

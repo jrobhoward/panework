@@ -1,6 +1,7 @@
 #![allow(non_snake_case)]
 
 use historian_data::SECOND;
+use rstest::rstest;
 
 use super::*;
 
@@ -93,4 +94,25 @@ fn with_offset____clock_is_put_back____is_clear() {
             "2026-11-01T01:30:00.001-06:00"
         ]
     );
+}
+
+#[rstest]
+#[case::whole_seconds(&[10_546_399, 12_000_000, 13_000_000], "1970-01-01 00:00:10")]
+#[case::closer(&[10_546_399, 12_000_000, 12_500_000], "1970-01-01 00:00:10.546399")]
+#[case::only_one(&[10_546_399], "1970-01-01 00:00:10")]
+fn time_text____distance_of_rows____decides_about_fractions(
+    #[case] times: &[Time],
+    #[case] expected: &str,
+) {
+    let series = Series {
+        times: times.to_vec(),
+        low: vec![1.0; times.len()],
+        high: vec![1.0; times.len()],
+        ..Series::default()
+    };
+
+    let rows = rows(&["a"], vec![Some(series)]).unwrap();
+
+    assert_eq!(rows.time_text(0, &TimeZone::UTC).as_deref(), Some(expected));
+    assert_eq!(rows.time_text(times.len(), &TimeZone::UTC), None);
 }

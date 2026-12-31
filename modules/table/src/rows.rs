@@ -1,4 +1,4 @@
-use historian_data::{Series, Time, Values, ValuesRequest};
+use historian_data::{SECOND, Series, Time, Values, ValuesRequest};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
@@ -7,6 +7,8 @@ use jiff::tz::TimeZone;
 pub(crate) struct Rows {
     pub(crate) columns: Vec<Column>,
     times: Vec<Time>,
+    /// Whether times need more than whole seconds to be told apart.
+    has_fractions: bool,
 }
 
 #[derive(Debug)]
@@ -42,7 +44,11 @@ impl Rows {
         times.sort_unstable();
         times.dedup();
         let columns = request.tags.iter().cloned().zip(values.series);
+        // The first one can be where the range begins, which is seldom a round time.
+        let later = times.get(1..).unwrap_or_default();
+        let has_fractions = later.windows(2).any(|pair| pair[1] - pair[0] < SECOND);
         Some(Self {
+            has_fractions,
             columns: columns
                 .map(|(tag, series)| Column { tag, series })
                 .collect(),
@@ -56,6 +62,21 @@ impl Rows {
 
     pub(crate) fn time(&self, row: usize) -> Option<Time> {
         self.times.get(row).copied()
+    }
+
+    /// When the values of a row were measured, as text without the offset of the zone.
+    pub(crate) fn time_text(&self, row: usize, zone: &TimeZone) -> Option<String> {
+        let time = Timestamp::from_microsecond(self.time(row)?).ok()?;
+        let format = if self.has_fractions {
+            "%Y-%m-%d %H:%M:%S%.f"
+        } else {
+            "%Y-%m-%d %H:%M:%S"
+        };
+        Some(
+            time.to_zoned_datetime(zone.clone())
+                .strftime(format)
+                .to_string(),
+        )
     }
 
     /// Whether some cells stand for several values.
