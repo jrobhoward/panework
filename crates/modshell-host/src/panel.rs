@@ -7,7 +7,7 @@ use egui::emath::GuiRounding as _;
 use egui::output::IMEOutput;
 use egui::{
     Context, CursorIcon, Event, EventFilter, Id, Mesh, OpenUrl, Rect, RichText, Sense, Shape,
-    TextureId, Ui, Vec2, pos2,
+    TextureId, Ui, UiBuilder, Vec2, pos2,
 };
 use modshell_abi::message::Drag;
 use modshell_abi::{FrameIn, FrameOut, ImeArea};
@@ -130,6 +130,7 @@ impl Panel {
 
     /// Shows the panel in all the space that is left in `ui`, or the error if the module failed.
     pub fn show(&mut self, ui: &mut Ui) {
+        let space = ui.available_rect_before_wrap();
         if self.error.is_none()
             && let Err(error) = self.try_show(ui)
         {
@@ -140,7 +141,10 @@ impl Panel {
             self.error = Some(error);
         }
         if let Some(error) = &self.error {
-            show_error(ui, &error.to_string());
+            // In the frame in which it fails, the panel has taken the space already.
+            ui.scope_builder(UiBuilder::new().max_rect(space), |ui| {
+                show_error(ui, &error.to_string());
+            });
         }
     }
 

@@ -8,9 +8,9 @@
 
 use std::fs;
 
-use egui::{Context, RawInput};
+use egui::{Context, Pos2, RawInput, Rect, pos2, vec2};
 use modshell_host::{Catalogue, HostError, Panel, StateDir, Trust};
-use modshell_testing::{ModuleLibrary, ModulesDir, meshes};
+use modshell_testing::{ModuleLibrary, ModulesDir, click, meshes};
 use rstest::rstest;
 use tempfile::TempDir;
 
@@ -127,4 +127,32 @@ fn page____failed____so_did_the_panel_of_the_module() {
 
     assert!(page.error().is_some());
     assert!(panel.error().is_some());
+}
+
+#[test]
+fn page____fails_while_it_is_drawn____needs_no_more_space_than_before() {
+    let fixture = Fixture::new("m.panic");
+    let mut page = fixture.catalogue.create_page(PAGE).unwrap();
+    let mut used = |events| {
+        let mut used = Rect::NOTHING;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(500.0, 300.0))),
+            events,
+            ..RawInput::default()
+        };
+        let output = fixture.ctx.run_ui(input, |ui| {
+            page.show(ui);
+            used = ui.min_rect();
+        });
+        output.drop_without_applying_deltas();
+        (used, page.error().is_some())
+    };
+    let (before, _) = used(vec![]);
+
+    // The button that makes it panic.
+    let after = click(pos2(30.0, 35.0)).map(|event| used(vec![event]));
+
+    let after: Vec<_> = after.into_iter().collect();
+    let failed = after.iter().find(|(_, has_failed)| *has_failed);
+    assert_eq!(failed.unwrap().0, before);
 }
