@@ -1,7 +1,7 @@
 //! Draws a chart: a legend, and below it a plot for each unit. All plots have the same time axis.
 
 use egui_plot::{GridMark, Line as PlotLine, Plot, PlotPoints};
-use historian_data::{MAX_POINTS, SECOND, Time};
+use historian_data::{MAX_POINTS, SECOND, Time, number};
 use modshell_sdk::egui::{
     Align, Button, Color32, Label, Layout, PointerButton, Rect, Response, RichText, Sense, Stroke,
     TextStyle, Ui, Vec2, pos2, vec2,
@@ -187,20 +187,6 @@ fn value_text(line: &Line, chart: &Chart) -> String {
     }
 }
 
-/// With five digits at most, unless there are more in front of the point.
-pub(crate) fn number(value: f64) -> String {
-    let digits = value.abs().max(1.0).log10().floor();
-    let decimals = [4, 3, 2, 1].into_iter().zip([0.0, 1.0, 2.0, 3.0]);
-    let decimals = decimals.clone().find(|(_, before)| digits <= *before);
-    let decimals = decimals.map_or(0, |(decimals, _)| decimals);
-    let text = format!("{value:.decimals$}");
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_owned()
-    } else {
-        text
-    }
-}
-
 /// Buttons for the time range, and what it is.
 pub(crate) fn time_range(ui: &mut Ui, chart: &mut Chart, clock: &Clock, now: Time) {
     ui.horizontal_wrapped(|ui| {
@@ -295,7 +281,9 @@ fn plot(
 ) -> (Response, Rect) {
     let setup = chart.setup();
     let (from, to) = (setup.from as f64, setup.to as f64);
-    let step = Step::at_least((to - from) * f64::from(MARK_DISTANCE / ui.available_width()));
+    let point = (to - from) / f64::from(ui.available_width());
+    let step = Step::at_least(point * f64::from(MARK_DISTANCE));
+    let last_label = point * f64::from(MARK_DISTANCE) * 0.3;
     let marks = clock.marks(setup.from, setup.to, step);
     let marks = marks.into_iter().map(|time| GridMark {
         value: time as f64,
@@ -323,7 +311,11 @@ fn plot(
         .y_grid_spacer(move |_| value_marks(low, high, height))
         .y_axis_formatter(|mark, _| mark_text(mark))
         // The label is in the middle of a mark, and not wider than the distance to the next.
-        .x_axis_formatter(|mark, _| {
+        .x_axis_formatter(|mark, range| {
+            // It would be cut off at the end.
+            if range.end() - mark.value < last_label {
+                return String::new();
+            }
             #[allow(clippy::cast_possible_truncation, reason = "it was a time before")]
             let time = mark.value as i64;
             clock.mark(time, step)

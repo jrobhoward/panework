@@ -33,12 +33,13 @@ fn finish____more_values_than_points____each_part_has_its_lowest_and_highest() {
     let samples = [3.0, 1.0, 2.0, 9.0, 7.0, 8.0];
     let samples: Vec<Sample> = (0..).zip(samples.map(Some)).collect();
 
-    let series = reduce(0, 6, 2, &samples);
+    let series = reduce(0, 6, 4, &samples);
 
+    // More than two each, since the next round length after that is five.
     assert!(series.is_reduced);
-    assert_eq!(series.times, [0, 3]);
-    assert_eq!(series.low, [1.0, 7.0]);
-    assert_eq!(series.high, [3.0, 9.0]);
+    assert_eq!(series.times, [0, 5]);
+    assert_eq!(series.low, [1.0, 8.0]);
+    assert_eq!(series.high, [9.0, 8.0]);
 }
 
 #[test]
@@ -46,11 +47,42 @@ fn finish____gaps____stay_only_where_nothing_was_measured() {
     let samples = [Some(1.0), None, None, None, None, Some(2.0)];
     let samples: Vec<Sample> = (0..).zip(samples).collect();
 
-    let series = reduce(0, 6, 3, &samples);
+    let series = reduce(0, 6, 5, &samples);
 
     assert_eq!(series.times, [0, 2, 4]);
     assert_eq!((series.low[0], series.high[2]), (1.0, 2.0));
     assert!(series.low[1].is_nan() && series.high[1].is_nan());
+}
+
+#[test]
+fn finish____range_is_moved____parts_stay_where_they_are() {
+    let samples = |from: Time| (from..from + 100).map(|time| (time, Some(time as f64)));
+
+    let one = reduce(1003, 1103, 20, &samples(1003).collect::<Vec<_>>());
+    let other = reduce(1017, 1117, 20, &samples(1017).collect::<Vec<_>>());
+
+    assert_eq!(one.times[..4], [1003, 1010, 1020, 1030]);
+    assert_eq!(other.times[..3], [1017, 1020, 1030]);
+    assert_eq!(one.high[2..8], other.high[1..7]);
+}
+
+#[test]
+fn round_step____any_length____is_not_much_longer() {
+    const HOUR: Time = 3600 * SECOND;
+    let cases = [
+        (0, 1),
+        (3, 5),
+        (200_001, 500_000),
+        (1_800_000, 2 * SECOND),
+        (31 * SECOND, 60 * SECOND),
+        (13 * HOUR, 24 * HOUR),
+        (49 * HOUR, 72 * HOUR),
+    ];
+
+    for (least, expected) in cases {
+        assert_eq!(round_step(least), expected, "{least}");
+    }
+    assert_eq!(round_step(Time::MAX), Time::MAX);
 }
 
 proptest! {

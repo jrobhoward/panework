@@ -56,6 +56,7 @@ Notable changes to modshell. The format follows
 - F10 opens the menus from the keyboard. Ctrl+Shift+P (Command on macOS), or `Help/Find command…`, finds a command or a
   panel by its name and runs it. No module can have these keys. A note that is opened in a tab can be typed into at once.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
+- `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.
 - `trend`: a module that shows the values of tags as charts, with a time axis in local time. A chart takes tags that are
   dropped on it, 8 at most. The wheel zooms, dragging moves the chart, and the values at the pointer are shown above
   it. A chart can be duplicated. Charts are still there when the program starts again.

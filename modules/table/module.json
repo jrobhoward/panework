@@ -1,0 +1,18 @@
+{
+  "manifest_version": 1,
+  "id": "modshell.table",
+  "version": "0.1.0",
+  "abi": 1,
+  "requires": [
+    { "service": "historian.source", "version": "^1.0" },
+    { "service": "shell.dialogs", "version": "^1.0" },
+    { "service": "shell.status", "version": "^1.0" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "table.save", "title": "Save values as CSV", "panel": "table.main", "needs": "historian.view" }
+    ],
+    "menus": [{ "path": "File/Save values as CSV…", "command": "table.save" }],
+    "panels": [{ "id": "table.main", "title": "Values", "dock": "bottom" }]
+  }
+}

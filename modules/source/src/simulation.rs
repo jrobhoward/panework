@@ -176,9 +176,10 @@ impl Simulation {
         let all = signal.first_from(now.saturating_add(1));
         let first = signal.first_from(from).min(all);
         let end = signal.first_from(to).min(all);
+        // The same ones are left out when the range moves.
         let step = divide_up(end - first, MAX_SAMPLES).max(1);
         let mut reducer = Reducer::new(from, to, points);
-        let mut number = first;
+        let mut number = divide_up(first, step) * step;
         while number < end {
             reducer.add(signal.sample(number));
             number += step;

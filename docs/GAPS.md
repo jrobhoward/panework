@@ -67,6 +67,8 @@
   does not always survive that. This was only seen in tests. `Canvas` uses the shell's instance.
 - A chart shows 8 tags at most, since there are no more colours that are easy to tell apart. It does not follow the
   current time by itself: the button "Now" moves it there.
+- `table` shows up to 5000 values of a tag, and saves up to 50,000 in a file. With more, a row has the lowest and highest
+  of several values. CSV files are always in UTF-8 with commas and decimal points, whatever a spreadsheet expects.
 - `source` has only calculated values. For more than 500,000 values of a tag in one request, it leaves some out, so a
   short peak can be missing in a chart of several days.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.

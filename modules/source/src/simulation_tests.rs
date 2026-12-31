@@ -57,8 +57,9 @@ fn series____long_range____is_reduced() {
     let series = series(TEMPERATURE, NOW - 30 * DAY, NOW, 500);
 
     assert!(series.is_reduced);
-    // And one on each side, as far as there are values.
-    assert!((500..=502).contains(&series.times.len()));
+    // Two hours each, which is the next round length.
+    assert_eq!(series.times[2] - series.times[1], 2 * HOUR);
+    assert!((360..=363).contains(&series.times.len()));
     assert!(
         series
             .low

@@ -11,7 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use egui::{Context, Event, Pos2, RawInput, Rect, Shape, UiBuilder, pos2, vec2};
-use modshell_host::{Catalogue, Panel, StandardCommand, StateDir, Trust};
+use modshell_host::{Catalogue, DialogChoice, Panel, StandardCommand, StateDir, Trust};
 use modshell_testing::{ModulesDir, button, click, wheel};
 use serde_json::Value;
 use tempfile::TempDir;
@@ -51,6 +51,7 @@ impl Window {
     fn with_state(state: TempDir) -> Self {
         let modules = ModulesDir::new()
             .with_module("source")
+            .with_module("table")
             .with_module("tags")
             .with_module("trend")
             .with_module_as("listener", "crashy", LISTENER);
@@ -342,4 +343,75 @@ fn tags____double_click____opens_a_chart() {
 
     assert_eq!(window.catalogue.take_panels_to_show(), [NEW_CHART]);
     assert_eq!(window.chart_tags(NEW_CHART), ["Line 1/Boiler/Pressure"]);
+}
+
+/// Opens a chart of the pressure, and the table instead of the listener. The table shows nothing yet.
+fn chart_and_table() -> Window {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+    window.click(PRESSURE);
+    window.open_chart();
+    window.open("table.main", LISTENER_AT);
+    window
+}
+
+#[test]
+fn table____chart_is_clicked____shows_its_values() {
+    let mut window = chart_and_table();
+    let empty = window.vertices;
+
+    window.click(CHART.center());
+
+    // Some rows with a time and a value.
+    assert!(window.vertices > empty + 300, "{empty} {}", window.vertices);
+}
+
+#[test]
+fn table____is_saved____file_has_every_value() {
+    let mut window = chart_and_table();
+    window.click(CHART.center());
+    let (from, to) = window.chart_range(NEW_CHART);
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("pressure.csv");
+
+    window.catalogue.run_command("table.save").unwrap();
+    window.settle();
+    let dialog = window.catalogue.dialogs()[0].id;
+    let choice = DialogChoice::File(path.clone());
+    window.catalogue.answer_dialog(dialog, choice);
+    let start = Instant::now();
+    while window.catalogue.notices().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        window.settle();
+    }
+
+    assert_eq!(
+        window.catalogue.notices()[0].text,
+        "pressure.csv has been saved, with 3600 rows."
+    );
+    let text = fs::read_to_string(&path).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[0], "time,Line 1/Boiler/Pressure (bar)");
+    // One for each second.
+    assert_eq!(lines.len(), 1 + 3600);
+    assert_eq!(to - from, 3600 * 1_000_000);
+}
+
+#[test]
+fn table____dialog_is_closed____nothing_happens_and_it_works_again() {
+    let mut window = chart_and_table();
+    window.click(CHART.center());
+
+    for _ in 0..2 {
+        window.catalogue.run_command("table.save").unwrap();
+        window.settle();
+        let dialog = window.catalogue.dialogs()[0].id;
+        window
+            .catalogue
+            .answer_dialog(dialog, DialogChoice::Nothing);
+        window.settle();
+    }
+
+    assert!(window.catalogue.notices().is_empty());
+    assert!(window.catalogue.dialogs().is_empty());
 }

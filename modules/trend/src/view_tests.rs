@@ -5,18 +5,6 @@ use rstest::rstest;
 use super::*;
 
 #[rstest]
-#[case(0.0, "0")]
-#[case(82.1, "82.1")]
-#[case(-0.012_345, "-0.0123")]
-#[case(1450.26, "1450.3")]
-#[case(123_456.7, "123457")]
-#[case(100.0, "100")]
-#[case(f64::INFINITY, "inf")]
-fn number____value____has_five_digits_at_most(#[case] value: f64, #[case] expected: &str) {
-    assert_eq!(number(value), expected);
-}
-
-#[rstest]
 #[case::whole_numbers((-2.0, 11.0), 100.0, &[0.0, 5.0, 10.0])]
 #[case::fractions((5.95, 6.35), 120.0, &[6.0, 6.1, 6.2, 6.3])]
 #[case::large_numbers((1380.0, 1520.0), 80.0, &[1400.0, 1450.0, 1500.0])]

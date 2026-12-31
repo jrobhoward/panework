@@ -22,12 +22,14 @@
 #![forbid(unsafe_code)]
 
 mod fetch;
+mod text;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub use crate::fetch::Fetch;
+pub use crate::text::number;
 
 /// Name of the service.
 pub const SERVICE: &str = "historian.source";
@@ -79,7 +81,9 @@ pub struct ValuesRequest {
     /// End of the time range, which is not part of it.
     pub to: Time,
     /// How many points each tag may have, from 1 to [`MAX_POINTS`]. With more values than that, the time range is
-    /// divided into this many parts of the same length, and each gets one point with the lowest and the highest value.
+    /// divided into parts of the same length, but not into more than this. Each gets one point with the lowest and the
+    /// highest value. All parts but the first should begin at round times, so that they stay the same when the user
+    /// moves a chart.
     pub points: u32,
 }
 

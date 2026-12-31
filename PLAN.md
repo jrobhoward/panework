@@ -122,6 +122,7 @@ modshell/
     crashy/                   panics on demand
     tags/                     the tags of the historian, as a tree
     trend/                    charts of the values of the historian
+    table/                    the values of a chart as numbers, and as CSV files
     source/                   the values of the historian, on a thread of its own; no panel
   xtask/                      builds and bundles modules, runs the shell
   spike/                      headless proof of concept; its own workspace, excluded here
@@ -712,13 +713,15 @@ Four new modules, on `egui_plot` and `egui_table`. None of them links to another
 
 - [x] `source` provides a service: which tags there are, and the values of some tags for a time range. It reduces them
       to the lowest and highest for each pixel, on a thread of its own, and answers later. The values are calculated.
+      The parts that it reduces begin at round times, so that charts don't flicker when they are moved.
 - [x] A service has one provider. So every kind of source goes into this one module. The setting that chooses between
       them comes with the second one, in phase 15.
 - [x] `tags` shows the tags as a tree. They can be selected and dragged.
 - [x] `trend` is a chart, and can be open several times. Tags are dropped on it. Zooming and moving ask for new
       values, and the old ones stay until those arrive. Tags with different units are in plots of their own, one above
       the other with the same time axis, since several scales in one plot are easily misread.
-- [ ] `table` shows the same values as numbers, and saves them as CSV.
+- [x] `table` shows the same values as numbers, and saves them as CSV. It follows the chart that the user worked with
+      last, which the chart makes the shell's selection.
 - [ ] Charts in `cargo xtask measure`.
 - [ ] Popups are still cut off at the edge of their panel. Find out whether that is bearable in a small chart, or whether
       the shell has to draw them.
