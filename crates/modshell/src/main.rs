@@ -20,6 +20,8 @@ mod shell;
 mod shortcuts;
 mod standard;
 mod status_bar;
+#[cfg(target_os = "linux")]
+mod system_theme;
 
 use std::env;
 use std::ffi::OsString;
@@ -35,6 +37,8 @@ use tracing::Level;
 
 use crate::program::Program;
 use crate::shell::Shell;
+#[cfg(target_os = "linux")]
+use crate::system_theme::SystemTheme;
 
 const USAGE: &str = "usage: modshell [--trusted-key <public key file>] [--state <directory>]
                 [--renderer wgpu|opengl] [--program <file>] [<modules directory>]
@@ -79,12 +83,10 @@ fn main() -> Result<()> {
             if let Some(gpu) = &cc.wgpu_render_state {
                 catalogue.set_renderer(gpu);
             }
-            Ok(Box::new(Shell::new(
-                &cc.egui_ctx,
-                catalogue,
-                state,
-                program,
-            )))
+            let shell = Shell::new(&cc.egui_ctx, catalogue, state, program);
+            #[cfg(target_os = "linux")]
+            let shell = shell.follow_system_theme(SystemTheme::follow(&cc.egui_ctx));
+            Ok(Box::new(shell))
         }),
     )
     // Not `?`: eframe's error is not `Send`, which anyhow requires.

@@ -56,7 +56,7 @@ Notable changes to modshell. The format follows
 - F10 opens the menus from the keyboard. Ctrl+Shift+P (Command on macOS), or `Help/Find command…`, finds a command or a
   panel by its name and runs it. No module can have these keys. A note that is opened in a tab can be typed into at once.
 - `Tools/Options…`, or Ctrl+Comma (Command on macOS), opens a window with options: light, dark or as the system, and the
-  size of the interface. Both are saved.
+  size of the interface. Both are saved. On Linux, the desktop is asked whether it is light or dark.
 - Modules can add pages to that window, with `settings` in the manifest. They are drawn like panels. `Host::show_panel`
   opens the window at such a page. `notes` has a page for the size of the text, and `search` one for upper and lower case.
 - A file `program.json` beside the shell, or the one given with `--program`, says what the program is called, and which

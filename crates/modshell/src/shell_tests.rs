@@ -2680,14 +2680,17 @@ fn saved_appearance(window: &Window) -> String {
 #[test]
 fn options____changed____count_at_once_and_after_a_restart() {
     let state = TempDir::new().unwrap();
-    let modules = ModulesDir::new().with_module("notes");
+    let modules = ModulesDir::new().with_module("notes").with_module("search");
     let mut window = Window::with_state(modules, Some(StateDir::new(state.path())));
+    window.shell.open_tab("search.results".to_owned());
     window.click(EDITOR);
     window.key(Key::Comma, Modifiers::COMMAND);
     window.wait();
     let frames = |window: &Window| {
-        let panel = window.shell.panels.created["notes.main"].as_ref();
-        panel.unwrap().frames()
+        ["notes.main", "search.results"].map(|panel_id| {
+            let panel = window.shell.panels.created[panel_id].as_ref();
+            panel.unwrap().frames()
+        })
     };
     let before = frames(&window);
 
@@ -2696,8 +2699,9 @@ fn options____changed____count_at_once_and_after_a_restart() {
     window.click_text("Larger");
     window.wait();
 
-    // The panel has other colors now.
-    assert!(frames(&window) > before);
+    // Both panels have other colors now, on both egui versions.
+    let after = frames(&window);
+    assert!(after[0] > before[0] && after[1] > before[1]);
     assert_eq!(window.ctx.theme(), egui::Theme::Light);
     assert!(window.shows("120 %"));
     let mut window = window.restart();
@@ -2706,6 +2710,33 @@ fn options____changed____count_at_once_and_after_a_restart() {
     assert_eq!(window.ctx.zoom_factor(), 1.2);
     assert!(!window.shows("Larger"), "the window should be closed");
     assert!(saved_appearance(&window).contains("light"));
+}
+
+/// On other systems, winit says it.
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::nothing_known(None, None, egui::Theme::Dark)]
+#[case::desktop_answers(Some(egui::Theme::Light), None, egui::Theme::Light)]
+#[case::winit_knows(Some(egui::Theme::Dark), Some(egui::Theme::Light), egui::Theme::Light)]
+fn raw_input_hook____as_the_system____has_the_theme_of_the_desktop(
+    #[case] desktop: Option<egui::Theme>,
+    #[case] winit: Option<egui::Theme>,
+    #[case] expected: egui::Theme,
+) {
+    let mut window = Window::new(ModulesDir::new());
+    let (sender, changes) = mpsc::channel();
+    window.shell.system_theme = Some(SystemTheme::new(changes));
+    sender.send(desktop).unwrap();
+
+    let mut input = RawInput {
+        system_theme: winit,
+        ..RawInput::default()
+    };
+    window.shell.raw_input_hook(&window.ctx, &mut input);
+    let output = window.ctx.run_ui(input, |_| {});
+    output.drop_without_applying_deltas();
+
+    assert_eq!(window.ctx.theme(), expected);
 }
 
 #[test]

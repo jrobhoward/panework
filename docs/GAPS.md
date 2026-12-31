@@ -74,7 +74,8 @@
   short peak can be missing in a chart of several days.
 - On Wayland, the icon from `program.json` is only in the About window. The desktop shows the one of an installed `.desktop`
   file, and the shell does not install one.
-- On Linux, "As the system" always means dark, since winit does not ask the desktop.
+- On Linux, "As the system" needs a desktop that says through the XDG desktop portal whether it is light or dark. Without
+  that, or without a preference, it means dark. Only KDE Plasma 6 was asked so far.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.
 - The search for commands does not forgive typing errors, does not know other names for a command, and does not list
   those that can't be used at the moment.

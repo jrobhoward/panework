@@ -33,6 +33,8 @@ use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 use crate::status_bar;
+#[cfg(target_os = "linux")]
+use crate::system_theme::SystemTheme;
 
 /// Share of the height for what is above a bottom panel.
 const ABOVE_BOTTOM: f32 = 0.65;
@@ -67,6 +69,9 @@ pub(crate) struct Shell {
     /// When to save, in egui's time. `None` if nothing has changed.
     save_at: Option<f64>,
     appearance: Appearance,
+    /// Says whether the desktop is light or dark, since winit does not.
+    #[cfg(target_os = "linux")]
+    system_theme: Option<SystemTheme>,
     options: Options,
     /// Space that a floating window has around its content.
     window_frame: MarginF32,
@@ -205,6 +210,8 @@ impl Shell {
             state,
             save_at: None,
             appearance: appearance.unwrap_or_else(|| Appearance::of(ctx)),
+            #[cfg(target_os = "linux")]
+            system_theme: None,
             options: Options::default(),
             window_frame: MarginF32::ZERO,
             question: None,
@@ -227,6 +234,13 @@ impl Shell {
             }
         }
         shell
+    }
+
+    /// Uses this if winit does not know whether the desktop is light or dark.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn follow_system_theme(mut self, theme: SystemTheme) -> Self {
+        self.system_theme = Some(theme);
+        self
     }
 
     /// Saves the layout, the shell's own options and the state of all loaded modules.
@@ -970,6 +984,10 @@ impl App for Shell {
 
     fn raw_input_hook(&mut self, ctx: &Context, input: &mut RawInput) {
         self.follow_files(ctx, input, pointer::find);
+        #[cfg(target_os = "linux")]
+        if let Some(theme) = &mut self.system_theme {
+            input.system_theme = input.system_theme.or(theme.get());
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&Glow>) {

@@ -61,8 +61,8 @@ egui-035 = { package = "egui", version = "0.35", default-features = false }
 egui-038 = { package = "egui", version = "0.38", default-features = false }
 egui-wgpu = { version = "0.38", default-features = false }
 egui_dock = "0.23"
-# The system's dialogs for files. rfd can't close one that is open, so Linux has ashpd, which can.
-ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "file_chooser", "raw_handle", "wayland"] }
+# The system's dialogs for files, and whether the desktop is light or dark. rfd can't close one that is open, so Linux has ashpd, which can.
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "file_chooser", "raw_handle", "settings", "wayland"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 raw-window-handle = "0.6"
 rfd = { version = "0.18", default-features = false }
