@@ -43,6 +43,8 @@ struct Window {
     ctx: Context,
     shell: Shell,
     time: f64,
+    /// The size of the window, in points.
+    size: Vec2,
     /// Whether modules fail on purpose.
     may_fail: bool,
     /// What the shell has asked of its window so far.
@@ -67,6 +69,7 @@ impl Window {
             shell,
             ctx,
             time: 0.0,
+            size: vec2(800.0, 600.0),
             may_fail: false,
             commands: Vec::new(),
             modules,
@@ -95,7 +98,7 @@ impl Window {
     fn frame_with(&mut self, events: Vec<Event>, window_events: Vec<ViewportEvent>) -> FullOutput {
         self.time += 1.0 / 60.0;
         let mut input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),
             focused: true,
             events,
@@ -761,7 +764,7 @@ impl Window {
     fn frame_with_files(&mut self, pos: Pos2, held: &[&Path], dropped: &[&Path]) -> FullOutput {
         self.time += 1.0 / 60.0;
         let mut input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),
             focused: true,
             hovered_files: held.iter().map(|path| hovered_file(path)).collect(),
@@ -3027,6 +3030,32 @@ fn about____window_closes____question_comes_first() {
 
     assert!(!window.shows("Built on modshell"));
     assert!(window.shows("Save the changes?"));
+}
+
+/// egui has fewer points for the same window if everything is larger. At 350 %, the window that the shell opens has 293
+/// by 200.
+#[rstest]
+#[case::opened_before(false)]
+#[case::opened_after(true)]
+fn options____everything_very_large____can_be_made_smaller(#[case] opened_after: bool) {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    if !opened_after {
+        window.key(Key::Comma, Modifiers::COMMAND);
+        window.wait();
+    }
+    window.size = vec2(293.0, 200.0);
+    window.ctx.set_zoom_factor(3.5);
+    window.wait();
+    if opened_after {
+        window.key(Key::Comma, Modifiers::COMMAND);
+        window.wait();
+    }
+
+    let screen = Rect::from_min_size(Pos2::ZERO, window.size);
+    assert!(screen.contains(window.place("Smaller")));
+    window.click_text("Smaller");
+
+    assert_eq!(window.ctx.zoom_factor(), 3.4);
 }
 
 /// What the gate of phase 14 asks for, except for looking at it.

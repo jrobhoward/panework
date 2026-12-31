@@ -14,8 +14,8 @@ use crate::appearance;
 const SIZE: [f32; 2] = [560.0, 360.0];
 /// Smallest size of the window, in points.
 const MIN_SIZE: [f32; 2] = [360.0, 200.0];
-/// Width of the list of pages, in points.
-const LIST_WIDTH: f32 = 140.0;
+/// Width of the list of pages, in points, and its largest share of the window.
+const LIST_WIDTH: (f32, f32) = (140.0, 0.4);
 /// How many frames the window tries to get the keyboard focus. egui needs two for a new window.
 const FOCUS_FRAMES: u32 = 4;
 
@@ -151,8 +151,11 @@ impl Options {
     }
 
     fn contents(&mut self, ui: &mut Ui, catalogue: &Catalogue) {
+        // The window can be small if everything in it is large.
+        let (width, share) = LIST_WIDTH;
+        let width = width.min(ui.available_width() * share);
         let list = egui::Panel::left("pages").resizable(false);
-        let list = list.exact_size(LIST_WIDTH).frame(Frame::NONE);
+        let list = list.exact_size(width).frame(Frame::NONE);
         list.show(ui, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
                 ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {

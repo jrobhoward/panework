@@ -67,7 +67,7 @@ pub(crate) fn show(ui: &mut Ui) {
     ui.label("Colors");
     let before = ctx.options(|options| options.theme_preference);
     let mut theme = before;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (choice, title) in [
             (ThemePreference::System, "As the system"),
             (ThemePreference::Light, "Light"),
@@ -82,7 +82,7 @@ pub(crate) fn show(ui: &mut Ui) {
     ui.add_space(12.0);
     ui.label("Size of the interface");
     let size = percent(&ctx);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button("Smaller").clicked() {
             gui_zoom::zoom_out(&ctx);
         }

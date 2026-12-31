@@ -433,7 +433,8 @@ impl Shell {
         offered
     }
 
-    /// The panel or settings page that the user works in. Menus and the search for commands take the focus from it, but are for this one.
+    /// The panel or settings page that the user works in. Menus and the search for commands take the focus from it, but
+    /// are for this one.
     fn current(&self) -> Option<String> {
         self.last_focused.clone().filter(|id| self.is_visible(id))
     }
@@ -850,8 +851,13 @@ impl Shell {
         }
         // The new tabs are not placed like the old windows.
         self.positions = None;
-        if let Some(panel_id) = focused.filter(|id| self.dock.find_tab(id).is_some()) {
-            self.show_panel(ctx, &panel_id);
+        if let Some(panel_id) = focused.as_ref()
+            && self.dock.find_tab(panel_id).is_some()
+        {
+            // Its tab may be behind another one now.
+            self.show_panel(ctx, panel_id);
+        } else {
+            self.return_to = focused;
         }
         ctx.request_repaint();
     }
