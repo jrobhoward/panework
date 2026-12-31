@@ -6,7 +6,7 @@ use egui::{
 };
 use modshell_host::Catalogue;
 
-use crate::menu::{Action, OPTIONS, VIEW};
+use crate::menu::{Action, OPTIONS, RESET_LAYOUT, VIEW};
 use crate::options;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
@@ -86,8 +86,12 @@ impl CommandSearch {
                 add(&panel.title, VIEW.to_owned(), action);
             }
         }
-        let [menu, title] = OPTIONS;
-        add(title, menu.to_owned(), Action::ShowOptions);
+        for ([menu, title], action) in [
+            (RESET_LAYOUT, Action::ResetLayout),
+            (OPTIONS, Action::ShowOptions),
+        ] {
+            add(title, menu.to_owned(), action);
+        }
         for page in options::pages(catalogue) {
             let action = Action::ShowPanel(page.id.clone());
             add(&page.title, "Options".to_owned(), action);

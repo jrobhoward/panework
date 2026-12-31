@@ -417,6 +417,7 @@ impl Shell {
                 self.options.open();
                 ctx.request_repaint();
             }
+            Action::ResetLayout => self.reset_layout(ctx),
             Action::FindCommand => {
                 let offered = self.offered(self.current().as_deref());
                 let can_run = |action: &Action| can_run(catalogue, &offered, action);
@@ -782,6 +783,32 @@ impl Shell {
         ctx.request_repaint();
     }
 
+    /// Closes all panels that are not open from the start, opens the others, and puts them where their manifests want
+    /// them. Copies of panels stay open, since closing one is for good. So do panels with changes that are not saved.
+    fn reset_layout(&mut self, ctx: &Context) {
+        let focused = self.current();
+        let old = mem::replace(&mut self.dock, DockState::new(Vec::new()));
+        let catalogue = &self.panels.catalogue;
+        let panels = catalogue.manifests().flat_map(|m| &m.contributes.panels);
+        let open = panels.filter(|panel| panel.open).map(|panel| &panel.id);
+        let mut open: Vec<String> = open.cloned().collect();
+        for (_, id) in old.iter_all_tabs() {
+            let stays = self.panels.is_copy(id) || catalogue.is_modified(id);
+            if stays && !open.contains(id) {
+                open.push(id.clone());
+            }
+        }
+        for panel_id in open {
+            self.open_tab(panel_id);
+        }
+        // The new tabs are not placed like the old windows.
+        self.positions = None;
+        if let Some(panel_id) = focused.filter(|id| self.dock.find_tab(id).is_some()) {
+            self.show_panel(ctx, &panel_id);
+        }
+        ctx.request_repaint();
+    }
+
     /// Adds a tab where the manifest wants it: beside a tab that wants the same place, or else in a new
     /// part of the window.
     fn open_tab(&mut self, panel_id: String) {
@@ -878,9 +905,11 @@ fn can_run(catalogue: &Catalogue, offered: &[Standard], action: &Action) -> bool
     match action {
         Action::RunCommand(command_id) => catalogue.can_run_command(command_id),
         Action::Standard(standard) => offered.contains(standard),
-        Action::ShowPanel(_) | Action::OpenMenus | Action::FindCommand | Action::ShowOptions => {
-            true
-        }
+        Action::ShowPanel(_)
+        | Action::OpenMenus
+        | Action::FindCommand
+        | Action::ShowOptions
+        | Action::ResetLayout => true,
     }
 }
 

@@ -768,7 +768,7 @@ A module that has settings adds a page to one Options window. One that has none 
 - [x] The shell's own page: light, dark or as the system, and the size of the interface.
 - [ ] Name, icon and the About window come from a file, so that a program built on the shell needs no change in its
       code.
-- [ ] A menu item that resets the layout.
+- [x] A menu item that resets the layout. Copies of panels stay open, since closing one is for good.
 
 **Gate:** `notes` (egui 0.38) and `search` (egui 0.35) each have a page, and the shell knows nothing about either.
 Opening the window loads no module by itself. A page that panics leaves the window and the other pages usable.

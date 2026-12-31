@@ -2887,6 +2887,79 @@ fn options____closed_while_the_page_asks____answer_does_not_open_them_again() {
     assert!(!window.shell.options.is_open());
 }
 
+#[test]
+fn reset_layout____panels_moved_and_closed____are_back_and_copies_stay() {
+    let modules = ModulesDir::new().with_module("notes").with_module("search");
+    let mut window = Window::new(modules);
+    window.click(EDITOR);
+    window.type_text("a");
+    window.command("notes.open");
+    window.type_text("b");
+    window.command("search.open");
+    window.close_tab("Notes");
+    // Below the search, where the copy would not go by itself.
+    let copy = window
+        .shell
+        .dock
+        .find_tab_from(|id| id == "notes.note#1")
+        .unwrap();
+    let search = window
+        .shell
+        .dock
+        .find_tab_from(|id| id == "search.results")
+        .unwrap();
+    let below = TabInsert::Split(Split::Below);
+    window
+        .shell
+        .dock
+        .move_tab(copy, (search.node_path(), below));
+    window.frame(vec![]);
+    window
+        .shell
+        .panels
+        .catalogue
+        .run_command("notes.show")
+        .unwrap();
+    drop(window.shell.panels.catalogue.take_panels_to_show());
+    assert!(!window.tabs().contains(&"notes.main"));
+
+    window.click_text("View");
+    window.click_text("Reset layout");
+    window.wait();
+
+    // As at the first start, and the copy where its manifest wants it.
+    assert_eq!(window.tabs(), ["notes.main", "notes.note#1"]);
+    let dock = &window.shell.dock;
+    let nodes: Vec<_> = dock
+        .iter_all_tabs()
+        .map(|(path, _)| path.node_path())
+        .collect();
+    assert_eq!(nodes[0], nodes[1]);
+    assert_eq!(
+        window.shell.panels.catalogue.modified_panels(),
+        ["notes.note#1"]
+    );
+    window.command("search.open");
+    window.type_text("a");
+    assert_eq!(window.focused(), ["search.results"]);
+}
+
+#[test]
+fn reset_layout____by_keyboard____typing_goes_on_in_the_panel() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    window.type_text("a");
+
+    window.key(Key::P, Modifiers::COMMAND | Modifiers::SHIFT);
+    window.type_text("reset");
+    window.key(Key::Enter, Modifiers::NONE);
+    window.wait();
+    window.type_text("b");
+
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert_eq!(window.text().as_deref(), Some("ab"));
+}
+
 /// What the gate of phase 14 asks for, except for looking at it.
 #[test]
 fn options____pages_on_two_egui_versions____are_kept_and_change_the_panels() {
