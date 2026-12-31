@@ -815,8 +815,9 @@ checked with `cargo deny` on 2026-12-30, and all are accepted. Nothing was built
       highest value of each minute, which triggers keep up to date, makes long time ranges fast: 8 tags with 20.7
       million values took 0.09 s with it, and 1.3 s without.
 - [x] The tables are documented (`docs/POSTGRES.md`), and a tool fills them with made-up values for trials and tests.
-- [ ] A settings page for the connection. The password goes into the system's keychain with `keyring`, since saved
-      data is not encrypted.
+- [x] A settings page for the connection. The password goes into the system's keychain with `keyring`, since saved
+      data is not encrypted. The keychain is only asked if the server wants a password, since the user may have to
+      unlock it.
 - [x] A lost connection shows in the status line, and `source` tries again. Charts keep what they show. It waits for a
       second at first, and for up to 30 seconds later. It does not try again if the server refuses the user or the
       password, and opens its page then.

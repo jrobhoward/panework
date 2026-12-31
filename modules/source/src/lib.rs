@@ -7,6 +7,7 @@
 //! A thread finds the values, since that can take a while. Requests wait in line there.
 #![forbid(unsafe_code)]
 
+mod keychain;
 mod postgres;
 mod reduce;
 mod settings;
@@ -14,13 +15,15 @@ mod simulation;
 mod worker;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use historian_data::{Message, SERVICE, TAGS, VALUES, ValuesRequest};
 use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
 use modshell_sdk::{Host, Reply, ServiceError, StateError, UiModule, export_module};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{Page, Settings};
+use crate::keychain::SystemKeychain;
+use crate::settings::{Choice, Page, Settings};
 use crate::worker::{Connection, News, Subject, Worker};
 
 const PAGE: &str = "source.settings";
@@ -53,14 +56,14 @@ impl UiModule for Source {
             ui.label(format!("The source module has no panel {panel_id:?}."));
             return;
         }
-        let settings = CentralPanel::default().show(ui, |ui| {
+        let choice = CentralPanel::default().show(ui, |ui| {
             let connection = self.connection.as_ref();
             let area = ScrollArea::vertical().auto_shrink(false);
             area.show(ui, |ui| self.page.show(ui, &self.settings, connection))
                 .inner
         });
-        if let Some(settings) = settings.inner {
-            self.change(settings, host);
+        if let Some(choice) = choice.inner {
+            self.change(choice, host);
         }
     }
 
@@ -121,24 +124,25 @@ impl Source {
         self.count += 1;
         let number = self.count;
         self.waiting.insert(number, reply);
-        self.worker(host).ask(number, subject);
+        self.worker(None, host).ask(number, subject);
     }
 
-    fn worker(&mut self, host: &Host) -> &Worker {
+    fn worker(&mut self, password: Option<String>, host: &Host) -> &Worker {
         self.worker.get_or_insert_with(|| {
             let host = host.clone();
-            Worker::new(&self.settings, move || host.request_repaint())
+            let wake = move || host.request_repaint();
+            Worker::new(&self.settings, password, Arc::new(SystemKeychain), wake)
         })
     }
 
     /// Takes the values from somewhere else. Those who wait get an error, and ask again since the service has changed.
-    fn change(&mut self, settings: Settings, host: &Host) {
-        self.settings = settings;
+    fn change(&mut self, choice: Choice, host: &Host) {
+        self.settings = choice.settings;
         self.worker = None;
         self.waiting.clear();
         self.connection = None;
         say(host, "");
-        self.worker(host);
+        self.worker(choice.password, host);
         // Fails only if nobody uses the service.
         let _ = host.service_changed(SERVICE);
     }
@@ -146,7 +150,7 @@ impl Source {
     fn follow(&mut self, connection: Connection, host: &Host) {
         match &connection {
             Connection::Connecting => {}
-            Connection::Connected => {
+            Connection::Connected { .. } => {
                 if matches!(self.connection, Some(Connection::Missing { .. })) {
                     say(host, "");
                     // Whoever has asked meanwhile got an error.

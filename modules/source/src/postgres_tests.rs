@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 
@@ -7,8 +8,11 @@ use historian_data::{TagList, Values, ValuesRequest};
 use postgres_testing::{Server, USER};
 
 use super::*;
+use crate::keychain::keychain_tests::TestKeychain;
 use crate::settings::{Origin, Settings as All};
 use crate::worker::Worker;
+
+const CONNECTED: Connection = Connection::Connected { problem: None };
 
 /// A worker, and what it has to say.
 struct Fixture {
@@ -18,6 +22,11 @@ struct Fixture {
 
 impl Fixture {
     fn new(port: u16) -> Self {
+        Self::with_password(port, None, &Arc::default())
+    }
+
+    /// `password` is one that the user has just entered.
+    fn with_password(port: u16, password: Option<&str>, keychain: &Arc<TestKeychain>) -> Self {
         let mut settings = All {
             origin: Origin::Postgres,
             ..All::default()
@@ -27,7 +36,8 @@ impl Fixture {
         settings.postgres.database = "postgres".to_owned();
         settings.postgres.user = USER.to_owned();
         let (wake, woken) = mpsc::channel();
-        let worker = Worker::new(&settings, move || {
+        let (password, keychain) = (password.map(str::to_owned), Arc::clone(keychain));
+        let worker = Worker::new(&settings, password, keychain, move || {
             let _ = wake.send(());
         });
         Self { worker, woken }
@@ -96,7 +106,7 @@ fn serve____server_stops____comes_back_without_help() {
     );
     let fixture = Fixture::new(server.port());
     assert_eq!(fixture.next_connection(), Connection::Connecting);
-    assert_eq!(fixture.next_connection(), Connection::Connected);
+    assert_eq!(fixture.next_connection(), CONNECTED);
     let tags = fixture.ask_for_tags().unwrap().tags;
     assert_eq!(tags[0].name, "Tank/Level");
 
@@ -112,7 +122,7 @@ fn serve____server_stops____comes_back_without_help() {
     assert!(start.elapsed() < Duration::from_millis(500));
 
     server.go_on();
-    while fixture.next_connection() != Connection::Connected {}
+    while fixture.next_connection() != CONNECTED {}
     let request = ValuesRequest {
         tags: vec!["Tank/Level".to_owned()],
         from: 0,
@@ -125,4 +135,62 @@ fn serve____server_stops____comes_back_without_help() {
     };
     let values = Values::decode(&values).unwrap();
     assert_eq!(values.series[0].as_ref().unwrap().low, [1.5]);
+}
+
+#[test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+fn serve____server_wants_a_password____is_kept_once_it_has_worked() {
+    let server = Server::with_password("right", "");
+    server.run_sql("postgres", historian_postgres::SCHEMA);
+    let keychain = Arc::default();
+    let connect = |password: Option<&str>, keychain: &Arc<TestKeychain>| {
+        let fixture = Fixture::with_password(server.port(), password, keychain);
+        assert_eq!(fixture.next_connection(), Connection::Connecting);
+        fixture.next_connection()
+    };
+    let is_refused = |connection: &Connection| {
+        let Connection::Missing {
+            reason,
+            tries_again,
+        } = connection
+        else {
+            return false;
+        };
+        !tries_again && reason.starts_with("the database does not let this user in: ")
+    };
+
+    // There is none, and then a wrong one, which is forgotten.
+    assert!(is_refused(&connect(None, &keychain)));
+    assert!(is_refused(&connect(Some("wrong"), &keychain)));
+    assert!(keychain.passwords.lock().unwrap().is_empty());
+    // The right one is there the next time.
+    assert_eq!(connect(Some("right"), &keychain), CONNECTED);
+    assert_eq!(connect(None, &keychain), CONNECTED);
+
+    let locked = Arc::new(TestKeychain {
+        is_locked: true,
+        ..TestKeychain::default()
+    });
+    let refused = connect(None, &locked);
+    assert!(is_refused(&refused) && refused.to_string().contains("it is locked"));
+    let problem = Some("it is locked".to_owned());
+    assert_eq!(
+        connect(Some("right"), &locked),
+        Connection::Connected { problem }
+    );
+}
+
+/// The user may have to unlock the keychain, so it is left alone if possible.
+#[test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+fn serve____server_wants_no_password____keychain_is_not_asked() {
+    let server = Server::start();
+    server.run_sql("postgres", historian_postgres::SCHEMA);
+    let keychain = Arc::default();
+
+    let fixture = Fixture::with_password(server.port(), None, &keychain);
+
+    assert_eq!(fixture.next_connection(), Connection::Connecting);
+    assert_eq!(fixture.next_connection(), CONNECTED);
+    assert_eq!(keychain.reads.load(Ordering::Relaxed), 0);
 }

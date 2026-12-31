@@ -1,6 +1,7 @@
 //! The thread that finds values. It may take its time, and the shell goes on meanwhile.
 
 use std::fmt::{self, Display, Formatter};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -8,7 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use historian_data::{Message, TagList, Time, Values, ValuesRequest};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::postgres;
+use crate::keychain::Keychain;
+use crate::postgres::{self, Access};
 use crate::settings::{Origin, Settings};
 use crate::simulation::Simulation;
 
@@ -33,7 +35,10 @@ pub(crate) enum News {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Connection {
     Connecting,
-    Connected,
+    Connected {
+        /// Why the password is not kept, if it should be.
+        problem: Option<String>,
+    },
     Missing {
         reason: String,
         /// Otherwise it needs other settings.
@@ -45,7 +50,13 @@ impl Display for Connection {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Connecting => write!(f, "Connecting…"),
-            Self::Connected => write!(f, "Connected."),
+            Self::Connected { problem: None } => write!(f, "Connected."),
+            Self::Connected {
+                problem: Some(problem),
+            } => write!(
+                f,
+                "Connected. The password is needed again after a restart, since it could not be kept: {problem}."
+            ),
             Self::Missing {
                 reason,
                 tries_again,
@@ -75,8 +86,14 @@ pub(crate) struct Worker {
 pub(crate) struct Ended;
 
 impl Worker {
-    /// Calls `wake` on the thread whenever there is something new.
-    pub(crate) fn new(settings: &Settings, wake: impl Fn() + Send + 'static) -> Self {
+    /// `password` is one that the user has just entered. Otherwise the keychain is asked if one is needed. Calls `wake`
+    /// on the thread whenever there is something new.
+    pub(crate) fn new(
+        settings: &Settings,
+        password: Option<String>,
+        keychain: Arc<dyn Keychain>,
+        wake: impl Fn() + Send + 'static,
+    ) -> Self {
         let (questions, next_questions) = unbounded_channel();
         let (sender, news) = mpsc::channel();
         let outlet = Outlet {
@@ -86,7 +103,10 @@ impl Worker {
         let settings = settings.clone();
         thread::spawn(move || match settings.origin {
             Origin::Calculated => calculate(next_questions, &outlet),
-            Origin::Postgres => postgres::work(&settings.postgres, next_questions, &outlet),
+            Origin::Postgres => {
+                let access = Access::new(settings.postgres, password, keychain);
+                postgres::work(access, next_questions, &outlet);
+            }
         });
         Self { questions, news }
     }

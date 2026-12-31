@@ -1,5 +1,7 @@
 //! Where the values come from, and the page on which the user sets it.
 
+use std::mem;
+
 use historian_postgres::Settings as Postgres;
 use modshell_sdk::egui::{Button, DragValue, Grid, TextEdit, Ui};
 use serde::{Deserialize, Serialize};
@@ -26,20 +28,29 @@ pub(crate) enum Origin {
 }
 
 /// The settings page. Unlike other settings, a connection counts only after a click on its button.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Page {
     /// What the user has entered so far. `None` if it is the same as the settings.
     draft: Option<Settings>,
+    /// Never saved with the settings, since those are not encrypted.
+    password: String,
+}
+
+/// What should count from now on.
+pub(crate) struct Choice {
+    pub(crate) settings: Settings,
+    /// `None` if the user has not entered one.
+    pub(crate) password: Option<String>,
 }
 
 impl Page {
-    /// Draws the page, and returns new settings if they should count from now on.
+    /// Draws the page, and returns what the user has chosen, once that should count.
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui,
         settings: &Settings,
         connection: Option<&Connection>,
-    ) -> Option<Settings> {
+    ) -> Option<Choice> {
         let mut draft = self.draft.take().unwrap_or_else(|| settings.clone());
         ui.label("Where the values come from");
         let calculated = ui.radio_value(
@@ -51,7 +62,7 @@ impl Page {
         let mut is_wanted = calculated.changed() && settings.origin != Origin::Calculated;
         if draft.origin == Origin::Postgres {
             ui.add_space(8.0);
-            fields(ui, &mut draft.postgres);
+            fields(ui, &mut draft.postgres, &mut self.password);
             ui.add_space(8.0);
             is_wanted |= ui.add(Button::new("Connect")).clicked();
             // Otherwise it says something about another database.
@@ -60,14 +71,18 @@ impl Page {
             }
         }
         if is_wanted {
-            return Some(draft);
+            let password = mem::take(&mut self.password);
+            return Some(Choice {
+                settings: draft,
+                password: Some(password).filter(|password| !password.is_empty()),
+            });
         }
         self.draft = (draft != *settings).then_some(draft);
         None
     }
 }
 
-fn fields(ui: &mut Ui, postgres: &mut Postgres) {
+fn fields(ui: &mut Ui, postgres: &mut Postgres, password: &mut String) {
     Grid::new("postgres").num_columns(2).show(ui, |ui| {
         let text = |ui: &mut Ui, name: &str, value: &mut String, hint: &str| {
             let label = ui.label(name);
@@ -83,6 +98,12 @@ fn fields(ui: &mut Ui, postgres: &mut Postgres) {
         text(ui, "Database", &mut postgres.database, "");
         let hint = "as on this computer";
         text(ui, "User", &mut postgres.user, hint);
+        let label = ui.label("Password");
+        let field = TextEdit::singleline(password).password(true);
+        ui.add(field.hint_text("only if it is new"))
+            .labelled_by(label.id)
+            .on_hover_text("It is kept in the keychain of the system.");
+        ui.end_row();
     });
 }
 

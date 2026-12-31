@@ -57,6 +57,12 @@ each second, until it is stopped with Ctrl+C. It leaves a database alone that ha
 those in a database. "Server" is a name or an address, or the directory of the server's socket on this computer, such as
 `/var/run/postgresql`. Postgres on Debian and Ubuntu lets the user of the computer in without a password that way.
 
+If the server wants a password, it has to be entered once. After it has worked, it is kept in the keychain of the
+system: Keychain on macOS, Credential Manager on Windows, and what provides the Secret Service on Linux, such as
+KWallet or GNOME Keyring. The system may ask to unlock it. Without a keychain, the password is needed again after each
+start. It belongs to that user, server, port and database, and is not used for others. To remove it, use the program of
+the system for its keychain. The entry is called "modshell historian".
+
 If the connection is lost, the status line says so, and the charts keep what they show. The module tries again after a
 second, and then less and less often, up to every 30 seconds.
 
@@ -75,9 +81,19 @@ Some tests need the programs of Postgres. `cargo test` skips them, and says so. 
 `libs/historian-postgres` and in `modules/source`:
 
 ```bash
-cargo test --locked -- --include-ignored
+cargo test --locked -- --include-ignored --skip system_keychain
 ```
 
-Each of these tests starts a server of its own on 127.0.0.1, and deletes it afterwards. A server that runs already is not
-touched, and no rights are needed. `pg_config` has to be on the path, or `PG_BINDIR` says where `initdb` and `pg_ctl` are,
-such as `/usr/lib/postgresql/18/bin`.
+Each of these tests starts a server of its own on 127.0.0.1, and deletes it afterwards. A server that runs already is
+not touched, and no rights are needed. `pg_config` has to be on the path, or `PG_BINDIR` says where `initdb` and
+`pg_ctl` are, such as `/usr/lib/postgresql/18/bin`.
+
+The test `system_keychain` in `modules/source` writes a password to the keychain of whoever runs it, and deletes it
+again. On Linux, it can have a keychain of its own, with GNOME Keyring:
+
+```bash
+export XDG_DATA_HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d)
+env -u DISPLAY -u WAYLAND_DISPLAY dbus-run-session -- bash -c '
+    echo -n test | gnome-keyring-daemon --unlock --components=secrets && sleep 1 &&
+    cargo test --locked -- --ignored system_keychain'
+```

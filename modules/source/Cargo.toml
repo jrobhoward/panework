@@ -16,6 +16,7 @@ crate-type = ["cdylib"]
 [dependencies]
 historian-data = { path = "../../libs/historian-data", version = "0.1.0" }
 historian-postgres = { path = "../../libs/historian-postgres", version = "0.1.0" }
+keyring = "4"
 modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
 rustbridge = "3.2"
 serde = { version = "1", features = ["derive"] }

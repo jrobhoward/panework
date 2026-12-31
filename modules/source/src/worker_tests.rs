@@ -1,11 +1,13 @@
 #![allow(non_snake_case)]
 
 use super::*;
+use crate::keychain::keychain_tests::TestKeychain;
 
 #[test]
 fn next____calculated_values____answers_have_the_numbers_of_the_questions() {
     let (wake, woken) = mpsc::channel();
-    let worker = Worker::new(&Settings::default(), move || {
+    let keychain = Arc::new(TestKeychain::default());
+    let worker = Worker::new(&Settings::default(), None, keychain, move || {
         let _ = wake.send(());
     });
     let request = ValuesRequest {
@@ -66,4 +68,7 @@ fn to_string____no_connection____is_a_sentence() {
     );
     let text = missing(false).to_string();
     assert_eq!(text, "No connection to the database: refused.");
+    let problem = Some("it is locked".to_owned());
+    let text = Connection::Connected { problem }.to_string();
+    assert!(text.ends_with("could not be kept: it is locked."), "{text}");
 }
