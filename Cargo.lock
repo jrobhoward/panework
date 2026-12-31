@@ -2319,6 +2319,7 @@ dependencies = [
  "egui 0.38.1",
  "modshell-abi",
  "modshell-fonts",
+ "modshell-manifest",
  "objc2 0.6.5",
  "objc2-metal 0.3.2",
  "pollster",

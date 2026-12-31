@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use modshell_abi::{FrameIn, FrameOut};
 
-use crate::egui::{Context, FontData, FontDefinitions, FontFamily, Ui};
+use crate::egui::{Context, FontData, FontDefinitions, FontFamily, FullOutput, Ui};
 use crate::input::InputState;
 use crate::output;
 
@@ -26,9 +26,25 @@ impl PanelContext {
 
     /// Draws one frame. egui may call `draw` more than once.
     pub(crate) fn run(&mut self, input: FrameIn, draw: impl FnMut(&mut Ui)) -> FrameOut {
+        let output = self.draw(input, draw);
+        self.convert(output)
+    }
+
+    /// The first half of [`PanelContext::run`]. Tests look at the result.
+    pub(crate) fn draw(&mut self, input: FrameIn, draw: impl FnMut(&mut Ui)) -> FullOutput {
         let raw_input = self.input.raw_input(input);
-        let output = self.ctx.run_ui(raw_input, draw);
+        self.ctx.run_ui(raw_input, draw)
+    }
+
+    /// The second half. egui's textures get out of step without it.
+    pub(crate) fn convert(&self, output: FullOutput) -> FrameOut {
         output::convert(&self.ctx, output)
+    }
+
+    /// Has egui describe its widgets, as for a screen reader.
+    #[cfg(feature = "testing")]
+    pub(crate) fn describe_widgets(&self) {
+        self.ctx.enable_accesskit();
     }
 }
 

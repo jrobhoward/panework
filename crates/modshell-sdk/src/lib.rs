@@ -23,6 +23,8 @@
 //!
 //! With the feature `wgpu`, a module can draw with the GPU into a part of its panel: see `Host::canvas`.
 //!
+//! With the feature `testing`, the module `testing` runs a module in its own tests, without the shell.
+//!
 //! Never build a module with `panic = "abort"`: a panic would then end the whole shell.
 
 #[cfg(feature = "wgpu")]
@@ -38,6 +40,8 @@ mod panel;
 mod plugin;
 mod reply;
 pub mod status_line;
+#[cfg(feature = "testing")]
+pub mod testing;
 #[cfg(feature = "egui-035")]
 #[path = "v035.rs"]
 mod version;

@@ -14,12 +14,15 @@ egui-035 = ["dep:egui-035"]
 egui-038 = ["dep:egui-038"]
 # Drawing with the GPU: `Host::canvas`. Works on Linux and macOS so far.
 wgpu = ["dep:wgpu-31", "dep:ash", "dep:objc2", "dep:objc2-metal", "dep:pollster"]
+# Tests of modules without the shell: `modshell_sdk::testing`. For `dev-dependencies` only.
+testing = ["dep:modshell-manifest"]
 
 [dependencies]
 egui-035 = { workspace = true, optional = true }
 egui-038 = { workspace = true, optional = true }
 modshell-abi.workspace = true
 modshell-fonts.workspace = true
+modshell-manifest = { workspace = true, optional = true }
 rustbridge.workspace = true
 thiserror.workspace = true
 wgpu-31 = { workspace = true, optional = true }

@@ -173,9 +173,10 @@ The shell saves the notes and layout in the user's application data (on macOS
 
 `modshell-sdk` supports two egui versions through Cargo features that exclude each other, so
 `--all-features` can't be used. The default is `egui-038`. The other one needs its own runs of clippy and
-the tests: `-p modshell-sdk --no-default-features --features egui-035`. `crashy` has the same two features, for tests
-that need a module on each version. The feature `wgpu` is off by default, and
-needs its own runs too: `-p modshell-sdk --features wgpu`.
+the tests: `-p modshell-sdk --no-default-features --features egui-035,testing`. `crashy` has the same two features, for tests
+that need a module on each version. The features `wgpu` and `testing` are off by default, and
+need their own runs too: `-p modshell-sdk --features wgpu,testing`. `testing` has the harness for tests of modules, and is
+only for `dev-dependencies`.
 
 `docs/LINUX.md` has the packages and a checklist for the first run on Linux. It also says how to run Vulkan's
 validation layers. Do that after changes to canvases or a wgpu version: the tests don't notice every mistake.

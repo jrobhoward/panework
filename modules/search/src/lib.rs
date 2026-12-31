@@ -249,3 +249,6 @@ export_module!(Search);
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod lib_tests;
+#[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;
