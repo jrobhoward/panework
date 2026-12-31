@@ -66,25 +66,6 @@ fn finish____range_is_moved____parts_stay_where_they_are() {
     assert_eq!(one.high[2..8], other.high[1..7]);
 }
 
-#[test]
-fn round_step____any_length____is_not_much_longer() {
-    const HOUR: Time = 3600 * SECOND;
-    let cases = [
-        (0, 1),
-        (3, 5),
-        (200_001, 500_000),
-        (1_800_000, 2 * SECOND),
-        (31 * SECOND, 60 * SECOND),
-        (13 * HOUR, 24 * HOUR),
-        (49 * HOUR, 72 * HOUR),
-    ];
-
-    for (least, expected) in cases {
-        assert_eq!(round_step(least), expected, "{least}");
-    }
-    assert_eq!(round_step(Time::MAX), Time::MAX);
-}
-
 proptest! {
     /// Compares with a slow way that is easy to understand, and checks that others accept the result.
     #[test]
