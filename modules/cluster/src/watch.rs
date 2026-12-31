@@ -23,8 +23,8 @@ use crate::facts;
 const PATIENCE: Duration = Duration::from_secs(5);
 /// How long it may take for a command, which can wait for other nodes.
 const COMMAND_PATIENCE: Duration = Duration::from_secs(20);
-/// The time between questions that no event leads to, such as how far the standby is behind. A node that is suddenly
-/// off sends nothing any more, and is noticed by this too.
+/// The time between questions that no event leads to. There is none when an app has started, or for how far the standby
+/// is behind. A node that is suddenly off sends nothing any more, and is noticed by this too.
 const PERIOD: Duration = Duration::from_secs(2);
 /// The least time between two rounds of questions, however much happens.
 const PAUSE: Duration = Duration::from_millis(100);
@@ -288,7 +288,7 @@ impl Session {
         let mut last_asked = Instant::now();
         loop {
             let start = Instant::now();
-            if questions.cluster {
+            if questions == Questions::ALL {
                 last_asked = start;
             }
             ask(&client, node, questions, &mut problems, index, tell).await?;
@@ -306,7 +306,9 @@ impl Session {
                 () = sleep_until(last_asked + PERIOD) => {}
             }
             // Also if there are always other events.
-            questions.cluster |= last_asked.elapsed() >= PERIOD;
+            if last_asked.elapsed() >= PERIOD {
+                questions = Questions::ALL;
+            }
         }
     }
 }

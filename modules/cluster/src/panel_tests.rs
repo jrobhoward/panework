@@ -101,6 +101,46 @@ fn watch____nothing_happens____nobody_is_told_anything() {
     assert_eq!(test.take_changes(), Vec::<String>::new());
 }
 
+/// bulkhead has no event for it, for example after a node has become the primary.
+#[test]
+fn watch____app_starts_without_an_event____is_noticed() {
+    let cluster = TestCluster::new();
+    let mut test = harness(&cluster);
+    connected(&mut test);
+
+    cluster.nodes[0].say().apps[0]["instances"] = json!(3);
+
+    test.wait_until(|test| node(test, "alpha").apps[0].instances == 3);
+    assert_eq!(state(&mut test).events, []);
+}
+
+#[test]
+fn watch____same_event_again____is_kept_only_if_it_happened_twice() {
+    let cluster = TestCluster::new();
+    let mut test = harness(&cluster);
+    connected(&mut test);
+    let alpha = &cluster.nodes[0];
+
+    for session in [1, 2] {
+        alpha.tell(&json!({ "kind": "member", "event": "down", "node": 2, "session": session }));
+    }
+    for _ in 0..2 {
+        alpha.tell(
+            &json!({ "kind": "instance", "event": "exit", "app": "ledger", "reason": "crashed" }),
+        );
+    }
+    alpha.tell(&json!({ "kind": "member", "event": "down", "node": 2, "session": 3 }));
+    test.wait_until(|test| state(test).events.len() >= 4);
+
+    let events = state(&mut test).events.into_iter();
+    let texts: Vec<_> = events.map(|event| event.text).collect();
+    let (down, ended) = (
+        "Counts beta as down",
+        "An instance of ledger has ended: crashed",
+    );
+    assert_eq!(texts, [down, ended, ended, down]);
+}
+
 #[test]
 fn watch____primary_fails____user_hears_of_it_and_of_the_new_one() {
     let mut cluster = TestCluster::new();

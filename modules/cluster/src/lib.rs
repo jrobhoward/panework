@@ -175,10 +175,7 @@ impl Module {
                 }
                 true
             }
-            News::Event(index, event) => {
-                self.note(index, &event);
-                true
-            }
+            News::Event(index, event) => self.note(index, &event),
             News::Done(number, answer) => {
                 if let Some(reply) = self.waiting.remove(&number) {
                     reply.send(answer.map(String::into_bytes).map_err(ServiceError::new));
@@ -188,20 +185,29 @@ impl Module {
         }
     }
 
-    fn note(&mut self, index: usize, event: &Event) {
+    /// Returns whether the event says anything new.
+    fn note(&mut self, index: usize, event: &Event) -> bool {
         let Some(node) = self.cluster.nodes.get(index) else {
-            return;
+            return false;
         };
+        let is_state = matches!(event.kind.as_str(), "member" | "failover");
         let event = cluster_data::Event {
             time: i64::try_from(event.time_ms).unwrap_or(i64::MAX),
             node: node.name.clone(),
             text: events::describe(event, &self.cluster),
         };
         let events = &mut self.cluster.events;
+        // A node says for each of its connections that another one is down, and repeats its role now and then.
+        let mut before = events.iter().rev();
+        let last = before.find(|before| before.node == event.node);
+        if is_state && last.is_some_and(|last| last.text == event.text) {
+            return false;
+        }
         if events.len() >= MAX_EVENTS {
             events.remove(0);
         }
         events.push(event);
+        true
     }
 
     /// Tells the user and the other modules that something is different.
