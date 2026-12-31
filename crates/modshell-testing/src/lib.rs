@@ -64,8 +64,11 @@ impl ModuleLibrary {
         #[cfg(unix)]
         allow_many_files();
         let module = modules().join(name);
+        // Debug information is most of a library, and each test would bundle, check and unpack it.
+        let strip = r#"profile.dev.strip="debuginfo""#;
         let status = Command::new(env!("CARGO"))
-            .args(["build", "--quiet", "--locked", "--target-dir", target])
+            .args(["build", "--quiet", "--locked", "--config", strip])
+            .args(["--target-dir", target])
             .args(features)
             .current_dir(&module)
             .status()
