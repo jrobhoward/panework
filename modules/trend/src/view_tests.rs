@@ -1,5 +1,8 @@
 #![allow(non_snake_case)]
 
+use historian_data::{Series, Values};
+use modshell_sdk::egui::epaint::{Mesh, Primitive, Vertex};
+use modshell_sdk::egui::{Context, Pos2, RawInput};
 use proptest::prelude::*;
 use rstest::rstest;
 
@@ -81,7 +84,149 @@ fn scale____extreme_values____has_two_ends(#[case] low: f64, #[case] high: f64) 
     assert!((to - from).is_finite());
 }
 
+/// Draws a line of the first colour through these points, over an area of 1000 by 400 points. The range is from 0 to 100
+/// seconds. Returns whether the line covers a place of the area where the values are drawn. That is given in parts of its
+/// width and height, from the lower left.
+fn covers(points: &[(Time, f64)], place: [f32; 2]) -> bool {
+    let (times, values): (Vec<Time>, Vec<f64>) = points.iter().copied().unzip();
+    let mut chart = Chart::new(100 * SECOND);
+    chart.set_range(0, 100 * SECOND);
+    chart.add(["a"]);
+    let series = Series {
+        times,
+        low: values.clone(),
+        high: values,
+        ..Series::default()
+    };
+    let series = vec![Some(series)];
+    chart.show(vec!["a".to_owned()], Ok(Values { series }));
+    let clock = Clock::default();
+    let context = Context::default();
+    let mut area = Rect::NOTHING;
+    let mut line_color = Color32::TRANSPARENT;
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 400.0))),
+        ..RawInput::default()
+    };
+
+    let mut output = context.run_ui(input, |ui| {
+        line_color = color(ui, 0);
+        area = plot(ui, &chart, &clock, "", 400.0, true).1;
+    });
+
+    // Nothing is painted, so nobody needs the font.
+    output.textures_delta.clear();
+    let [right, up] = place;
+    let place = pos2(
+        area.left() + area.width() * right,
+        area.bottom() - area.height() * up,
+    );
+    let primitives = context.tessellate(output.shapes, output.pixels_per_point);
+    primitives.iter().any(|clipped| match &clipped.primitive {
+        Primitive::Mesh(mesh) => is_inside(mesh, line_color, place),
+        _ => false,
+    })
+}
+
+/// Whether a triangle with this colour covers the place.
+fn is_inside(mesh: &Mesh, color: Color32, place: Pos2) -> bool {
+    let (triangles, _) = mesh.indices.as_chunks::<3>();
+    triangles.iter().any(|triangle| {
+        let corners = [0, 1, 2].map(|corner| mesh.vertices[triangle[corner] as usize]);
+        let side = |a: Vertex, b: Vertex| {
+            let (along, to_place) = (b.pos - a.pos, place - a.pos);
+            along.x * to_place.y - along.y * to_place.x
+        };
+        let sides = [(0, 1), (1, 2), (2, 0)].map(|(a, b)| side(corners[a], corners[b]));
+        corners.iter().all(|corner| corner.color == color)
+            && (sides.iter().all(|side| *side > 0.0) || sides.iter().all(|side| *side < 0.0))
+    })
+}
+
+/// A value that stayed the same for long and then changed at once. What is below the line must stay empty.
+#[rstest]
+#[case::two_values(1)]
+// These are drawn as an area.
+#[case::many_values(200)]
+fn plot____step_after_a_long_time____does_not_fill_the_time_before(#[case] count: Time) {
+    let step = 80 * SECOND;
+    let mut points = vec![(0, 0.0), (step, 0.0)];
+    points.extend((1..=count).map(|index| (step + index * 1000, 10.0)));
+    points.push((100 * SECOND, 10.0));
+
+    let is_filled = covers(&points, [0.6, 0.3]);
+
+    // The axis goes from -0.5 to 10.5.
+    let height = 10.5 / 11.0;
+    assert!(covers(&points, [0.9, height]), "the line itself");
+    assert!(!is_filled);
+}
+
+#[test]
+fn plot____many_values_for_each_pixel____are_an_area() {
+    let value = |index: Time| f64::from(u8::from(index % 2 == 0)) * 10.0;
+    let points: Vec<_> = (0..=10_000)
+        .map(|index| (index * SECOND / 100, value(index)))
+        .collect();
+
+    assert!(covers(&points, [0.6, 0.3]));
+}
+
+/// The positions are the times. Each run has its first and its last position, and whether it is dense.
+#[rstest]
+#[case::nothing(&[], &[])]
+#[case::one(&[5.0], &[(5.0, 5.0, false)])]
+#[case::far_apart(&[0.0, 9.0, 18.0], &[(0.0, 18.0, false)])]
+#[case::step(&[0.0, 90.0, 90.1, 180.0], &[(0.0, 180.0, false)])]
+#[case::near(&[0.0, 1.0, 2.0, 3.0, 3.0, 4.0, 5.0, 8.0], &[(0.0, 8.0, true)])]
+#[case::both(
+    &[0.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 90.0, 99.0],
+    &[(0.0, 50.0, false), (50.0, 57.0, true), (57.0, 99.0, false)]
+)]
+fn runs____points____dense_only_where_many_are_near(
+    #[case] times: &[f64],
+    #[case] expected: &[(f64, f64, bool)],
+) {
+    let points: Vec<PlotPoint> = times
+        .iter()
+        .map(|time| PlotPoint::new(*time, 1.0))
+        .collect();
+
+    let runs = runs(&points, 3.0);
+
+    let ends = runs.iter().map(|(run, is_dense)| {
+        let (first, last) = (run.first().unwrap(), run.last().unwrap());
+        (first.x, last.x, *is_dense)
+    });
+    assert_eq!(ends.collect::<Vec<_>>(), expected);
+}
+
 proptest! {
+    #[test]
+    fn runs____any_points____are_the_whole_line(steps in prop::collection::vec(0.0..6.0_f64, 1..60)) {
+        let mut time = 0.0;
+        let points = steps.iter().map(|step| {
+            time += step;
+            PlotPoint::new(time, 1.0)
+        });
+        let points: Vec<PlotPoint> = points.collect();
+
+        let runs = runs(&points, 3.0);
+
+        // Each one begins with the last point of the one before.
+        let mut line: Vec<f64> = vec![points[0].x];
+        for (run, _) in &runs {
+            prop_assert_eq!(run[0].x.to_bits(), line[line.len() - 1].to_bits());
+            line.extend(run[1..].iter().map(|point| point.x));
+        }
+        let times: Vec<f64> = points.iter().map(|point| point.x).collect();
+        prop_assert_eq!(line, times);
+        for (run, is_dense) in &runs {
+            let is_near = run.windows(2).all(|pair| pair[1].x - pair[0].x <= 3.0);
+            prop_assert!(!is_dense || (is_near && run.len() >= MIN_DENSE));
+        }
+    }
+
     #[test]
     fn value_marks____any_values____are_few_and_in_the_plot(a: f64, b: f64, height in 1.0..4000.0_f32) {
         prop_assume!(a.is_finite() && b.is_finite());

@@ -1,6 +1,6 @@
 //! Draws a chart: a legend, and below it a plot for each unit. All plots have the same time axis.
 
-use egui_plot::{GridMark, Line as PlotLine, Plot, PlotPoints};
+use egui_plot::{GridMark, Line as PlotLine, Plot, PlotPoint, PlotPoints};
 use historian_data::{MAX_POINTS, SECOND, Time, number};
 use modshell_sdk::egui::{
     Align, Button, Color32, Label, Layout, PointerButton, Rect, Response, RichText, Sense, Stroke,
@@ -23,6 +23,11 @@ const VALUE_AXIS_WIDTH: f32 = 48.0;
 /// What the labels of the time axis need.
 const TIME_AXIS_HEIGHT: f32 = 20.0;
 const MIN_PLOT_HEIGHT: f32 = 40.0;
+/// Points of a line that are at most this far apart can be drawn as an area. The parts of reduced values are closer: up to
+/// 2.5 pixels.
+const NEAR: f64 = 3.0;
+/// With fewer of them in a row, an area is not worth it.
+const MIN_DENSE: usize = 8;
 /// A value axis ends here, so that its length is still a number.
 const LARGEST: f64 = 1e300;
 /// The lines behind the values are weaker than these.
@@ -293,6 +298,7 @@ fn plot(
     let point = (to - from) / f64::from(ui.available_width());
     let step = Step::at_least(point * f64::from(MARK_DISTANCE));
     let last_label = point * f64::from(MARK_DISTANCE) * 0.3;
+    let near = point * NEAR;
     let marks = clock.marks(setup.from, setup.to, step);
     let marks = marks.into_iter().map(|time| GridMark {
         value: time as f64,
@@ -334,12 +340,14 @@ fn plot(
         plot.set_plot_bounds_y(low..=high);
         for (color, line) in chart.lines_with(unit) {
             let color = colors.get(color).copied().unwrap_or(Color32::GRAY);
-            for piece in &line.pieces {
-                let line = PlotLine::new("", PlotPoints::Borrowed(piece))
+            let runs = line.pieces.iter().flat_map(|piece| runs(piece, near));
+            for (points, is_dense) in runs {
+                let line = PlotLine::new("", PlotPoints::Borrowed(points))
                     .color(color)
                     .width(LINE_WIDTH)
                     // Looking for the nearest point takes long.
-                    .allow_hover(false);
+                    .allow_hover(false)
+                    .allow_band(is_dense);
                 plot.line(line);
             }
         }
@@ -363,6 +371,35 @@ fn plot(
     ui.painter().rect_filled(behind, 2.0, background);
     ui.painter().galley(place, galley, text_color);
     (response.response, frame)
+}
+
+/// Divides a line into runs of many points that are no further apart than `near`, and what is between them. The last point
+/// of a run is the first of the next.
+///
+/// The plot can draw many points for each pixel as one area, which is several times faster than a line. But it connects
+/// areas with an area. If a value was the same for long and then changed at once, that would fill all of the time before.
+fn runs(points: &[PlotPoint], near: f64) -> Vec<(&[PlotPoint], bool)> {
+    let mut runs = Vec::new();
+    // The first point that is not in a run yet, or the last one that is.
+    let mut start = 0;
+    let mut end = 0;
+    for dense in points.chunk_by(|a, b| b.x - a.x <= near) {
+        let first = end;
+        end += dense.len();
+        if dense.len() < MIN_DENSE {
+            continue;
+        }
+        if start < first {
+            runs.extend(points.get(start..=first).map(|run| (run, false)));
+        }
+        runs.push((dense, true));
+        start = end - 1;
+    }
+    // A single point is drawn too.
+    if start + 1 < end || end == 1 {
+        runs.extend(points.get(start..).map(|run| (run, false)));
+    }
+    runs
 }
 
 /// The value axis for lines with these lowest and highest values.
