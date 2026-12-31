@@ -25,8 +25,8 @@
 - What a service returns can be one frame out of date in the modules that use it.
 - A panel shows old content if something other than input changes it, such as a thread or a file, and its
   module does not call `Host::request_repaint`.
-- A service call that hangs freezes the shell, like any other code of a module. Services that need time can answer later,
-  but nothing makes them do so.
+- A service call that hangs freezes the shell, like any other code of a module. Services that need time can answer
+  later, but nothing makes them do so.
 - A request to a service can't be taken back. The answer comes all the same, and the caller has to ignore it. This also
   goes for dialogs: only the user can close one, unless the module fails.
 - A question of a module has only text and buttons. For anything more, such as a text field, the module needs a panel.
@@ -67,14 +67,14 @@
   does not always survive that. This was only seen in tests. `Canvas` uses the shell's instance.
 - A chart shows 8 tags at most, since there are no more colours that are easy to tell apart. It does not follow the
   current time by itself: the button "Now" moves it there.
-- `table` shows up to 5000 values of a tag, and saves up to 50,000 in a file. With more, a row has the lowest and highest
-  of several values. CSV files are always in UTF-8 with commas and decimal points, whatever a spreadsheet expects.
-  LibreOffice 26.2 read the times as dates in a trial. Others were not tried.
+- `table` shows up to 5000 values of a tag, and saves up to 50,000 in a file. With more, a row has the lowest and
+  highest of several values. CSV files are always in UTF-8 with commas and decimal points, whatever a spreadsheet
+  expects. LibreOffice 26.2 read the times as dates in a trial. Others were not tried.
 - `source` has only calculated values. For more than 500,000 values of a tag in one request, it leaves some out, so a
   short peak can be missing in a chart of several days.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.
-- The search for commands does not forgive typing errors, does not know other names for a command, and does not list those
-  that can't be used at the moment.
+- The search for commands does not forgive typing errors, does not know other names for a command, and does not list
+  those that can't be used at the moment.
 - The user can't change shortcuts. If two modules want the same one, the order in which they are found decides.
 - `notes` can't find text within a note. Find works in `search`.
 - In `notes`, Undo and Redo can be clicked even if there is nothing to undo.

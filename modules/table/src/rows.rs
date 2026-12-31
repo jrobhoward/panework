@@ -84,9 +84,9 @@ impl Rows {
         self.columns.iter().any(Column::is_reduced)
     }
 
-    /// The table as CSV in the form of RFC 4180. Times are local. The offset of the zone makes them clear when the clock
-    /// is put back. It is in a column of its own, since spreadsheets don't take a text with it for a time. Numbers have
-    /// a point, whatever the system uses.
+    /// The table as CSV in the form of RFC 4180. Times are local. The offset of the zone makes them clear when the
+    /// clock is put back. It is in a column of its own, since LibreOffice does not take a text with it for a time.
+    /// Numbers have a point, whatever the system uses.
     pub(crate) fn csv(&self, zone: &TimeZone) -> String {
         let mut csv = String::from("time,UTC offset");
         for column in &self.columns {

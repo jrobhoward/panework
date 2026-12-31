@@ -183,6 +183,24 @@ in ms.
 A module loads in 28 ms here, instead of about 150 ms on macOS. 20 modules with a panel each load in 0.56 s and take
 203 MB in all, with 0.2 ms for a frame at p99.
 
+## The historian
+
+Phase 13 is the first use that was not made to test the shell. `source`, `tags`, `trend` and `table` were built without
+any change to the shell, the SDK or the contract. They know each other's services and data types, but not each other.
+
+- What the four modules share is a crate with their data types, `libs/historian-data`. Two modules could write these
+  types twice, as `notes` and `search` do. With four, mistakes in the encoding would be likely.
+- `egui_plot`, `egui_table` and `egui_ltreeview` work in modules as they are. The shell does not know them.
+- Popups can't reach beyond a panel, and in a chart that did not matter. egui moves them inward, and the hints of a chart
+  fit into a panel of 240 x 170 points.
+- A module is not told about its own selection. `trend` has to remember which chart it has selected.
+- Libraries of these modules are around 200 MB with debug information, and the tests copy them often. Without it, the
+  tests of the historian take 16 s instead of 65 s.
+- LibreOffice 26.2 takes a time in a CSV file as a date only without the offset of the time zone. So that is in a column
+  of its own.
+
+Everything was tried in tests and in pictures drawn without a window, on Linux. Nobody has used it in a window yet.
+
 ## Input methods and several monitors
 
 - Simulated input method events work: unfinished text, committed text and the place of the candidate

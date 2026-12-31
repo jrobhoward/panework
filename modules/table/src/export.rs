@@ -13,6 +13,10 @@ use modshell_sdk::{CallError, Host, RequestId, ServiceError, dialogs};
 
 use crate::rows::Rows;
 
+/// Said when a file does not have every value.
+const REDUCED: &str = " There were too many values for one file, so some rows have the lowest and highest of \
+    several.";
+
 /// One file at a time.
 #[derive(Debug, Default)]
 pub(crate) enum Export {
@@ -99,7 +103,7 @@ impl Export {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                 let mut text = format!("{name} has been saved, with {rows} rows.");
                 if is_reduced {
-                    text.push_str(" There were too many values for one file, so some rows have the lowest and highest of several.");
+                    text.push_str(REDUCED);
                 }
                 notify(host, NoticeLevel::Info, &text);
             }

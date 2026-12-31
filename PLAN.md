@@ -758,6 +758,9 @@ Settings are there after a restart. A change of theme reaches all panels.
 would need no code in the module, and could be searched.
 
 ### Phase 15: historian on Postgres
+The licences of `tokio-postgres` 0.7, `keyring` 4 and `rustls` 0.23 with `ring` and the certificates of the system were
+checked with `cargo deny` on 2026-12-30, and all are accepted. Nothing was built with them yet.
+
 - [ ] `source` reads from Postgres with `tokio-postgres`, on a thread of its own. The database reduces the values.
 - [ ] The tables are documented, and a tool fills them with made-up values for trials and tests.
 - [ ] A settings page for the connection. The password goes into the system's keychain with `keyring`, since saved
