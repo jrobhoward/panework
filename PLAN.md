@@ -694,6 +694,7 @@ historian that shows whether the phases before were good enough. `docs/NETBEANS.
 | 15 | Historian on Postgres |
 | 16 | A harness, with which a module can be tested without the shell |
 | 17 | Live values and alarms from bulkhead |
+| 18 | A menu and a page of properties for what is selected, and modules that start with the shell |
 
 What is left of phases 5 and 8 waits, unless the historian needs it. Phase 9 is optional. As before, the designs are
 starting points, and nothing below was tried unless it says so.
@@ -867,14 +868,14 @@ change. The time that the tests take is measured and reported.
 
 ### Phase 17: live values and alarms from bulkhead
 **State:** passed on Linux. With a real node and Postgres, the gate was met in a test and pictures without a window.
-The project owner tried the steps of `docs/BULKHEAD.md` in a window on 2026-12-31, with values from Postgres and from the
-node, and reported that it works. The single steps were not recorded.
+The project owner tried the steps of `docs/BULKHEAD.md` in a window on 2026-12-31, with values from Postgres and from
+the node, and reported that it works. The single steps were not recorded.
 
 bulkhead's `scada` example serves current values over HTTP and has alarms. Nothing was found in it that stores old
 values.
 
-- [x] An app for bulkhead that writes each change to Postgres: `examples/scada/recorder` in the bulkhead repository. It is
-      in the branch `feature/scada-recorder`, which was not merged or pushed when this was written.
+- [x] An app for bulkhead that writes each change to Postgres: `examples/scada/recorder` in the bulkhead repository.
+      It is in the branch `feature/scada-recorder`, which was not merged or pushed when this was written.
 - [x] `source` follows the current values through `GET /scada/points`. A chart shows them after the stored ones, as
       one line. HTTP is enough for a start. The answers have no times, hold all points, and leave out everything but
       whole numbers from 0 to 65535 (seen in the code of `hmi`, bulkhead cecab07). So a value has the time at which it
@@ -891,8 +892,74 @@ acknowledged. If bulkhead stops for a while, the chart shows a gap and not a lin
 **Later:** a connection that stays open, such as WebSockets, once bulkhead accepts one. Nothing of the kind was found in
 its HTTP server.
 
-**Afterwards,** stop and reassess: what did the historian lack? The items marked "Later" in `docs/NETBEANS.md` are the
-first candidates.
+**Afterwards,** stop and reassess: what did the historian lack? Phase 18 has the answer.
+
+### Phase 18: what is selected, and what must not be missed
+**State:** planned, not started. The design was checked against the code, but nothing of it was tried.
+
+Three things were missing when the historian was used with real values:
+
+- **Tags without units.** What the recorder writes has none, and no module can add them. Tags with the same unit share a
+  plot, so a counter in the thousands made a step from 101 to 180 almost invisible.
+- **An alarm nobody hears of.** A module is loaded when it is first used. So nothing tells of an alarm until somebody
+  has opened the panel with the alarms.
+- **No way from a tag to what can be done with it**, other than dragging it or finding the right menu.
+
+Of the eight programs in `docs/NETBEANS.md`, seven have a window with the properties of what is selected. The shell
+already has the parts: one selection with kinds, and pages of modules in its options.
+
+**In the contract:** `abi` stays at 1, and `HostApi` does not change. The manifest gets `start`, `properties` and
+`context_menus`, which an older shell ignores. The shell gets one more service, `shell.menus`. A module that requires it
+is refused by an older shell, with the reason, like for any other service.
+
+- [ ] **Modules that start with the shell.** `"start": true` in the manifest loads a module without a panel or a
+      command. The shell does it after its window is shown, one module for each frame, since loading one takes about
+      30 ms on Linux and 150 ms on macOS. This is an exception for modules that watch something, not the rule.
+- [ ] **`alarms` uses that**, and sends a notification when an alarm is raised. Several at once are one notification,
+      and an alarm that comes and goes does not fill the window with them. It brings in `source`, which then connects at
+      the start, and may have the system ask to unlock its keychain.
+- [ ] **A panel with properties.** `"properties": [{ "id": "source.tag", "kind": "historian.tag", "title": "Tag" }]`
+      says that a module has a page for a kind of item. `View/Properties` is a panel of the shell that shows the page
+      for what is selected. The module draws it like a page of the options, and knows the selection already. Several
+      modules can have a page for one kind, and the user switches between them. The shell knows nothing about any of
+      them.
+- [ ] **`source` has a page for tags**, with the unit and the description. They can be changed if the values come from
+      Postgres and a new setting allows it, which is off at first. The connection stays read-only apart from this one
+      statement, and the user in the database needs one more right: `UPDATE (unit, description)` on `historian.tag`.
+      What was typed is saved for the tag that it was typed for, also if another one is selected in between. Charts take
+      the new unit at once. The recorder of bulkhead does not touch tags that exist.
+- [ ] **`trend` has a page for charts**, with the start and the end of the time range as text. So far, there are only
+      buttons and the wheel. It is also the second module with a page, without which nobody would see whether the design
+      fits more than one.
+- [ ] **Context menus.** `"context_menus": [{ "kind": "historian.tag", "command": "trend.new" }]` puts a command into
+      the menu for a kind. A module selects the item under the pointer and asks `shell.menus` for the menu. The shell
+      draws it above all panels, so it is not cut off, with the entries of all modules and "Properties". Shift+F10,
+      which is already kept free, opens it from the keyboard. `tags` and `notes` use it.
+- [ ] Wrong use, in `modshell-rules` and the steps of `crashy`: a menu without a selection, for a panel that can't be
+      seen, or again in every frame; a page that panics; a command that does not exist. The harness can open pages and
+      menus.
+- [ ] `table` follows the time if its chart does. Now it shows the range from when the chart was last used.
+
+**Gate:** on Linux, with the node and the database of phase 17. After a start with the panel of the alarms closed, a
+value of 200 leads to a notification within three seconds. A right click on `pump-1/holding/1` offers a new chart, and
+the menu reaches beyond the panel. The unit `bar`, typed into the properties, gives the tag a plot of its own in a
+chart that is open, and is still there after a restart. With a user who may only read, the page says why it can't be
+saved. The shell has no word of the historian in its code, and all modules from before still work without being built
+again.
+
+**Not in this phase:** adding or deleting tags, limits of alarms (they are in the configuration of the node), a toolbar,
+and shortcuts that the user can change.
+
+### Candidates after phase 18
+Not decided. The sizes are rough guesses.
+
+| What | Why | Size |
+|---|---|---|
+| A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |
+| A panel in a window of its own (phase 9) | For two monitors. Stretching the shell's window across both works so far | Medium |
+| A connection to the node that stays open | Wanted by the project owner in the long run. The current way brings changes within 0.2 seconds. bulkhead has to accept WebSockets or something like it first | Large |
+| `README.md` and CI | Needed before the repository becomes public (open question 8) | Small |
+| The historian on macOS and Windows | `source` was never built there. Needs such computers | Unknown |
 
 ## 8. Tests
 
