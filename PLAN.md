@@ -722,7 +722,7 @@ Four new modules, on `egui_plot` and `egui_table`. None of them links to another
       the other with the same time axis, since several scales in one plot are easily misread.
 - [x] `table` shows the same values as numbers, and saves them as CSV. It follows the chart that the user worked with
       last, which the chart makes the shell's selection.
-- [ ] Charts in `cargo xtask measure`.
+- [x] Charts in `cargo xtask measure`. `FINDINGS.md` has the numbers.
 - [ ] Popups are still cut off at the edge of their panel. Find out whether that is bearable in a small chart, or whether
       the shell has to draw them.
 

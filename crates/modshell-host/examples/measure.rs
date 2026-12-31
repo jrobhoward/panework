@@ -9,11 +9,12 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use egui::{Context, Event, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
 use modshell_host::{Catalogue, Panel, StateDir, Trust};
-use modshell_testing::{ModulesDir, click};
+use modshell_testing::{ModulesDir, button, click};
 use rustbridge_bundle::BundleLoader;
 use tempfile::TempDir;
 
@@ -55,6 +56,8 @@ fn all(bundles: &Path) -> Result<()> {
         let name = format!("search, {notes} notes of {length} characters");
         frames(bundles, &name, "search.results", (notes, length), false)?;
     }
+
+    historian(bundles)?;
 
     println!(
         "\nModules with small panels, all shown at once. Median of 3 processes. The pointer moves in every\n\
@@ -139,14 +142,91 @@ fn frames(
     for _ in 0..WARM_UP {
         window.frame(&mut panels, Vec::new())?;
     }
-    let mut times = Vec::new();
-    for frame in 0..FRAMES {
-        let x = 300.0 + f32::from(frame % 400);
-        let mut events = vec![Event::PointerMoved(pos2(x, 250.0))];
+    row(name, &mut window, &mut panels, |frame| {
+        let mut events = vec![pointer(frame)];
         if typing && frame % 4 == 0 {
             events.push(Event::Text("a".to_owned()));
         }
-        times.push(window.frame(&mut panels, events)?);
+        events
+    })
+}
+
+/// Goes from left to right, again and again.
+fn pointer(frame: u16) -> Event {
+    Event::PointerMoved(pos2(300.0 + f32::from(frame % 400), 250.0))
+}
+
+/// Measures charts and the table of the data historian, each filling the window. The values are calculated.
+fn historian(bundles: &Path) -> Result<()> {
+    const HOUR: i64 = 3600 * 1_000_000;
+    // Some day in 2026, so that all runs show the same.
+    const END: i64 = 1_780_000_000 * 1_000_000;
+    let boilers = ["Line 1/Boiler", "Line 2/Boiler"].map(|boiler| {
+        ["Pressure", "Temperature", "Water level"].map(|name| format!("{boiler}/{name}"))
+    });
+    let mut tags = boilers.concat();
+    tags.extend(["Line 1/Pump A/Speed", "Line 2/Pump A/Speed"].map(str::to_owned));
+    for (name, hours) in [("an hour", 1), ("30 days", 30 * 24)] {
+        let tags = tags.iter().enumerate();
+        let tags = tags.map(|(color, name)| format!(r#"{{"name":"{name}","color":{color}}}"#));
+        let tags = tags.collect::<Vec<_>>().join(",");
+        let from = END - hours * HOUR;
+        let state = TempDir::new()?;
+        let charts = format!(r#"{{"trend.chart#1":{{"tags":[{tags}],"from":{from},"to":{END}}}}}"#);
+        let state = StateDir::new(state.path());
+        state.write("module-modshell.trend.state", charts.as_bytes())?;
+        let ctx = Context::default();
+        let catalogue = Catalogue::scan(&ctx, bundles, Trust::Anyone, Some(state));
+        let mut chart = [catalogue.create_panel("trend.chart#1")?];
+        let mut table = [catalogue.create_panel("table.main")?];
+        let mut window = Window { ctx, time: 0.0 };
+        // The source works on a thread. Without values, this would measure an empty chart.
+        let wait = |window: &mut Window, panels: &mut [Panel]| -> Result<()> {
+            for _ in 0..WARM_UP {
+                window.frame(panels, Vec::new())?;
+                catalogue.deliver_changes();
+                thread::sleep(Duration::from_millis(10));
+            }
+            Ok(())
+        };
+        wait(&mut window, &mut chart)?;
+        // The table shows the chart that was clicked last.
+        for event in click(pos2(600.0, 300.0)) {
+            window.frame(&mut chart, vec![event])?;
+        }
+        wait(&mut window, &mut table)?;
+        wait(&mut window, &mut chart)?;
+        let title = format!("chart, 8 lines, {name}");
+        row(&title, &mut window, &mut chart, |frame| {
+            vec![pointer(frame)]
+        })?;
+        window.frame(&mut chart, vec![button(pos2(300.0, 250.0), true)])?;
+        // Every frame that has new values by then has to take them over.
+        let title = format!("{title}, moving");
+        row(&title, &mut window, &mut chart, |frame| {
+            catalogue.deliver_changes();
+            vec![pointer(frame)]
+        })?;
+        window.frame(&mut chart, vec![button(pos2(300.0, 250.0), false)])?;
+        wait(&mut window, &mut table)?;
+        let title = format!("table, 8 columns, {name}");
+        row(&title, &mut window, &mut table, |frame| {
+            vec![pointer(frame)]
+        })?;
+    }
+    Ok(())
+}
+
+/// Measures panels that are ready, and prints a row of the first table.
+fn row(
+    name: &str,
+    window: &mut Window,
+    panels: &mut [Panel],
+    mut events: impl FnMut(u16) -> Vec<Event>,
+) -> Result<()> {
+    let mut times = Vec::new();
+    for frame in 0..FRAMES {
+        times.push(window.frame(panels, events(frame))?);
     }
     let (mut panel, mut whole): (Vec<Duration>, Vec<Duration>) = times.into_iter().unzip();
     panel.sort_unstable();

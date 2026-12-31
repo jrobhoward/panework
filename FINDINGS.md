@@ -157,7 +157,31 @@ So the memory of closed copies is given back, and nothing piles up. For this, th
 free memory to the system. By default, glibc keeps it for later: then it was 109 MB with 20 copies open and 92 MB with
 none, and that did not grow either, in 100 rounds.
 
-Frame times and startup were not measured on Linux.
+### Frame time on Linux
+
+Ubuntu 26.04, AMD Ryzen Threadripper 1950X, rustc 1.101, release build, `cargo xtask measure`. The conditions are those
+of the tables above. It was run twice, and the times at p99 differed by less than 0.1 ms. These are from the second run,
+in ms.
+
+| Panel | Panel p50 | Panel p99 | Panel max | Whole frame p99 |
+|---|---|---|---|---|
+| `notes`, 20 notes | 0.18 | 0.19 | 0.22 | 0.21 |
+| `notes`, 20 notes, typing | 0.24 | 0.48 | 0.90 | 0.50 |
+| `search`, 1000 notes of 5000 characters | 0.13 | 0.14 | 0.18 | 0.15 |
+| `trend`, 8 lines, an hour | 2.62 | 2.77 | 4.66 | 2.88 |
+| `trend`, 8 lines, an hour, while it is moved | 2.79 | 3.09 | 3.73 | 3.21 |
+| `trend`, 8 lines, 30 days | 2.43 | 2.60 | 4.16 | 2.68 |
+| `trend`, 8 lines, 30 days, while it is moved | 2.11 | 2.39 | 3.80 | 2.46 |
+| `table`, 8 columns, an hour | 1.36 | 1.56 | 2.97 | 1.64 |
+| `table`, 8 columns, 30 days | 1.90 | 2.11 | 4.02 | 2.22 |
+
+- A chart with 8 lines that fills the window stays well below the 8 ms of the gate of phase 13. It misses the goal of
+  2 ms for a typical panel. It draws only when something changes, such as the pointer over it.
+- `source` calculates and reduces 8 tags on its own thread. That took 3 ms for an hour, 25 ms for a day, 150 ms for
+  30 days and 195 ms for 900 days (one run, 2000 points for each tag). The chart shows the old values until then.
+
+A module loads in 28 ms here, instead of about 150 ms on macOS. 20 modules with a panel each load in 0.56 s and take
+203 MB in all, with 0.2 ms for a frame at p99.
 
 ## Input methods and several monitors
 
