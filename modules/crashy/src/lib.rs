@@ -27,10 +27,13 @@
 //!   cancelled.
 //! - `status` and `clear-status` set the text of the status line. `notify` and `warn` show a notification.
 //! - `offer` says that the panel `main` can do all standard commands, and `offer-copy` says that of the copy that was opened
-//!   last. `offer-nothing` takes the first one back, and `offer-other` tries it with the panel `peer.main`.
+//!   last. `offer-nothing` takes the first one back. `offer-other` tries it with the panel `peer.main`, and
+//!   `offer-settings` with the settings page.
 //! - `open-copy` opens a copy of the panel whose ID is the first part of the command ID and `copies`. The
 //!   commands that follow are for the copy that was opened last. After a restart, that is the first one.
 //! - `show-copy` shows it. `show-other` tries to show the panel `peer.main`.
+//! - `show-settings` opens the settings page `settings` of the module in the first part of the command ID. The page looks
+//!   like the panel.
 //! - `modify` marks it as modified, with the title `Changed`. `reload` takes the mark away.
 //! - `save-refuse`, `save-panic` and `save-later` say what happens when the panel is to be saved the next time.
 //!   In the last case, the mark stays until `reload` is run.
@@ -233,13 +236,18 @@ impl UiModule for Crashy {
                 let text = "This is a warning. It stays until it is closed.";
                 host.notify(NoticeLevel::Warning, text).map(|()| Vec::new())
             }
-            Some("offer") => offer(host, &main_panel(command_id), &ALL),
-            Some("offer-nothing") => offer(host, &main_panel(command_id), &[]),
+            Some("offer") => offer(host, &own_id(command_id, "main"), &ALL),
+            Some("offer-nothing") => offer(host, &own_id(command_id, "main"), &[]),
+            Some("offer-settings") => offer(host, &own_id(command_id, "settings"), &ALL),
             Some("offer-copy") => offer(host, &self.copy, &ALL),
             Some("offer-other") => offer(host, "peer.main", &ALL),
             Some("open-copy") => self.open_copy(command_id, host),
             Some("show-copy") => host.show_panel(&self.copy).map(|()| Vec::new()),
             Some("show-other") => host.show_panel("peer.main").map(|()| Vec::new()),
+            Some("show-settings") => {
+                let page = own_id(command_id, "settings");
+                host.show_panel(&page).map(|()| Vec::new())
+            }
             Some("modify") => self.mark(host, true),
             Some("reload") => self.mark(host, false),
             Some(how @ ("save-refuse" | "save-panic" | "save-later")) => {
@@ -424,8 +432,7 @@ impl Crashy {
     }
 
     fn open_copy(&mut self, command_id: &str, host: &Host) -> Result<Vec<u8>, CallError> {
-        let module = command_id.split('.').next().unwrap_or_default();
-        self.copy = host.open_panel(&format!("{module}.copies"))?;
+        self.copy = host.open_panel(&own_id(command_id, "copies"))?;
         Ok(self.copy.clone().into_bytes())
     }
 
@@ -436,9 +443,10 @@ impl Crashy {
     }
 }
 
-fn main_panel(command_id: &str) -> String {
+/// The ID of a panel or page of the module that has this command. Tests use the module under other names.
+fn own_id(command_id: &str, name: &str) -> String {
     let module = command_id.split('.').next().unwrap_or_default();
-    format!("{module}.main")
+    format!("{module}.{name}")
 }
 
 fn offer(host: &Host, panel_id: &str, commands: &[StandardCommand]) -> Result<Vec<u8>, CallError> {

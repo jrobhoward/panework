@@ -185,8 +185,8 @@ pub struct HostApi {
         sink: Sink,
         sink_ctx: *mut c_void,
     ) -> i32,
-    /// Shows a panel of the calling module after the frame, with the keyboard focus. `id` points to `len`
-    /// bytes of UTF-8. A copy has to be open already.
+    /// Shows a panel or a settings page of the calling module after the frame. A panel gets the keyboard focus. `id`
+    /// points to `len` bytes of UTF-8. A copy of a panel has to be open already.
     pub show_panel: unsafe extern "C" fn(ctx: *mut c_void, id: *const u8, len: usize) -> i32,
     /// Sets the title of a panel of the calling module, and whether it has changes that are not saved.
     /// `state` points to `len` bytes holding an encoded [`PanelState`](crate::message::PanelState). A copy has

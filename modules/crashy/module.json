@@ -17,7 +17,8 @@
       { "id": "crashy.open-file", "title": "Choose a file", "panel": "crashy.main" },
       { "id": "crashy.work", "title": "Work for 10 seconds", "panel": "crashy.main" },
       { "id": "crashy.notify", "title": "Notify" },
-      { "id": "crashy.warn", "title": "Warn" }
+      { "id": "crashy.warn", "title": "Warn" },
+      { "id": "crashy.show-settings", "title": "Show settings" }
     ],
     "menus": [
       { "path": "Tools/Crash the test module", "command": "crashy.panic" },
@@ -27,8 +28,10 @@
       { "path": "Tools/Let the test module choose a file…", "command": "crashy.open-file" },
       { "path": "Tools/Let the test module work for 10 seconds", "command": "crashy.work" },
       { "path": "Tools/Let the test module notify", "command": "crashy.notify" },
-      { "path": "Tools/Let the test module warn", "command": "crashy.warn" }
+      { "path": "Tools/Let the test module warn", "command": "crashy.warn" },
+      { "path": "Tools/Let the test module open its settings", "command": "crashy.show-settings" }
     ],
-    "panels": [{ "id": "crashy.main", "title": "Crashy", "dock": "bottom" }]
+    "panels": [{ "id": "crashy.main", "title": "Crashy", "dock": "bottom" }],
+    "settings": [{ "id": "crashy.settings", "title": "Test module" }]
   }
 }

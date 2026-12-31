@@ -254,9 +254,12 @@ impl Host {
 
     /// Shows a panel of this module after the frame, and gives it the keyboard focus.
     ///
+    /// With the ID of a settings page, this opens the shell's options at that page. That is useful for a module that can
+    /// do nothing before the user has set something up.
+    ///
     /// # Errors
     ///
-    /// Returns [`CallError::NotFound`] if the module has no such panel, or if it is a copy that is not open.
+    /// Returns [`CallError::NotFound`] if the module has no such panel or page, or if it is a copy that is not open.
     pub fn show_panel(&self, panel_id: &str) -> Result<(), CallError> {
         // SAFETY: the table is valid until the process exits, and `panel_id` until the call returns.
         let code =

@@ -214,6 +214,18 @@ impl Catalogue {
         Ok(Panel::new(self.registry.activate(index)?, panel_id))
     }
 
+    /// Creates a settings page, and loads its module if needed. Call it once for each page that a manifest lists. The
+    /// module draws it like a panel, but it has no title of its own, no unsaved changes and no standard commands.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HostError`] if there is no such page, or if the module can't be loaded.
+    pub fn create_page(&self, page_id: &str) -> Result<Panel, HostError> {
+        let index = self.registry.find_page(page_id);
+        let index = index.ok_or_else(|| HostError::UnknownPanel(page_id.to_owned()))?;
+        Ok(Panel::new(self.registry.activate(index)?, page_id))
+    }
+
     /// Whether a command exists, and what it needs is selected. This loads nothing.
     #[must_use]
     pub fn can_run_command(&self, command_id: &str) -> bool {
@@ -231,8 +243,8 @@ impl Catalogue {
         self.registry.run_command(command_id)
     }
 
-    /// The panels that should be shown because of commands, or because a module wants that. Each request is
-    /// returned once. Ask after every frame.
+    /// The panels that should be shown because of commands, or because a module wants that. A module can also ask for
+    /// one of its settings pages. Each request is returned once. Ask after every frame.
     #[must_use]
     pub fn take_panels_to_show(&self) -> Vec<String> {
         self.registry.take_panels_to_show()

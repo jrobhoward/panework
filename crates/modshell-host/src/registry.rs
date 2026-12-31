@@ -47,7 +47,7 @@ pub(crate) struct Registry {
     pub(crate) state: Option<StateDir>,
     pub(crate) entries: Vec<Entry>,
     problems: RefCell<Vec<Problem>>,
-    /// Panels that commands or modules want to be shown.
+    /// Panels and settings pages that commands or modules want to be shown.
     to_show: RefCell<Vec<String>>,
     /// Services that changed, and whose users don't know it yet.
     changed: RefCell<BTreeSet<String>>,
@@ -105,6 +105,11 @@ impl Entry {
     pub(crate) fn panel(&self, panel_id: &str) -> Option<&PanelInfo> {
         let mut panels = self.manifest.contributes.panels.iter();
         panels.find(|panel| panel.describes(panel_id))
+    }
+
+    pub(crate) fn has_page(&self, page_id: &str) -> bool {
+        let mut pages = self.manifest.contributes.settings.iter();
+        pages.any(|page| page.id == page_id)
     }
 
     /// Name of the file with the module's state. The prefix avoids names that Windows reserves.
@@ -325,6 +330,13 @@ impl Registry {
         entries.find_map(|(index, entry)| Some((index, entry.panel(panel_id)?)))
     }
 
+    /// The module that a settings page belongs to, by index.
+    pub(crate) fn find_page(&self, page_id: &str) -> Option<usize> {
+        self.entries
+            .iter()
+            .position(|entry| entry.has_page(page_id))
+    }
+
     /// Opens another copy of a panel of the calling module, and returns its ID. The error is a code from
     /// [`status`].
     pub(crate) fn open_panel(&self, caller: usize, id: &str) -> Result<String, i32> {
@@ -346,9 +358,9 @@ impl Registry {
         panel.is_some_and(|panel| !panel.many || self.panel_states.contains(panel_id))
     }
 
-    /// Shows a panel of the calling module. Returns a code from [`status`].
+    /// Shows a panel or a settings page of the calling module. Returns a code from [`status`].
     pub(crate) fn show_panel(&self, caller: usize, panel_id: &str) -> i32 {
-        if !self.is_own_panel(caller, panel_id) {
+        if !self.is_own_panel(caller, panel_id) && !self.entries[caller].has_page(panel_id) {
             return status::NOT_FOUND;
         }
         self.show_soon(panel_id.to_owned());
