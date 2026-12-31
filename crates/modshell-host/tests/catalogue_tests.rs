@@ -94,6 +94,33 @@ fn run_command____not_loaded____loads_the_module() {
 }
 
 #[test]
+fn start_next____modules_that_want_it____are_loaded_one_by_one() {
+    let start = |id: &str| {
+        format!(
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1, "start": true }}"#
+        )
+    };
+    let dir = ModulesDir::new()
+        .with_broken_library("a", &start("a"))
+        .with_module_as("b", "crashy", &start("b"))
+        .with_module("notes");
+    let catalogue = scan(&dir);
+    assert!(catalogue.has_module_to_start());
+
+    let broken = catalogue.start_next();
+    let after_broken = catalogue.is_loaded("b");
+    let good = catalogue.start_next();
+    let none = catalogue.start_next();
+
+    assert!(broken && good && !none);
+    assert!(!after_broken);
+    assert!(catalogue.is_loaded("b"));
+    assert!(!catalogue.is_loaded("modshell.notes"));
+    assert!(!catalogue.has_module_to_start());
+    assert_eq!(catalogue.problems().len(), 1, "{:?}", problems(&catalogue));
+}
+
+#[test]
 fn use____unknown_id____is_an_error() {
     let catalogue = scan(&ModulesDir::new());
 

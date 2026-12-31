@@ -170,6 +170,13 @@ impl Registry {
         self.to_show.take()
     }
 
+    /// A module that is to be loaded without being used, and that nothing has loaded yet.
+    pub(crate) fn next_to_start(&self) -> Option<usize> {
+        let is_next =
+            |entry: &Entry| entry.manifest.start && matches!(*entry.slot.borrow(), Slot::Idle);
+        self.entries.iter().position(is_next)
+    }
+
     /// The module, loaded now if this is the first use.
     pub(crate) fn activate(&self, index: usize) -> Result<Module, HostError> {
         let entry = &self.entries[index];

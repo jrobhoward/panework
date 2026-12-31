@@ -101,6 +101,8 @@ pub(crate) struct Shell {
     closing: Vec<String>,
     /// Whether the user has agreed that the shell closes.
     may_close: bool,
+    /// Whether a frame was drawn already.
+    was_drawn: bool,
 }
 
 /// The modules and the panels used so far. A closed panel stays here: its module goes on where it was
@@ -226,6 +228,7 @@ impl Shell {
             return_to: None,
             closing: Vec::new(),
             may_close: false,
+            was_drawn: false,
         };
         for panel_id in open {
             // It can be in the layout all the same, if that was edited by hand.
@@ -387,6 +390,12 @@ impl Shell {
         self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx());
+        if !self.was_drawn {
+            self.was_drawn = true;
+            if self.panels.catalogue.has_module_to_start() {
+                ui.ctx().request_repaint();
+            }
+        }
     }
 
     /// Whether nothing is shown over everything else.
@@ -587,6 +596,10 @@ impl Shell {
     /// Call it before every frame, and also when nothing is drawn because the window can't be seen.
     pub(crate) fn before_frame(&mut self, ctx: &Context) {
         self.follow_close(ctx);
+        // The window comes first, and then one module at a time, so that it never stands still for long.
+        if self.was_drawn && self.panels.catalogue.start_next() {
+            ctx.request_repaint();
+        }
         self.panels.catalogue.deliver_changes();
     }
 

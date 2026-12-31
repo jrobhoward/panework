@@ -186,6 +186,9 @@ Rules:
   leaves it out. The IDs of copies are those of the panel with a number, such as `trend.chart#2`.
 - `settings` are pages in the shell's Options window. The module draws a page like a panel, with the ID of the page. No
   panel can have the same ID. A shell that does not know the list ignores it.
+- `"start": true` loads the module after the first frame of the shell, without anybody using it. This is for modules
+  that watch something, such as a connection, and tell the user when it changes. The default is no. An older shell
+  ignores it, and loads the module when it is first used.
 - A module can only call services that are in its `requires`. That is what makes sure that there is a
   provider, in a version that fits. Commands need no entry: any module can run any command.
 - IDs that differ only in case count as the same, because of file names on macOS and Windows.
@@ -915,10 +918,11 @@ apps, whose HTTP routes answer each request once.
       The rest of bulkhead uses it from there. It is in the branch `feature/admin-client`, which is not pushed yet. A
       small program with only this crate was tried with three nodes on Linux: it had a stream from each, and the
       answers of all, after 46 ms. It switched the primary over and back.
-- [ ] **`"start": true` in the manifest** loads a module without a panel or a command, so that it can tell of
-      something that nobody is looking at. The shell does it after its window is shown, one module for each frame,
-      since loading one takes about 30 ms on Linux and 150 ms on macOS. An older shell ignores it. This is an
-      exception for modules that watch something, not the rule.
+- [x] **`"start": true` in the manifest** loads a module without a panel or a command, so that it can tell of
+      something that nobody is looking at. The shell does it after its first frame, one module for each frame, since
+      loading one takes about 30 ms on Linux and 150 ms on macOS. A module that can't be loaded is listed under
+      Problems, and the others go on. An older shell ignores the field. This is an exception for modules that watch
+      something, not the rule. No module uses it yet: `cluster` will be the first.
 - [ ] **`cluster`**, a module without a panel. It keeps one stream of events to each node, on a thread of its own, and
       asks a node for its members, its standing in the pair and its apps when the stream begins and when an event says
       so. It asks for these after the stream is open, so that nothing in between is missed. How far the replication is

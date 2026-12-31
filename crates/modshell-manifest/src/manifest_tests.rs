@@ -12,6 +12,7 @@ fn valid() -> Value {
         "id": "com.example.search",
         "version": "0.1.0",
         "abi": 1,
+        "start": true,
         "requires": [{ "service": "notes.store", "version": "^1.0" }],
         "provides": [{ "service": "search.query", "version": "1.0.0" }],
         "contributes": {
@@ -36,6 +37,7 @@ fn parse____valid____returns_contents() {
 
     let contributes = &manifest.contributes;
     assert_eq!(manifest.id, "com.example.search");
+    assert!(manifest.start);
     assert!(manifest.requires[0].version.matches(&Version::new(1, 4, 0)));
     assert_eq!(contributes.panels[0].dock, Dock::Bottom);
     assert!(!contributes.panels[0].open);
@@ -54,6 +56,7 @@ fn parse____only_required_fields____is_accepted() {
     let manifest = parse(&json).unwrap();
 
     assert_eq!(manifest.contributes, Contributions::default());
+    assert!(!manifest.start);
 }
 
 #[test]

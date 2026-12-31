@@ -21,7 +21,8 @@ use crate::{
 /// The modules that were found, and the ones of them that are loaded.
 ///
 /// A module is loaded when one of its panels, commands or services is first used. Until then, only its
-/// manifest has been read.
+/// manifest has been read. The exception is a module whose manifest has `"start": true`, see
+/// [`Catalogue::start_next`].
 pub struct Catalogue {
     // Shared with the functions that modules call.
     registry: Rc<Registry>,
@@ -202,6 +203,24 @@ impl Catalogue {
     pub fn is_loaded(&self, module_id: &str) -> bool {
         let mut entries = self.registry.entries.iter();
         entries.any(|entry| entry.manifest.id == module_id && entry.loaded().is_some())
+    }
+
+    /// Whether [`Catalogue::start_next`] has a module to load.
+    #[must_use]
+    pub fn has_module_to_start(&self) -> bool {
+        self.registry.next_to_start().is_some()
+    }
+
+    /// Loads one of the modules that want to be loaded when the shell starts, and returns whether there was one. Loading
+    /// takes a while, so call it once for each frame, after the window can be seen. A module that can't be loaded is
+    /// listed as a problem, and not tried again.
+    pub fn start_next(&self) -> bool {
+        let Some(index) = self.registry.next_to_start() else {
+            return false;
+        };
+        // A failure has been reported there.
+        let _ = self.registry.activate(index);
+        true
     }
 
     /// Creates a panel, and loads its module if needed. Call it once for each panel and each copy of one.

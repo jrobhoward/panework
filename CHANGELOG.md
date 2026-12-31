@@ -81,6 +81,8 @@ Notable changes to modshell. The format follows
   wait for that.
 - `source` can also follow the current values of a node of bulkhead, over HTTP. They go on after the stored ones, with a
   gap while the node or a device is away. `docs/BULKHEAD.md` has more.
+- A module with `"start": true` in its manifest is loaded soon after the shell has started, without being used. This is
+  for modules that watch something and tell the user about it.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - `modshell_sdk::testing`, with the feature `testing`: a harness with which a module tests its panels in its own
   directory, without the shell, a library or a window. Widgets are found by their text. The test answers for other

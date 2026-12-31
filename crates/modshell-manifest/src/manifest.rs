@@ -27,6 +27,10 @@ pub struct ModuleManifest {
     pub version: Version,
     /// The number of the shell's contract that the module was built for.
     pub abi: u32,
+    /// Whether the shell loads the module soon after its start, and not when something of it is first used. This is
+    /// for modules that watch something and tell the user about it. All others would only make the start slower.
+    #[serde(default)]
+    pub start: bool,
     /// Services of other modules that it can't work without.
     #[serde(default)]
     pub requires: Vec<Requirement>,

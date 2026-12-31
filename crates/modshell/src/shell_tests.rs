@@ -3213,3 +3213,34 @@ fn historian____no_database____charts_say_so_until_there_are_other_settings() {
     // The rest is kept for the next time.
     assert!(saved.contains(r#""port":1,"#), "{saved}");
 }
+
+#[test]
+fn draw____modules_that_start_with_the_shell____are_loaded_one_by_one_after_the_first_frame() {
+    let start = |id: &str| {
+        format!(
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1, "start": true }}"#
+        )
+    };
+    let modules = ModulesDir::new()
+        .with_module_as("a", "crashy", &start("a"))
+        .with_broken_library("b", &start("b"))
+        .with_module_as("c", "crashy", &start("c"))
+        .with_module("crashy");
+    let mut window = Window::new(modules);
+    let mut seen = Vec::new();
+
+    for _ in 0..8 {
+        let output = window.frame(vec![]);
+        let catalogue = &window.shell.panels.catalogue;
+        let loaded = ["a", "c", "modshell.crashy"].map(|id| catalogue.is_loaded(id));
+        let repaint_delay = output.viewport_output[&ViewportId::ROOT].repaint_delay;
+        seen.push((loaded, catalogue.problems().len(), repaint_delay.is_zero()));
+    }
+
+    assert_eq!(seen[0], ([false, false, false], 0, true));
+    assert_eq!(seen[1], ([true, false, false], 0, true));
+    assert_eq!(seen[2], ([true, false, false], 1, true));
+    assert_eq!(seen[3], ([true, true, false], 1, true));
+    // Then the shell is idle, and nobody has needed the other module.
+    assert_eq!(seen[7], ([true, true, false], 1, false));
+}
