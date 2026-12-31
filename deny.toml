@@ -55,4 +55,6 @@ wildcards = "deny"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# The client for bulkhead, which is not on crates.io. It has the same owner and licence as this project. Only
+# `modules/cluster` uses it.
+allow-git = ["https://github.com/jrobhoward/bulkhead"]

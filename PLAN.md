@@ -115,6 +115,7 @@ modshell/
     modshell-testing/         helpers for tests that load real modules
     modshell/                 the eframe binary; thin
   libs/                       for modules only; the shell knows nothing of them. Excluded like the modules
+    cluster-data/             what the modules for a cluster of bulkhead say to each other, as bytes
     historian-data/           what the modules of the historian say to each other, as bytes
   modules/                    each excluded from the workspace, with its own Cargo.lock
     notes/                    egui 0.38
@@ -126,6 +127,7 @@ modshell/
     trend/                    charts of the values of the historian
     table/                    the values of a chart as numbers, and as CSV files
     source/                   the values of the historian, on a thread of its own; no panel
+    cluster/                  the connections to the nodes of a cluster of bulkhead; no panel
   xtask/                      builds and bundles modules, runs the shell
   spike/                      headless proof of concept; its own workspace, excluded here
 ```
@@ -923,21 +925,21 @@ apps, whose HTTP routes answer each request once.
       something that nobody is looking at. The shell does it after its first frame, one module for each frame, since
       loading one takes about 30 ms on Linux and 150 ms on macOS. A module that can't be loaded is listed under
       Problems, and the others go on. An older shell ignores the field. This is an exception for modules that watch
-      something, not the rule. No module uses it yet: `cluster` will be the first.
-- [ ] **`cluster`**, a module without a panel. It keeps one stream of events to each node, on a thread of its own, and
+      something, not the rule. `cluster` is the first one.
+- [x] **`cluster`**, a module without a panel. It keeps one stream of events to each node, on a thread of its own, and
       asks a node for its members, its standing in the pair and its apps when the stream begins and when an event says
       so. It asks for these after the stream is open, so that nothing in between is missed. How far the replication is
       comes in no event, so it asks for that every two seconds. After a lost connection it tries again, less and less
       often, up to every eight seconds.
-- [ ] Its page in the options has the path of a contacts file. That is the one that `bulkhead shell` uses, with the
+- [x] Its page in the options has the path of a contacts file. That is the one that `bulkhead shell` uses, with the
       address and the public key of each node, and the private key of the operator. The module reads the key from
       where it is, and never keeps or shows it.
-- [ ] **It offers the service `bulkhead.cluster`:** what is known of each node, the last events, and commands. The
+- [x] **It offers the service `bulkhead.cluster`:** what is known of each node, the last events, and commands. The
       types are in `libs/cluster-data`, like those of the historian.
 - [ ] **`topology`** shows the nodes: role, epoch, apps, and how far the standby is behind. Between them, it shows who
       hears whom. Each node is shown with what it says itself, since nodes can disagree while something fails. If two
       say that they are the primary, the view says so. Below are the last events.
-- [ ] **A notification** when a node is gone, when it is back, and when there is a new primary, also with the view
+- [x] **A notification** when a node is gone, when it is back, and when there is a new primary, also with the view
       closed.
 - [ ] **One command: a planned switchover.** It goes to the node that says it is the primary, after a question. The
       node decides, and a refusal is shown with its reason. The node answers before the other one has taken over, in
@@ -963,8 +965,9 @@ over without its partner.
   client.
 - The client crate needs Rust 1.99, and modshell 1.95. A module can need a newer Rust than the shell, but
   `cargo xtask check` has to know that.
-- Modules can use the crate only once it can be fetched from the repository of bulkhead, and `deny.toml` has to allow
-  that source. The project owner decides when the branch is pushed.
+- The crate is fetched from the repository of bulkhead on GitHub, at a fixed revision of the branch
+  `feature/admin-client`. `deny.toml` allows this one source. If the branch is deleted without being merged, the
+  revision can be gone, and `cluster` can't be built any more.
 
 **Gate:** on Linux, with three nodes. The view shows all three with their roles within two seconds after "Connect".
 The primary is killed: the view shows the lost connection at once, then what the other two say, and the new primary

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "id": "modshell.cluster",
+  "version": "0.1.0",
+  "abi": 1,
+  "start": true,
+  "provides": [{ "service": "bulkhead.cluster", "version": "1.0.0" }],
+  "requires": [{ "service": "shell.status", "version": "^1.0" }],
+  "contributes": {
+    "settings": [{ "id": "cluster.settings", "title": "Cluster" }]
+  }
+}

@@ -9,6 +9,7 @@ exclude = [
     "libs/historian-postgres",
     "libs/postgres-testing",
     "modules/alarms",
+    "modules/cluster",
     "modules/crashy",
     "modules/notes",
     "modules/scene",

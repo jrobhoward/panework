@@ -83,6 +83,10 @@ Notable changes to modshell. The format follows
   gap while the node or a device is away. `docs/BULKHEAD.md` has more.
 - A module with `"start": true` in its manifest is loaded soon after the shell has started, without being used. This is
   for modules that watch something and tell the user about it.
+- `cluster`: a module that keeps a connection to each node of a cluster of bulkhead, and tells other modules how they are.
+  It says when a node is gone or back, and when another one is the primary. It reads the contacts file of
+  `bulkhead shell`, which is chosen on its page in the options. Building it needs Rust 1.99.
+- `cluster-data`: what the modules for a cluster say to each other, as a library for them.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - `modshell_sdk::testing`, with the feature `testing`: a harness with which a module tests its panels in its own
   directory, without the shell, a library or a window. Widgets are found by their text. The test answers for other

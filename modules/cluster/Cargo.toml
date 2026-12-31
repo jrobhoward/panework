@@ -1,0 +1,58 @@
+# A workspace of its own, to prove that modules build independently of the shell.
+[workspace]
+
+[package]
+name = "cluster"
+description = "A modshell module: the connections to the nodes of a cluster of bulkhead"
+version = "0.1.0"
+edition = "2024"
+# Newer than that of the shell, since the client for bulkhead needs it. Nothing of Rust crosses the boundary to the shell.
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+cluster-data = { path = "../../libs/cluster-data", version = "0.1.0" }
+modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
+rustbridge = "3.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+
+# Not on crates.io. The same revision as below.
+[dependencies.bulkhead-admin-client]
+git = "https://github.com/jrobhoward/bulkhead"
+rev = "b8a453d48d0cc989d2f204fd4be81472efa1603e"
+version = "0.3.0"
+features = ["tls"]
+
+[dev-dependencies]
+modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
+rstest = "0.26"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "net"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+
+[dev-dependencies.bulkhead-keys]
+git = "https://github.com/jrobhoward/bulkhead"
+rev = "b8a453d48d0cc989d2f204fd4be81472efa1603e"
+version = "0.3.0"
+
+# The same as in the shell's workspace.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+await_holding_lock = "deny"
+undocumented_unsafe_blocks = "warn"
+cognitive_complexity = "warn"
+exhaustive_enums = "warn"
+cast_possible_truncation = "warn"
+cast_ptr_alignment = "warn"
