@@ -35,6 +35,12 @@ impl<Id: PartialEq> Fetch<Id> {
         self.asked = Some((id, request));
     }
 
+    /// Notes that this could not be asked for. It counts as answered, or else a panel would ask again in each frame.
+    pub fn failed(&mut self, request: ValuesRequest) {
+        self.asked = None;
+        self.answered = Some(request);
+    }
+
     /// Notes an answer, or an error, and returns what was asked for. `None` if it is not the answer to the last request.
     pub fn answered(&mut self, id: &Id) -> Option<&ValuesRequest> {
         let (_, request) = self.asked.take_if(|(asked, _)| asked == id)?;
@@ -47,7 +53,7 @@ impl<Id: PartialEq> Fetch<Id> {
         self.asked.is_some()
     }
 
-    /// Asks again for everything, since the source has changed.
+    /// Asks again for everything, since the source has changed or the user wants to try again.
     pub fn restart(&mut self) {
         *self = Self::default();
     }

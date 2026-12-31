@@ -93,6 +93,8 @@ struct Crashy {
     files: Vec<RequestId>,
     /// Tasks in the status line.
     tasks: Vec<RequestId>,
+    /// How many requests it has refused.
+    refused: u32,
     /// The tasks among them that a thread works on.
     work: Vec<Work>,
 }
@@ -262,7 +264,11 @@ impl UiModule for Crashy {
                 Ok(format!("the command was: {}", answer(result)).into_bytes())
             }
             "panic" => panic!("the method panic was called"),
-            _ => Err(ServiceError::new("refused on purpose")),
+            _ => {
+                self.refused += 1;
+                self.answer = format!("refused {} requests", self.refused);
+                Err(ServiceError::new("refused on purpose"))
+            }
         }
     }
 

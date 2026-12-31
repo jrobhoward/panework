@@ -22,10 +22,17 @@ const NEW_CHART: &str = "trend.chart#1";
 const LISTENER: &str = r#"{ "manifest_version": 1, "id": "listener", "version": "1.0.0", "abi": 1,
     "contributes": { "panels": [{ "id": "listener.main", "title": "T" }] } }"#;
 
+/// A source that has no values. Its saved state says how often it was asked.
+const NO_SOURCE: &str = r#"{ "manifest_version": 1, "id": "source", "version": "1.0.0", "abi": 1,
+    "provides": [{ "service": "historian.source", "version": "1.0.0" }] }"#;
+
 const SIZE: egui::Vec2 = vec2(1200.0, 800.0);
 /// In the panel with the tags: the folder `Line 1/Boiler`, and the first tag in it.
 const BOILER: Pos2 = pos2(120.0, 65.0);
 const PRESSURE: Pos2 = pos2(120.0, 90.0);
+/// The buttons to try again, from the corners of the chart and of the table.
+const CHART_RETRY: egui::Vec2 = vec2(40.0, 68.0);
+const TABLE_RETRY: egui::Vec2 = vec2(150.0, 14.0);
 /// Where the tests put the panels.
 const TAGS: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(300.0, 800.0));
 const CHART: Rect = Rect::from_min_max(pos2(300.0, 0.0), pos2(1200.0, 600.0));
@@ -49,8 +56,12 @@ impl Window {
 
     /// With what the modules have saved there.
     fn with_state(state: TempDir) -> Self {
-        let modules = ModulesDir::new()
-            .with_module("source")
+        Self::with_modules(ModulesDir::new().with_module("source"), state)
+    }
+
+    /// With a source among `modules`, and all the others.
+    fn with_modules(modules: ModulesDir, state: TempDir) -> Self {
+        let modules = modules
             .with_module("table")
             .with_module("tags")
             .with_module("trend")
@@ -414,4 +425,25 @@ fn table____dialog_is_closed____nothing_happens_and_it_works_again() {
 
     assert!(window.catalogue.notices().is_empty());
     assert!(window.catalogue.dialogs().is_empty());
+}
+
+#[test]
+fn source____has_no_values____is_asked_again_only_by_the_user() {
+    let state = TempDir::new().unwrap();
+    let chart = r#"{"trend.chart#1":{"tags":[{"name":"a/b","color":0}],"from":0,"to":9000000}}"#;
+    fs::write(state.path().join("module-modshell.trend.state"), chart).unwrap();
+    let modules = ModulesDir::new().with_module_as("source", "crashy", NO_SOURCE);
+    let mut window = Window::with_modules(modules, state);
+    window.open(NEW_CHART, CHART);
+    window.open("table.main", LISTENER_AT);
+
+    // Moving the pointer draws the chart, but asks for nothing.
+    window.frame(vec![Event::PointerMoved(CHART.center())]);
+    window.settle();
+    assert_eq!(window.saved("source"), "refused 1 requests");
+    window.click(CHART.min + CHART_RETRY);
+    // Once more for the chart, and once for the table, which shows the chart since that click.
+    assert_eq!(window.saved("source"), "refused 3 requests");
+    window.click(LISTENER_AT.min + TABLE_RETRY);
+    assert_eq!(window.saved("source"), "refused 4 requests");
 }

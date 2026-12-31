@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use historian_data::{Message, SERVICE, TAG, Time, VALUES, VIEW, Values, View};
-use modshell_sdk::egui::{CentralPanel, StrokeKind, Ui};
+use modshell_sdk::egui::{CentralPanel, Label, StrokeKind, Ui};
 use modshell_sdk::status_line::NoticeLevel;
 use modshell_sdk::{
     DropZone, Host, RequestId, SelectionItem, ServiceError, StateError, UiModule, export_module,
@@ -83,7 +83,12 @@ impl UiModule for Trend {
         {
             match host.request_service(SERVICE, VALUES, &request.encode()) {
                 Ok(id) => chart.fetch.asked(id, request),
-                Err(error) => chart.problem = Some(error.to_string()),
+                Err(error) => {
+                    chart.fetch.failed(request);
+                    chart.problem = Some(error.to_string());
+                    // It is shown above what was drawn already.
+                    ui.ctx().request_repaint();
+                }
             }
         }
     }
@@ -177,7 +182,15 @@ fn contents(ui: &mut Ui, chart: &mut Chart, clock: &Clock) {
         chart.remove(&removed);
     }
     if let Some(problem) = &chart.problem {
-        ui.label(format!("There are no new values: {problem}."));
+        let text = format!("There are no new values: {problem}.");
+        let button = ui.horizontal(|ui| {
+            let button = ui.button("Try again");
+            ui.add(Label::new(text).truncate());
+            button
+        });
+        if button.inner.clicked() {
+            chart.fetch.restart();
+        }
     }
     view::plots(ui, chart, clock);
 }

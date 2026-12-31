@@ -36,6 +36,18 @@ fn answered____another_request____is_ignored() {
 }
 
 #[test]
+fn failed____same_request____is_asked_again_only_after_a_restart() {
+    let mut fetch = Fetch::<u32>::default();
+
+    fetch.failed(request(1));
+
+    assert!(!fetch.needs(&request(1)));
+    assert!(fetch.needs(&request(2)));
+    fetch.restart();
+    assert!(fetch.needs(&request(1)));
+}
+
+#[test]
 fn restart____while_waiting____asks_again_and_ignores_the_old_answer() {
     let mut fetch = Fetch::default();
     fetch.asked(7, request(1));

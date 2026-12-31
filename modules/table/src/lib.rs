@@ -52,12 +52,19 @@ impl Default for Zone {
 
 impl UiModule for Table {
     fn ui(&mut self, _panel_id: &str, ui: &mut Ui, host: &Host) {
-        let Some(view) = &self.view else {
+        if self.view.is_none() {
             CentralPanel::default().show(ui, |ui| {
                 ui.weak("Click on a chart to see its values here.");
             });
             return;
+        }
+        let top = Panel::top("about").show(ui, |ui| self.about(ui));
+        let Some(view) = &self.view else {
+            return;
         };
+        if top.inner {
+            self.export.start(view, host);
+        }
         let request = ValuesRequest {
             tags: view.tags.clone(),
             from: view.from,
@@ -67,14 +74,13 @@ impl UiModule for Table {
         if self.fetch.needs(&request) {
             match host.request_service(SERVICE, VALUES, &request.encode()) {
                 Ok(id) => self.fetch.asked(id, request),
-                Err(error) => self.problem = Some(error.to_string()),
+                Err(error) => {
+                    self.fetch.failed(request);
+                    self.problem = Some(error.to_string());
+                    // It is shown above, which was drawn already.
+                    ui.ctx().request_repaint();
+                }
             }
-        }
-        let top = Panel::top("about").show(ui, |ui| self.about(ui));
-        if top.inner
-            && let Some(view) = &self.view
-        {
-            self.export.start(view, host);
         }
         let frame = modshell_sdk::egui::Frame::new();
         CentralPanel::default().frame(frame).show(ui, |ui| {
@@ -116,7 +122,14 @@ impl UiModule for Table {
         });
         match rows {
             Ok(rows) => (self.rows, self.problem) = (rows, None),
-            Err(error) => self.problem = Some(error),
+            Err(error) => {
+                // The old values stay, unless they are those of another chart.
+                let shown = self.rows.columns.iter().map(|column| &column.tag);
+                if !shown.eq(&request.tags) {
+                    self.rows = Rows::default();
+                }
+                self.problem = Some(error);
+            }
         }
     }
 
@@ -153,13 +166,16 @@ impl UiModule for Table {
 
 impl Table {
     /// Says what the table shows. Returns whether the user wants to save it.
-    fn about(&self, ui: &mut Ui) -> bool {
+    fn about(&mut self, ui: &mut Ui) -> bool {
         ui.horizontal(|ui| {
             let button = ui.button("Save as CSV…");
             if let Some(view) = &self.view {
                 ui.label(&view.title);
             }
             if let Some(problem) = &self.problem {
+                if ui.button("Try again").clicked() {
+                    self.fetch.restart();
+                }
                 ui.label(format!("There are no new values: {problem}."));
             } else if self.rows.is_reduced() {
                 ui.weak(
