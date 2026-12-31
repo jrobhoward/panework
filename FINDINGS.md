@@ -202,6 +202,20 @@ any change to the shell, the SDK or the contract. They know each other's service
 Everything was tried in tests on Linux. The project owner also tried it in a window there, on Wayland, and reported that
 it looks good. The single steps were not recorded.
 
+## Settings pages
+
+- The messages for panels were enough. A settings page is a panel with an ID from another list of the manifest, so the
+  contract got no new message or function, and modules on egui 0.35 and 0.38 can both have pages.
+- A module asks for its page with the function that shows its panels.
+- A panel that failed showed its error below its own place for one frame. In a tab nobody could see that, but the window
+  with options grew by it. The error has the place of the panel now.
+- winit 0.30 does not say on Linux whether the desktop is light or dark. The XDG desktop portal does. KDE Plasma 6.6
+  answered "dark" on the computer above. A change while the shell runs was not tried.
+- Six runs with random clicks and keys, 2306 steps in all with seven modules, led to no panic, and the shell went idle
+  afterwards each time.
+
+Tried in tests, and in pictures drawn without a window, on Linux. Nobody has used it in a window yet.
+
 ## Input methods and several monitors
 
 - Simulated input method events work: unfinished text, committed text and the place of the candidate

@@ -22,7 +22,9 @@ kind) passed on Linux. The tasks of phase 11 are done: services can answer later
 and the shell shows dialogs, progress and notifications for modules. Nobody has gone through its gate yet.
 The tasks of phase 12 are done too: shortcuts, standard commands such as Save and Undo, a search for commands, and menus
 from the keyboard. Nobody has gone through its gate yet. Phase 13 passed on Linux: the modules `source`, `tags`, `trend`
-and `table` are a historian with calculated values. Phase 14 (settings and appearance) has been started.
+and `table` are a historian with calculated values. The tasks of phase 14 are done: options
+with pages of modules, light and dark, and a file with the name and icon of the program. Nobody has gone through its
+gate yet.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it, and the git repository has no remote yet. Update this section and the commands below as that changes.
 
 ## Working through the plan
@@ -163,7 +165,8 @@ RUSTDOCFLAGS="-Dwarnings" cargo doc --workspace --no-deps --locked
 is added; the shell checks signatures only with `--trusted-key <public key file>`.
 
 The shell saves the notes and layout in the user's application data (on macOS
-`~/Library/Application Support/modshell`). For trials, use `--state <directory>` to leave those alone.
+`~/Library/Application Support/modshell`). For trials, use `--state <directory>` to leave those alone. With
+`--program programs/historian/program.json`, the shell has another name and icon, and a directory for data of its own.
 
 `modshell-sdk` supports two egui versions through Cargo features that exclude each other, so
 `--all-features` can't be used. The default is `egui-038`. The other one needs its own runs of clippy and

@@ -787,7 +787,7 @@ A module that has settings adds a page to one Options window. One that has none 
       beside its own pages. An older shell ignores the list.
 - [x] The module draws its page like a panel, with the same messages, so a page can hold anything that a panel can. The
       module is loaded when its page is opened, not when the window is.
-- [ ] Changes count at once, and the module keeps them in its saved state. A page that needs a confirmation, such as a
+- [x] Changes count at once, and the module keeps them in its saved state. A page that needs a confirmation, such as a
       connection, has a button for it. OK, Apply and Cancel for all pages, as in NetBeans, would need more messages.
 - [x] A module can ask the shell to open its page. In phase 15, `source` does so if it has no connection yet.
 - [x] The shell's own page: light, dark or as the system, and the size of the interface.
@@ -798,6 +798,9 @@ A module that has settings adds a page to one Options window. One that has none 
 **Gate:** `notes` (egui 0.38) and `search` (egui 0.35) each have a page, and the shell knows nothing about either.
 Opening the window loads no module by itself. A page that panics leaves the window and the other pages usable.
 Settings are there after a restart. A change of theme reaches all panels.
+
+**State:** each part of the gate passes as an automated test on Linux, in `shell_tests.rs` (names that begin with
+`options____`). No person has gone through it yet. `docs/LINUX.md` lists what to try, from row 43 on.
 
 **Later:** simple settings that the shell draws from a list in the manifest (see "Declarative UI" in section 9). They
 would need no code in the module, and could be searched.
