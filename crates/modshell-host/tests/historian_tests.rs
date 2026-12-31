@@ -450,7 +450,7 @@ fn table____is_saved____file_has_every_value() {
     );
     let text = fs::read_to_string(&path).unwrap();
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines[0], "time,Line 1/Boiler/Pressure (bar)");
+    assert_eq!(lines[0], "time,UTC offset,Line 1/Boiler/Pressure (bar)");
     // One for each second.
     assert_eq!(lines.len(), 1 + 3600);
     assert_eq!(to - from, 3600 * 1_000_000);

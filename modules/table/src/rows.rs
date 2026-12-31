@@ -84,10 +84,11 @@ impl Rows {
         self.columns.iter().any(Column::is_reduced)
     }
 
-    /// The table as CSV in the form of RFC 4180. Times have the offset of the zone, so that they are clear when the
-    /// clock is put back. Numbers have a point, whatever the system uses.
+    /// The table as CSV in the form of RFC 4180. Times are local. The offset of the zone makes them clear when the clock
+    /// is put back. It is in a column of its own, since spreadsheets don't take a text with it for a time. Numbers have
+    /// a point, whatever the system uses.
     pub(crate) fn csv(&self, zone: &TimeZone) -> String {
-        let mut csv = String::from("time");
+        let mut csv = String::from("time,UTC offset");
         for column in &self.columns {
             let unit = column.series.as_ref().map(|series| series.unit.as_str());
             let unit = unit.filter(|unit| !unit.is_empty());
@@ -104,7 +105,7 @@ impl Rows {
         }
         csv.push_str("\r\n");
         for time in &self.times {
-            csv.push_str(&with_offset(*time, zone));
+            csv.push_str(&time_and_offset(*time, zone));
             for column in &self.columns {
                 let [first, second] = match column.at(*time) {
                     Cell::Empty | Cell::Gap => [String::new(), String::new()],
@@ -153,13 +154,13 @@ fn quoted(text: &str) -> String {
     }
 }
 
-/// Such as `2026-12-30T14:05:10-06:00`.
-fn with_offset(time: Time, zone: &TimeZone) -> String {
+/// Two columns, such as `2026-12-30T14:05:10,-06:00`.
+fn time_and_offset(time: Time, zone: &TimeZone) -> String {
     let Ok(time) = Timestamp::from_microsecond(time) else {
-        return String::new();
+        return ",".to_owned();
     };
     let time = time.to_zoned_datetime(zone.clone());
-    time.strftime("%Y-%m-%dT%H:%M:%S%.f%:z").to_string()
+    time.strftime("%Y-%m-%dT%H:%M:%S%.f,%:z").to_string()
 }
 
 #[cfg(test)]

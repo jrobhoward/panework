@@ -46,7 +46,7 @@ fn write_file____values____replaces_the_file() {
 
     assert_eq!(result, Ok((1, false)));
     let text = fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("time,a\r\n19"), "{text}");
+    assert!(text.starts_with("time,UTC offset,a\r\n19"), "{text}");
     assert!(text.ends_with(",2.5\r\n"), "{text}");
 }
 

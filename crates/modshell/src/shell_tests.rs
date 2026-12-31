@@ -2709,7 +2709,7 @@ fn historian____tags_to_csv____charts_are_back_after_a_restart() {
     let header = csv.lines().next().unwrap();
     assert_eq!(
         header,
-        "time,Line 1/Boiler/Pressure (bar),Line 1/Boiler/Temperature (°C)"
+        "time,UTC offset,Line 1/Boiler/Pressure (bar),Line 1/Boiler/Temperature (°C)"
     );
     // More than the hour that a new chart shows.
     assert!(csv.lines().count() > 2 * 3600);

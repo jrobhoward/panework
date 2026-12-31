@@ -73,25 +73,25 @@ fn csv____values____are_complete_and_quoted() {
 
     let rows = rows(&["a \"1\", x", "b", "gone"], vec![a, b, None]).unwrap();
 
-    let expected = "time,\"a \"\"1\"\", x (bar)\",b lowest,b highest,gone\r\n\
-        1969-12-31T18:00:10-06:00,1.5,,,\r\n\
-        1969-12-31T18:00:12-06:00,,-3,0.125,\r\n\
-        1969-12-31T18:00:13-06:00,,2,2,\r\n";
+    let expected = "time,UTC offset,\"a \"\"1\"\", x (bar)\",b lowest,b highest,gone\r\n\
+        1969-12-31T18:00:10,-06:00,1.5,,,\r\n\
+        1969-12-31T18:00:12,-06:00,,-3,0.125,\r\n\
+        1969-12-31T18:00:13,-06:00,,2,2,\r\n";
     assert_eq!(rows.csv(&zone()), expected);
 }
 
 #[test]
-fn with_offset____clock_is_put_back____is_clear() {
+fn time_and_offset____clock_is_put_back____is_clear() {
     // The first of November 2026, 01:30 in summer time, and an hour later.
     let before = 1_793_514_600 * SECOND;
 
-    let texts = [before, before + 3600 * SECOND].map(|time| with_offset(time + 1000, &zone()));
+    let texts = [before, before + 3600 * SECOND].map(|time| time_and_offset(time + 1000, &zone()));
 
     assert_eq!(
         texts,
         [
-            "2026-11-01T01:30:00.001-05:00",
-            "2026-11-01T01:30:00.001-06:00"
+            "2026-11-01T01:30:00.001,-05:00",
+            "2026-11-01T01:30:00.001,-06:00"
         ]
     );
 }

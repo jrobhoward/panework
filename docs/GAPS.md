@@ -69,6 +69,7 @@
   current time by itself: the button "Now" moves it there.
 - `table` shows up to 5000 values of a tag, and saves up to 50,000 in a file. With more, a row has the lowest and highest
   of several values. CSV files are always in UTF-8 with commas and decimal points, whatever a spreadsheet expects.
+  LibreOffice 26.2 read the times as dates in a trial. Others were not tried.
 - `source` has only calculated values. For more than 500,000 values of a tag in one request, it leaves some out, so a
   short peak can be missing in a chart of several days.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.
