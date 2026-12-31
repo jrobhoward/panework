@@ -7,13 +7,13 @@ use super::*;
 
 fn series(times: &[Time], low: &[f64], high: &[f64]) -> Values {
     Values {
-        series: vec![Series {
+        series: vec![Some(Series {
             unit: "bar".to_owned(),
             is_reduced: true,
             times: times.to_vec(),
             low: low.to_vec(),
             high: high.to_vec(),
-        }],
+        })],
     }
 }
 
@@ -47,7 +47,7 @@ fn messages____encoded____have_pinned_bytes() {
 
     assert_eq!(tags.encode(), [1, 3, b'A', b'/', b'b', 1, b'm', 0]);
     assert_eq!(request.encode(), [1, 1, b'a', 1, 0xd8, 4, 7]);
-    let mut expected = vec![1, 3, b'b', b'a', b'r', 1, 2, 2, 4, 2];
+    let mut expected = vec![1, 1, 3, b'b', b'a', b'r', 1, 2, 2, 4, 2];
     for value in [0.5, f64::NAN] {
         expected.extend(value.to_le_bytes());
     }

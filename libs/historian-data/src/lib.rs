@@ -12,7 +12,7 @@
 //! | Method | Request | Answer |
 //! |---|---|---|
 //! | [`TAGS`] | empty | [`TagList`] |
-//! | [`VALUES`] | [`ValuesRequest`] | [`Values`], with one [`Series`] for each tag of the request, in the same order |
+//! | [`VALUES`] | [`ValuesRequest`] | [`Values`], with one [`Series`] for each tag of the request |
 //!
 //! The answers can take a while. An error is a reason for the user. If there are other tags or values than before, the
 //! service reports that it has changed.
@@ -82,8 +82,8 @@ pub struct ValuesRequest {
 /// The answer to [`VALUES`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Values {
-    /// One for each tag of the request, in the same order.
-    pub series: Vec<Series>,
+    /// One for each tag of the request, in the same order. `None` stands for a tag that does not exist.
+    pub series: Vec<Option<Series>>,
 }
 
 /// Values of one tag.
@@ -185,7 +185,7 @@ impl Message for ValuesRequest {
 
 impl Message for Values {
     fn check(&self) -> Result<(), DataError> {
-        self.series.iter().try_for_each(Series::check)
+        self.series.iter().flatten().try_for_each(Series::check)
     }
 }
 

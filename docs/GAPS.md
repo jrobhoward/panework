@@ -65,6 +65,8 @@
   to the shell. Modules never see these keys.
 - On Linux, a module that makes a Vulkan instance of its own on another thread could crash the shell, since the loader
   does not always survive that. This was only seen in tests. `Canvas` uses the shell's instance.
+- `source` has only calculated values. For more than 500,000 values of a tag in one request, it leaves some out, so a
+  short peak can be missing in a chart of several days.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.
 - The search for commands does not forgive typing errors, does not know other names for a command, and does not list those
   that can't be used at the moment.
