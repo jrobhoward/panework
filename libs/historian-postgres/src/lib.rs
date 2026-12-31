@@ -14,6 +14,7 @@
 //! Everything here needs a Tokio runtime with time and network.
 #![forbid(unsafe_code)]
 
+mod encryption;
 mod reader;
 mod settings;
 mod time;
@@ -37,6 +38,9 @@ pub enum ReadError {
     /// The settings can't be right.
     #[error("{0}")]
     Settings(&'static str),
+    /// The certificates that should prove who the server is can't be read.
+    #[error("the certificates can't be used: {0}")]
+    Certificates(String),
     /// The server does not accept this user or password.
     #[error("the database does not let this user in: {0}")]
     Login(String),
@@ -58,7 +62,10 @@ impl ReadError {
     /// Whether trying again later can help, without other settings.
     #[must_use]
     pub fn can_pass(&self) -> bool {
-        !matches!(self, Self::Settings(_) | Self::Login(_))
+        !matches!(
+            self,
+            Self::Settings(_) | Self::Certificates(_) | Self::Login(_)
+        )
     }
 
     /// Whether the connection can still be used.

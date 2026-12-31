@@ -14,14 +14,19 @@ publish = false
 bytes = "1"
 futures-util = { version = "0.3", default-features = false }
 historian-data = { path = "../historian-data", version = "0.1.0" }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "time"] }
 tokio-postgres = "0.7"
+tokio-postgres-rustls = { version = "0.14", features = ["aws-lc-rs"] }
 
 [dev-dependencies]
 anyhow = "1"
 postgres-testing = { path = "../postgres-testing", version = "0.1.0" }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
 
 # The same as in the shell's workspace.

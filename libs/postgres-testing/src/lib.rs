@@ -12,6 +12,8 @@
 use std::env;
 use std::fs;
 use std::net::TcpListener;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::thread;
@@ -41,6 +43,29 @@ impl Server {
     #[must_use]
     pub fn with_password(password: &str, settings: &str) -> Self {
         Self::new(Some(password), settings)
+    }
+
+    /// Starts a server that lets everybody in, but only with encryption. It proves who it is with this certificate and
+    /// key, both as PEM.
+    #[must_use]
+    pub fn with_certificate(certificate: &str, key: &str) -> Self {
+        let server = Self::start();
+        server.stop();
+        let write = |name: &str, contents: &str| {
+            let file = server.data().join(name);
+            fs::write(&file, contents).unwrap();
+            // The server refuses a key that others can read.
+            #[cfg(unix)]
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        };
+        write("server.crt", certificate);
+        write("server.key", key);
+        write("pg_hba.conf", "hostssl all all 127.0.0.1/32 trust\n");
+        let settings = server.data().join("postgresql.auto.conf");
+        let with_ssl = fs::read_to_string(&settings).unwrap() + "ssl = on\n";
+        fs::write(settings, with_ssl).unwrap();
+        server.go_on();
+        server
     }
 
     fn new(password: Option<&str>, settings: &str) -> Self {

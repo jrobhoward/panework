@@ -2,11 +2,14 @@
 #![allow(non_snake_case)]
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::ops::Range;
 
 use historian_data::{Message, Parts, SECOND, Series, Time, ValuesRequest};
 use historian_postgres::{ReadError, Reader, SCHEMA, Settings};
 use postgres_testing::{Server, USER};
+use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
+use tempfile::{NamedTempFile, TempDir};
 use tokio_postgres::{Client, Config, NoTls};
 
 const DAY: Time = 24 * 3600 * SECOND;
@@ -322,6 +325,76 @@ async fn lost____server_ends_the_connection____says_so() {
 
     assert!(matches!(error, ReadError::Connection(_)), "{error}");
     assert!(!reader.tags().await.unwrap_err().is_connected());
+}
+
+#[tokio::test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+async fn connect____encrypted____only_if_the_certificate_is_valid() {
+    let key = || KeyPair::generate().unwrap();
+    let mut authority = CertificateParams::default();
+    authority.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    let authority = CertifiedIssuer::self_signed(authority, key()).unwrap();
+    let server_key = key();
+    let certificate = CertificateParams::new(["127.0.0.1".to_owned()]).unwrap();
+    let certificate = certificate.signed_by(&server_key, &authority).unwrap();
+    let server = Server::with_certificate(&certificate.pem(), &server_key.serialize_pem());
+    server.run_sql("postgres", SCHEMA);
+    let dir = TempDir::new().unwrap();
+    let file = |name: &str, contents: &str| {
+        let path = dir.path().join(name);
+        fs::write(&path, contents).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let mut settings = settings_of(&server);
+    settings.encrypted = true;
+    settings.certificates = file("authority.pem", &authority.pem());
+
+    let reader = Reader::connect(&settings, None).await.unwrap();
+    assert_eq!(reader.tags().await.unwrap().tags.len(), 0);
+
+    // The server refuses this. So the connection above is encrypted.
+    let mut open = settings.clone();
+    open.encrypted = false;
+    // Only the system's certificates count here, and none of them has signed this one.
+    let mut unknown = settings.clone();
+    unknown.certificates.clear();
+    // The certificate is not for this name.
+    let mut other_name = settings.clone();
+    other_name.host = "localhost".to_owned();
+    for (settings, expected) in [
+        (open, "no encryption"),
+        (unknown, "UnknownIssuer"),
+        (other_name, "not valid for name"),
+    ] {
+        let error = Reader::connect(&settings, None).await.unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+
+    for contents in ["", "no certificate", "-----BEGIN CERTIFICATE-----\nAAAA"] {
+        settings.certificates = file("wrong.pem", contents);
+        let error = Reader::connect(&settings, None).await.unwrap_err();
+        assert!(matches!(error, ReadError::Certificates(_)), "{error}");
+    }
+}
+
+/// As Debian and Ubuntu set up their servers.
+#[tokio::test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+async fn connect____certificate_signed_by_itself____is_trusted_if_it_is_in_the_file() {
+    let key = KeyPair::generate().unwrap();
+    let certificate = CertificateParams::new(["127.0.0.1".to_owned()]).unwrap();
+    let certificate = certificate.self_signed(&key).unwrap().pem();
+    let server = Server::with_certificate(&certificate, &key.serialize_pem());
+    server.run_sql("postgres", SCHEMA);
+    let file = NamedTempFile::new().unwrap();
+    fs::write(file.path(), certificate).unwrap();
+    let mut settings = settings_of(&server);
+    settings.encrypted = true;
+    settings.certificates = file.path().to_str().unwrap().to_owned();
+
+    let reader = Reader::connect(&settings, None).await;
+
+    assert!(reader.is_ok(), "{reader:?}");
 }
 
 /// The clock of this test jumps ahead when there is nothing else to do.

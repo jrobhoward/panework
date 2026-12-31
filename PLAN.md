@@ -807,8 +807,8 @@ single steps were not recorded.
 would need no code in the module, and could be searched.
 
 ### Phase 15: historian on Postgres
-The licences of `tokio-postgres` 0.7, `keyring` 4 and `rustls` 0.23 with `ring` and the certificates of the system were
-checked with `cargo deny` on 2026-12-30, and all are accepted. Nothing was built with them yet.
+The licences of `tokio-postgres` 0.7, `keyring` 4 and `rustls` 0.23 were checked with `cargo deny` on 2026-12-30, and
+all are accepted.
 
 - [x] `source` reads from Postgres with `tokio-postgres`, on a thread of its own. The database reduces the values.
       `libs/historian-postgres` does the reading, and can be tested without the shell. A table with the lowest and
@@ -821,7 +821,9 @@ checked with `cargo deny` on 2026-12-30, and all are accepted. Nothing was built
 - [x] A lost connection shows in the status line, and `source` tries again. Charts keep what they show. It waits for a
       second at first, and for up to 30 seconds later. It does not try again if the server refuses the user or the
       password, and opens its page then.
-- [ ] Encrypted connections, with a crate whose licence is accepted.
+- [x] Encrypted connections, with a crate whose licence is accepted: `rustls` with `aws-lc-rs`, since `rustls` calls its
+      provider with `ring` deprecated. The certificate of the server is always checked, against those of the system or
+      those in a file. There is no choice to encrypt without that check, since it would only look safe.
 
 **Gate:** with at least 10 million values, the time from zooming to the new values is measured and reported; the goal
 is under one second. Stopping the database never freezes the shell.

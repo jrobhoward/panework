@@ -6,8 +6,10 @@ use futures_util::future::try_join;
 use historian_data::{Parts, SECOND, Series, Tag, TagList, Time, Values, ValuesRequest};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
+use tokio_postgres::config::SslMode;
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{Client, Error, NoTls, Row, Statement};
+use tokio_postgres_rustls::MakeRustlsConnect;
 
 use crate::time::Stamp;
 use crate::{ReadError, Settings};
@@ -115,10 +117,20 @@ impl Reader {
     ///
     /// Returns [`ReadError`] if that is not possible, or takes longer than 15 seconds.
     pub async fn connect(settings: &Settings, password: Option<&str>) -> Result<Self, ReadError> {
-        let config = settings.config(password)?;
+        let mut config = settings.config(password)?;
+        let encryption = settings.encryption()?;
         let connect = async {
-            let (client, connection) = config.connect(NoTls).await?;
-            let connection = tokio::spawn(connection);
+            let (client, connection) = if let Some(encryption) = encryption {
+                // Rather no connection than one that is not encrypted.
+                config.ssl_mode(SslMode::Require);
+                let encryption = MakeRustlsConnect::new(encryption);
+                let (client, connection) = config.connect(encryption).await?;
+                (client, tokio::spawn(connection))
+            } else {
+                config.ssl_mode(SslMode::Disable);
+                let (client, connection) = config.connect(NoTls).await?;
+                (client, tokio::spawn(connection))
+            };
             client.batch_execute(SETUP).await?;
             Ok(Self {
                 tags: client.prepare(TAGS).await?,

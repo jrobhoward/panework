@@ -63,6 +63,9 @@ impl Page {
         if draft.origin == Origin::Postgres {
             ui.add_space(8.0);
             fields(ui, &mut draft.postgres, &mut self.password);
+            if !draft.postgres.encrypted && !draft.postgres.is_local() {
+                ui.label("Without encryption, others in the network can read the values.");
+            }
             ui.add_space(8.0);
             is_wanted |= ui.add(Button::new("Connect")).clicked();
             // Otherwise it says something about another database.
@@ -104,6 +107,17 @@ fn fields(ui: &mut Ui, postgres: &mut Postgres, password: &mut String) {
             .labelled_by(label.id)
             .on_hover_text("It is kept in the keychain of the system.");
         ui.end_row();
+        // Nobody else can listen at a socket.
+        if !postgres.is_socket() {
+            ui.label("");
+            ui.checkbox(&mut postgres.encrypted, "Encrypted")
+                .on_hover_text("Only if the server has a valid certificate for its name.");
+            ui.end_row();
+            if postgres.encrypted {
+                let hint = "a PEM file, or those of the system";
+                text(ui, "Certificates", &mut postgres.certificates, hint);
+            }
+        }
     });
 }
 
