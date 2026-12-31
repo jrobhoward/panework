@@ -814,7 +814,7 @@ checked with `cargo deny` on 2026-12-30, and all are accepted. Nothing was built
       `libs/historian-postgres` does the reading, and can be tested without the shell. A table with the lowest and
       highest value of each minute, which triggers keep up to date, makes long time ranges fast: 8 tags with 20.7
       million values took 0.09 s with it, and 1.3 s without.
-- [ ] The tables are documented (`docs/POSTGRES.md`), and a tool fills them with made-up values for trials and tests.
+- [x] The tables are documented (`docs/POSTGRES.md`), and a tool fills them with made-up values for trials and tests.
 - [ ] A settings page for the connection. The password goes into the system's keychain with `keyring`, since saved
       data is not encrypted.
 - [ ] A lost connection shows in the status line, and `source` tries again. Charts keep what they show.

@@ -36,6 +36,21 @@ think of `value_minute`: triggers keep it up to date, also if values are changed
   GRANT SELECT ON ALL TABLES IN SCHEMA historian TO reader;
   ```
 
+## Made-up values for trials
+
+This creates the tables in an empty database and fills them, with ten tags below `Trial` and a value for each second:
+
+```bash
+createdb historian
+cd libs/historian-postgres
+cargo run --release --example fill -- "host=/var/run/postgresql dbname=historian" 14
+```
+
+`14` is the number of days until now. That makes 12 million values and a database of 1.5 GB, and took 47 seconds on the
+computer that `FINDINGS.md` describes. With `follow` at the end of the line, it goes on after that and adds new values
+each second, until it is stopped with Ctrl+C. It leaves a database alone that has a schema `historian` already.
+`dropdb historian` deletes the database with all values.
+
 ## How values are reduced
 
 A chart asks for as many points as it can show. If a tag has more values in the time range, the database divides the
