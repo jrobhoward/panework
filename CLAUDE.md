@@ -26,7 +26,10 @@ and `table` are a historian with calculated values. Phase 14 passed on Linux: op
 pages of modules, light and dark, and a file with the name and icon of the program. The tasks of phase 15 (historian on
 Postgres) are done, and its gate was measured on Linux without a window. Nobody has tried it in a window yet.
 Phase 16 (a test harness for modules) passed on Linux. `docs/TESTING.md` says which kind of test is for what.
-`docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the commands below as that changes.
+Phase 17 (current values and alarms from bulkhead) is done except for the app that writes values to Postgres, which
+belongs in the bulkhead repository. The rest was tried with a real node on Linux, but not in a window yet.
+`docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the
+commands below as that changes.
 
 ## Working through the plan
 

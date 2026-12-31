@@ -229,6 +229,25 @@ A server was stopped, frozen and started again while a chart asked for other val
 took 24 to 40 ms, and 31 ms while the server was running, in a build without optimization. The chart kept its line, and
 the status line said why there were no new values. The chart had new ones 1.8 s after the server was back.
 
+### Current values and alarms from bulkhead
+
+Phase 17 was tried with one real node (commit cecab07) and its example `scada` on the Linux computer above: with the
+module `source` in the harness, and with `source`, `tags`, `trend` and `alarms` as libraries in the shell, without a
+window. Pictures of the panels were looked at.
+
+- The node can hold a request until something changes. So a new value comes in at once, without asking all the time.
+- A register that counts up ten times in a second came in five times in a second, as intended.
+- When the device or the node was stopped, the gap began within 0.2 s of the last value. When the node was back, the
+  line went on after the gap.
+- A value of 200 raised an alarm, and a click on "Acknowledge" acknowledged it in the node.
+- Neither the shell, the SDK nor the contract had to change. The harness got a way to move the pointer out of a panel.
+- A picture showed what no test had looked for. After a click on "Acknowledge", the list was sorted again, and the
+  button of the next alarm was under the pointer. A double click would have acknowledged that one too. Nothing moves
+  there now while the pointer is in the panel.
+- With 10,000 alarms, a movement of the pointer in the harness took 1.9 ms at p99 in a release build, for three frames.
+
+Not tried: more than one node or device, a node on another computer, and a node that answers slowly.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer
