@@ -475,3 +475,7 @@ fn changed(host: &Host) {
 }
 
 export_module!(Notes);
+
+#[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;

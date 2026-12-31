@@ -231,3 +231,7 @@ fn now() -> Time {
 }
 
 export_module!(Trend);
+
+#[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;

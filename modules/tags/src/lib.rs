@@ -219,3 +219,7 @@ fn start_drag(names: &[&str], host: &Host) -> Result<(), CallError> {
 }
 
 export_module!(Tags);
+
+#[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;

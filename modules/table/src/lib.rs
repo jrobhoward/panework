@@ -263,3 +263,7 @@ fn margin(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
 }
 
 export_module!(Table);
+
+#[cfg(test)]
+#[path = "panel_tests.rs"]
+mod panel_tests;

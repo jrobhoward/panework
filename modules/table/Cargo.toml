@@ -26,6 +26,7 @@ modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
 rustbridge = "3.2"
 
 [dev-dependencies]
+modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
 proptest = "1"
 rstest = "0.26"
 tempfile = "3"
