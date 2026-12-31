@@ -218,7 +218,8 @@ it looks good. The single steps were not recorded.
   afterwards each time.
 
 Tried in tests, in pictures drawn without a window, and by starting the program in a KWin session without a screen, all
-on Linux. Nobody has used it in a window yet.
+on Linux. The project owner also tried it in a window there, on Wayland, and reported that it looks good. The single
+steps were not recorded.
 
 ## Input methods and several monitors
 

@@ -800,7 +800,8 @@ Opening the window loads no module by itself. A page that panics leaves the wind
 Settings are there after a restart. A change of theme reaches all panels.
 
 **State:** each part of the gate passes as an automated test on Linux, in `shell_tests.rs` (names that begin with
-`options____`). No person has gone through it yet. `docs/LINUX.md` lists what to try, from row 43 on.
+`options____`). The project owner tried it on Linux with Wayland on 2026-12-30, and reported that it looks good. The
+single steps were not recorded.
 
 **Later:** simple settings that the shell draws from a list in the manifest (see "Declarative UI" in section 9). They
 would need no code in the module, and could be searched.
