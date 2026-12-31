@@ -132,7 +132,7 @@ impl UiModule for Crashy {
                 let items: Vec<_> = kinds.iter().map(|kind| item(kind, "a text")).collect();
                 self.answer = answer(host.start_drag("a label", &items).map(|()| Vec::new()));
             }
-            match host.drop_zone(ui.max_rect(), &[TEXT, "notes.note", kind::FILE]) {
+            match host.drop_zone(ui.max_rect(), &[TEXT, "notes.note", kind::TEXT, kind::FILE]) {
                 DropZone::Hovered => drop(ui.label("It can be dropped here.")),
                 DropZone::Dropped(items) => {
                     assert!(!self.panic_on_drop, "something was dropped");

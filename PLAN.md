@@ -120,6 +120,7 @@ modshell/
     search/                   egui 0.35
     scene/                    draws in 3D, with another wgpu version than the shell
     crashy/                   panics on demand
+    tags/                     the tags of the historian, as a tree
     source/                   the values of the historian, on a thread of its own; no panel
   xtask/                      builds and bundles modules, runs the shell
   spike/                      headless proof of concept; its own workspace, excluded here
@@ -712,7 +713,7 @@ Four new modules, on `egui_plot` and `egui_table`. None of them links to another
       to the lowest and highest for each pixel, on a thread of its own, and answers later. The values are calculated.
 - [x] A service has one provider. So every kind of source goes into this one module. The setting that chooses between
       them comes with the second one, in phase 15.
-- [ ] `tags` shows the tags as a tree. They can be selected and dragged.
+- [x] `tags` shows the tags as a tree. They can be selected and dragged.
 - [ ] `trend` is a chart, and can be open several times. Tags are dropped on it. Zooming and moving ask for new
       values, and the old ones stay until those arrive.
 - [ ] `table` shows the same values as numbers, and saves them as CSV.

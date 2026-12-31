@@ -10,6 +10,7 @@ exclude = [
     "modules/scene",
     "modules/search",
     "modules/source",
+    "modules/tags",
 ]
 
 [workspace.package]

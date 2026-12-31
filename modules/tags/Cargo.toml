@@ -1,0 +1,39 @@
+# A workspace of its own, to prove that modules build independently of the shell.
+[workspace]
+
+[package]
+name = "tags"
+description = "A modshell module: the tags of the data historian, as a tree"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+egui_ltreeview = "0.11"
+historian-data = { path = "../../libs/historian-data", version = "0.1.0" }
+modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
+rustbridge = "3.2"
+
+[dev-dependencies]
+proptest = "1"
+rstest = "0.26"
+
+# The same as in the shell's workspace.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+await_holding_lock = "deny"
+undocumented_unsafe_blocks = "warn"
+cognitive_complexity = "warn"
+exhaustive_enums = "warn"
+cast_possible_truncation = "warn"
+cast_ptr_alignment = "warn"
