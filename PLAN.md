@@ -778,13 +778,18 @@ values.
 - [ ] An app for bulkhead that writes each change to Postgres. It belongs in the bulkhead repository, so the project
       owner decides about it.
 - [ ] `source` follows the current values through `GET /scada/points`. A chart shows them after the stored ones, as
-      one line.
+      one line. HTTP is enough for a start. The answers have no times, hold all points, and leave out everything but
+      whole numbers from 0 to 65535 (seen in the code of `hmi`, bulkhead cecab07). So bulkhead needs a better route, or
+      `source` reads the newest values from Postgres.
 - [ ] A crate for HTTP. `ureq` 3.6 passes the licence check only without encryption. With it, it brings in root
       certificates under CDLA-Permissive-2.0, which is permissive but not in `deny.toml`.
 - [ ] `alarms` lists the alarms and acknowledges them.
 
 **Gate:** a value that changes on a simulated device shows up in an open chart and in Postgres, and its alarm can be
 acknowledged. If bulkhead stops for a while, the chart shows a gap and not a line across it.
+
+**Later:** a connection that stays open, such as WebSockets, once bulkhead accepts one. Nothing of the kind was found in
+its HTTP server.
 
 **Afterwards,** stop and reassess: what did the historian lack? The items marked "Later" in `docs/NETBEANS.md` are the
 first candidates.
