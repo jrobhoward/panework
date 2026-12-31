@@ -20,7 +20,8 @@ fn valid() -> Value {
                   "needs": "notes.note", "shortcut": "Mod+Shift+F" }
             ],
             "menus": [{ "path": "Edit/Find", "command": "search.open" }],
-            "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }]
+            "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }],
+            "settings": [{ "id": "search.settings", "title": "Search" }]
         }
     })
 }
@@ -42,6 +43,8 @@ fn parse____valid____returns_contents() {
     let shortcut = contributes.commands[0].shortcut.as_ref();
     assert_eq!(shortcut.unwrap().to_string(), "Mod+Shift+F");
     assert!(contributes.menus[0].parts().eq(["Edit", "Find"]));
+    assert_eq!(contributes.settings[0].id, "search.settings");
+    assert_eq!(contributes.settings[0].title, "Search");
 }
 
 #[test]
@@ -77,6 +80,9 @@ fn parse____later_format____names_the_version() {
 #[case::line_break("/contributes/commands/0/title", json!("a\nb"), "title")]
 #[case::shortcut("/contributes/commands/0/shortcut", json!("Ctrl+F"), "\"Ctrl+F\" must be")]
 #[case::shortcut_of_another_type("/contributes/commands/0/shortcut", json!(["F1"]), "invalid type")]
+#[case::page_without_id("/contributes/settings/0/id", json!(""), "panel")]
+#[case::page_without_title("/contributes/settings/0/title", json!(""), "title")]
+#[case::page_like_a_panel("/contributes/settings/0/id", json!("search.results"), "listed twice")]
 #[case::service_of_the_shell(
     "/provides/0/service",
     json!("shell.dialogs"),

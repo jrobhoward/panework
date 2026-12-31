@@ -82,6 +82,9 @@ pub struct Contributions {
     /// Panels, shown as tabs.
     #[serde(default)]
     pub panels: Vec<PanelInfo>,
+    /// Pages in the shell's window with options.
+    #[serde(default)]
+    pub settings: Vec<SettingsPage>,
 }
 
 /// An action of a module.
@@ -132,6 +135,16 @@ pub struct PanelInfo {
     /// for example in response to a command. Each has the ID with a number, such as `trend.chart#2`.
     #[serde(default)]
     pub many: bool,
+}
+
+/// A page with settings of a module. The module draws it like a panel, but the shell shows it in its window with options.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct SettingsPage {
+    /// Unique ID, such as `search.settings`. No panel can have the same one.
+    pub id: String,
+    /// Name in the list of pages.
+    pub title: String,
 }
 
 /// Comes between the ID of a panel and the number of a copy. IDs can't contain it.
@@ -204,10 +217,12 @@ impl ModuleManifest {
             commands,
             menus,
             panels,
+            settings,
         } = &self.contributes;
         check_id("module", &self.id)?;
         check_ids("command", commands.iter().map(|command| &command.id))?;
-        check_ids("panel", panels.iter().map(|panel| &panel.id))?;
+        let pages = settings.iter().map(|page| &page.id);
+        check_ids("panel", panels.iter().map(|panel| &panel.id).chain(pages))?;
         check_ids("provided service", self.provides.iter().map(|p| &p.service))?;
         check_ids("required service", self.requires.iter().map(|r| &r.service))?;
         // Otherwise a module could take the place of a service that a later shell has.
@@ -249,6 +264,9 @@ impl ModuleManifest {
                     panel.id
                 ));
             }
+        }
+        for page in settings {
+            check_text("title", &page.title)?;
         }
         for menu in menus {
             menu.validate()?;

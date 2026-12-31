@@ -151,7 +151,8 @@ from unifying their dependencies with the shell's.
       { "id": "search.open", "title": "Search notes", "panel": "search.results", "shortcut": "Mod+Shift+F" }
     ],
     "menus": [{ "path": "Edit/Search notes", "command": "search.open" }],
-    "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }]
+    "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }],
+    "settings": [{ "id": "search.settings", "title": "Search" }]
   }
 }
 ```
@@ -181,6 +182,8 @@ Rules:
 - `"many": true` says that a panel can be open several times. Its module opens the copies, for example when it runs a
   command. So such a panel can't be `open` from the start, no command can name it as its `panel`, and the View menu
   leaves it out. The IDs of copies are those of the panel with a number, such as `trend.chart#2`.
+- `settings` are pages in the shell's Options window. The module draws a page like a panel, with the ID of the page. No
+  panel can have the same ID. A shell that does not know the list ignores it.
 - A module can only call services that are in its `requires`. That is what makes sure that there is a
   provider, in a version that fits. Commands need no entry: any module can run any command.
 - IDs that differ only in case count as the same, because of file names on macOS and Windows.

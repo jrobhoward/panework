@@ -12,6 +12,7 @@ mod shortcut;
 pub use error::{ManifestError, Rejection};
 pub use manifest::{
     Command, Contributions, Dock, MenuItem, ModuleManifest, PanelInfo, Provided, Requirement,
+    SettingsPage,
 };
 pub use resolve::{Rejected, Resolution, resolve};
 pub use shortcut::{Shortcut, ShortcutError};

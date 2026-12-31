@@ -37,6 +37,15 @@ fn with_panel(id: &str, panel: &str) -> (ModuleManifest, ()) {
     (manifest, ())
 }
 
+fn with_page(id: &str, page: &str) -> (ModuleManifest, ()) {
+    let json = json!({
+        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 1,
+        "contributes": { "settings": [{ "id": page, "title": "Page" }] },
+    });
+    let manifest = ModuleManifest::parse(json.to_string().as_bytes()).unwrap();
+    (manifest, ())
+}
+
 fn accepted(resolution: &Resolution<()>) -> Vec<&str> {
     let accepted = resolution.accepted.iter();
     accepted
@@ -91,6 +100,25 @@ fn resolve____same_panel_id____first_one_wins() {
     assert_eq!(accepted(&resolution), ["a"]);
     let reason = "the panel main already belongs to the module a";
     assert_eq!(rejected(&resolution), [("b", reason.to_owned())]);
+}
+
+#[test]
+fn resolve____page_with_the_id_of_a_panel____first_one_wins() {
+    let modules = vec![
+        with_page("a", "main"),
+        with_panel("b", "main"),
+        with_page("c", "Main"),
+    ];
+
+    let resolution = resolve(modules);
+
+    assert_eq!(accepted(&resolution), ["a"]);
+    let rejected = rejected(&resolution);
+    assert_eq!(
+        rejected[0].1,
+        "the panel main already belongs to the module a"
+    );
+    assert_eq!(rejected[1].0, "c");
 }
 
 #[test]
