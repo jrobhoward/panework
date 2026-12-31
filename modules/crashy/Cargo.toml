@@ -23,6 +23,9 @@ egui-038 = ["modshell-sdk/egui-038"]
 modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", default-features = false }
 rustbridge = "3.2"
 
+[dev-dependencies]
+modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", default-features = false, features = ["testing"] }
+
 # The same as in the shell's workspace.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "forbid"

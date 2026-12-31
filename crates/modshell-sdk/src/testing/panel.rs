@@ -24,6 +24,8 @@ pub(super) struct View {
     size: Vec2,
     screen: Screen,
     drawn: Option<Drawn>,
+    /// How often the module has drawn it.
+    frames: u64,
 }
 
 /// What the last frame was drawn with. Without a change, it still counts.
@@ -45,6 +47,17 @@ impl Default for View {
             size: SIZE,
             screen: Screen::default(),
             drawn: None,
+            frames: 0,
+        }
+    }
+}
+
+impl View {
+    /// Shows the panel, if it was closed. The shell does not reuse what was drawn before that.
+    pub(super) fn open(&mut self) {
+        if !self.is_open {
+            self.is_open = true;
+            self.drawn = None;
         }
     }
 }
@@ -104,6 +117,7 @@ impl<M: UiModule> Harness<M> {
         if has_input {
             self.shell.request_redraw();
         }
+        view.frames += 1;
         view.drawn = Some(Drawn {
             size: view.size,
             is_focused,
@@ -174,6 +188,13 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
     #[must_use]
     pub fn text(&self) -> String {
         self.screen().text()
+    }
+
+    /// How many frames the module has drawn for this panel. The number stays the same while nothing happens, unless
+    /// the module asks for a new frame all the time.
+    #[must_use]
+    pub fn frames(&self) -> u64 {
+        self.harness.view(&self.id).frames
     }
 
     /// The widget with this name, which is the whole text on it or next to it. Text that the module has painted itself

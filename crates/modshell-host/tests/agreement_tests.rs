@@ -1,0 +1,197 @@
+//! The harness for tests of modules is worth something only if it does what the shell does. So the module `crashy` has
+//! a list of steps, with what should come of each. Its own test runs them with the harness, and this one with the shell.
+#![allow(non_snake_case)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "clippy.toml covers only #[test] functions, not the helpers here"
+)]
+
+use std::time::{Duration, Instant};
+use std::{fs, mem, thread};
+
+use egui::{Context, Event, Pos2, RawInput, Rect, pos2, vec2};
+use modshell_host::{
+    Catalogue, DialogChoice, DialogContent, Panel, StandardCommand, StateDir, Trust,
+};
+use modshell_testing::{ModulesDir, button, click};
+use tempfile::TempDir;
+
+use crate::steps::{MODULE, See, Stage, Step, play};
+
+#[path = "../../../modules/crashy/src/steps.rs"]
+mod steps;
+
+/// The other instance of `crashy`.
+const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+    "provides": [{ "service": "peer.relay", "version": "1.0.0" }],
+    "contributes": {
+        "commands": [{ "id": "peer.announce", "title": "T" }, { "id": "peer.select", "title": "T" },
+            { "id": "peer.deselect", "title": "T" }],
+        "panels": [{ "id": "peer.main", "title": "Main" }] } }"#;
+
+/// Places in the panel `a.main`.
+const CALL_ITSELF: Pos2 = pos2(25.0, 71.0);
+const DRAG_ME: Pos2 = pos2(25.0, 92.0);
+const MIDDLE: Pos2 = pos2(400.0, 300.0);
+
+/// The shell shows the panel `a.main` all the time.
+struct Shell {
+    ctx: Context,
+    catalogue: Catalogue,
+    panel: Panel,
+    /// How many frames of the panel there were at the last look.
+    frames: u64,
+    time: f64,
+    state: TempDir,
+    _modules: ModulesDir,
+}
+
+impl Shell {
+    fn new() -> Self {
+        let modules = ModulesDir::new()
+            .with_module_as("a", "crashy", MODULE)
+            .with_module_as("peer", "crashy", PEER);
+        let state = TempDir::new().unwrap();
+        let dir = Some(StateDir::new(state.path()));
+        let ctx = Context::default();
+        let catalogue = Catalogue::scan(&ctx, modules.path(), Trust::Anyone, dir);
+        let mut shell = Self {
+            panel: catalogue.create_panel("a.main").unwrap(),
+            ctx,
+            catalogue,
+            frames: 0,
+            time: 0.0,
+            state,
+            _modules: modules,
+        };
+        shell.settle();
+        shell
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        self.time += 1.0 / 60.0;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            time: Some(self.time),
+            events,
+            ..RawInput::default()
+        };
+        let mut output = self.ctx.run_ui(input, |ui| self.panel.show(ui));
+        output.textures_delta.clear();
+        self.catalogue.show_drag();
+        self.catalogue.deliver_changes();
+    }
+
+    fn settle(&mut self) {
+        for _ in 0..30 {
+            self.frame(vec![]);
+        }
+    }
+
+    fn choose(&self, choice: DialogChoice) {
+        let dialog = self.catalogue.dialogs()[0].id;
+        self.catalogue.answer_dialog(dialog, choice);
+    }
+}
+
+impl Stage for Shell {
+    fn act(&mut self, step: Step) {
+        let catalogue = &self.catalogue;
+        match step {
+            Step::Run(command) => catalogue.run_command(&format!("a.{command}")).unwrap(),
+            Step::Select => catalogue.run_command("peer.select").unwrap(),
+            Step::Deselect => catalogue.run_command("peer.deselect").unwrap(),
+            Step::Change => catalogue.run_command("peer.announce").unwrap(),
+            Step::Button(number) => self.choose(DialogChoice::Button(number)),
+            Step::File(path) => self.choose(DialogChoice::File(path.into())),
+            Step::Nothing => self.choose(DialogChoice::Nothing),
+            Step::NotShown(why) => self.choose(DialogChoice::NotShown(why.to_owned())),
+            Step::Cancel => catalogue.cancel_task(catalogue.tasks()[0].id),
+            Step::Undo(id) => {
+                let undone = catalogue.run_in_panel(id, StandardCommand::Undo);
+                undone.unwrap();
+            }
+            Step::Save(id) => catalogue.save_panel(id).unwrap(),
+            Step::Close(id) => catalogue.close_panel(id),
+            Step::CallItself => {
+                for event in click(CALL_ITSELF) {
+                    self.frame(vec![event]);
+                }
+            }
+            Step::Drag => {
+                self.frame(vec![Event::PointerMoved(DRAG_ME)]);
+                self.frame(vec![button(DRAG_ME, true)]);
+                self.frame(vec![Event::PointerMoved(MIDDLE)]);
+                self.frame(vec![]);
+                self.frame(vec![button(MIDDLE, false)]);
+            }
+            Step::Idle => {}
+            Step::Exit => catalogue.close(),
+        }
+        self.settle();
+    }
+
+    fn last_answer(&mut self) -> String {
+        self.catalogue.save();
+        // Nothing is saved as long as there is nothing to save.
+        let file = self.state.path().join("module-a.state");
+        fs::read_to_string(file).unwrap_or_default()
+    }
+
+    fn see(&mut self, what: See) -> String {
+        let catalogue = &self.catalogue;
+        match what {
+            See::Drawn => {
+                let before = mem::replace(&mut self.frames, self.panel.frames());
+                (self.frames > before).to_string()
+            }
+            See::DrawnLater => {
+                let start = Instant::now();
+                while self.panel.frames() == self.frames {
+                    assert!(start.elapsed() < Duration::from_secs(10));
+                    thread::sleep(Duration::from_millis(5));
+                    self.frame(vec![]);
+                }
+                "true".to_owned()
+            }
+            See::HasSelection => catalogue.can_run_command("a.needy").to_string(),
+            See::Dialog => {
+                let dialog = catalogue.dialogs().into_iter().next();
+                dialog.map_or_else(String::new, |dialog| {
+                    let about = match &dialog.content {
+                        DialogContent::Question { buttons, .. } => buttons.join(", "),
+                        DialogContent::SaveFile { file_name, .. } => file_name.clone(),
+                        _ => String::new(),
+                    };
+                    format!("{}: {about}", dialog.title)
+                })
+            }
+            See::Status => catalogue.status_text().unwrap_or_default(),
+            See::Notices => catalogue.notices().len().to_string(),
+            See::Tasks => {
+                let tasks = catalogue.tasks().into_iter().map(|task| {
+                    let (title, text) = (task.title, task.text);
+                    format!("{title}: {text}, {:?}, {}", task.progress, task.cancelled)
+                });
+                tasks.collect::<Vec<_>>().join("\n")
+            }
+            See::Title(id) => {
+                let title = catalogue.panel_title(id);
+                format!("{title}, {}", catalogue.is_modified(id))
+            }
+            See::CanUndo(id) => {
+                let can = catalogue.can_run_in_panel(id, StandardCommand::Undo);
+                can.to_string()
+            }
+        }
+    }
+}
+
+#[test]
+fn shell____same_steps_as_in_the_harness____have_the_same_results() {
+    let mut shell = Shell::new();
+
+    play(&mut shell);
+
+    assert!(shell.catalogue.problems().is_empty());
+}

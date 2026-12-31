@@ -488,3 +488,9 @@ fn answer(result: Result<Vec<u8>, CallError>) -> String {
 }
 
 export_module!(Crashy);
+
+#[cfg(test)]
+#[path = "harness_tests.rs"]
+mod harness_tests;
+#[cfg(test)]
+mod steps;

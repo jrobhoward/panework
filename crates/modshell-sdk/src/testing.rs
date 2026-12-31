@@ -111,6 +111,17 @@ impl<M: UiModule> Harness<M> {
     /// Panics if the shell would not accept the manifest.
     #[must_use]
     pub fn new(manifest: &str) -> Self {
+        Self::with_module(M::default(), manifest)
+    }
+
+    /// Like [`Harness::new`], with a module that the test has made. It can have stand-ins for things outside of the
+    /// shell, such as a database.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the shell would not accept the manifest.
+    #[must_use]
+    pub fn with_module(module: M, manifest: &str) -> Self {
         let manifest = ModuleManifest::parse(manifest.as_bytes());
         let manifest = manifest.expect("the shell would refuse this manifest");
         assert_eq!(
@@ -120,7 +131,7 @@ impl<M: UiModule> Harness<M> {
         check_shell_services(&manifest);
         let shell = Shell::new(manifest);
         Self {
-            module: M::default(),
+            module,
             host: Host::new(shell.table()),
             shell,
             views: BTreeMap::new(),
@@ -146,7 +157,7 @@ impl<M: UiModule> Harness<M> {
         self.module.save_state()
     }
 
-    /// Tells the module that the shell closes. It saves the state after that, for which there is [`Harness::save`].
+    /// Tells the module that the shell closes. The shell has saved the state before that. See [`Harness::save`].
     pub fn closing(&mut self) {
         self.module.closing(&self.host);
         self.after_call();
@@ -172,6 +183,14 @@ impl<M: UiModule> Harness<M> {
         self.after_call();
         if let Some(panel_id) = &command.panel {
             self.show(panel_id);
+        }
+    }
+
+    /// Lets time pass for the panels, for example until a tooltip is shown. This does not take that long.
+    pub fn pass(&mut self, time: Duration) {
+        let end = self.time + time.as_secs_f64();
+        while self.time < end {
+            self.frame();
         }
     }
 
@@ -372,6 +391,13 @@ impl<M: UiModule> Harness<M> {
         self.settle();
     }
 
+    /// Whether a panel or settings page is open, for example after a call of [`Host::show_panel`].
+    #[must_use]
+    pub fn is_open(&self, panel_id: &str) -> bool {
+        let view = self.views.get(panel_id);
+        view.is_some_and(|view| view.is_open)
+    }
+
     /// The text of the module in the status line.
     #[must_use]
     pub fn status(&self) -> Option<String> {
@@ -416,8 +442,7 @@ impl<M: UiModule> Harness<M> {
     ///
     /// Panics if the manifest has no such panel.
     pub fn panel(&mut self, panel_id: &str) -> TestPanel<'_, M> {
-        let is_open = self.views.get(panel_id).is_some_and(|view| view.is_open);
-        if !is_open {
+        if !self.is_open(panel_id) {
             self.open(panel_id);
             self.settle();
         }
@@ -433,8 +458,7 @@ impl<M: UiModule> Harness<M> {
         if is_panel && !self.shell.panel_states.contains(panel_id) {
             self.shell.panel_states.restore(panel_id, "");
         }
-        let view = self.views.entry(panel_id.to_owned()).or_default();
-        view.is_open = true;
+        self.views.entry(panel_id.to_owned()).or_default().open();
     }
 
     /// Closes a panel. The module is told if it is a copy.

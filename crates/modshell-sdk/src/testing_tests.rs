@@ -377,3 +377,16 @@ fn new____manifest_for_another_shell____is_refused() {
 
     assert!(failure.contains("another version"), "{failure}");
 }
+
+#[test]
+fn pass____nothing_happens____draws_nothing() {
+    let mut test = harness();
+    let before = test.panel("test.main").frames();
+
+    test.pass(Duration::from_secs(5));
+    assert_eq!(test.panel("test.main").frames(), before);
+
+    // A panel that was closed may have missed something.
+    test.panel("test.main").close();
+    assert_eq!(test.panel("test.main").frames(), before + 1);
+}

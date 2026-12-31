@@ -7,7 +7,7 @@ use std::thread;
 
 use rstest::rstest;
 
-use crate::egui::{CentralPanel, Pos2, Rect, Ui, pos2, vec2};
+use crate::egui::{CentralPanel, Pos2, Rect, Ui, pos2};
 use crate::status_line::{NoticeLevel, was_cancelled};
 use crate::testing::{DialogChoice, DialogContent, Harness};
 use crate::{
@@ -328,6 +328,7 @@ fn close____panel_or_copy____tells_only_about_the_copy() {
 
     test.panel("test.copy#1").close();
     test.panel(MAIN).close();
+    assert!(!test.is_open(MAIN) && !test.is_open("test.copy#1"));
     test.closing();
 
     assert_eq!(test.panel(MAIN).text(), "closed test.copy#1\nclosing");
@@ -335,10 +336,12 @@ fn close____panel_or_copy____tells_only_about_the_copy() {
 
 #[test]
 fn save____modified_panel____is_not_modified_any_more() {
-    let mut test = harness();
-    test.module.is_modified = true;
+    let module = Module {
+        is_modified: true,
+        ..Module::default()
+    };
+    let mut test = Harness::with_module(module, MANIFEST);
     let mut panel = test.panel(MAIN);
-    panel.resize(vec2(300.0, 300.0));
     assert!(panel.is_modified());
 
     panel.save().unwrap();
