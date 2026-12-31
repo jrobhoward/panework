@@ -4,6 +4,7 @@ members = ["crates/*", "xtask"]
 # Separate workspaces, each with its own lock file. Add each directory in `modules/` and `libs/` here.
 exclude = [
     "spike",
+    "libs/cluster-data",
     "libs/historian-data",
     "libs/historian-postgres",
     "libs/postgres-testing",
