@@ -21,8 +21,8 @@ address of the register. They have no unit. A chart shows them as they come in w
 - The values stay in memory, about 20,000 of each tag. With changes all the time, that is a bit more than an hour.
   They are gone when the program ends.
 - An answer for a chart has the stored values first, and then those that came in after the last stored one. So if
-  something else writes the values of the node to Postgres under the same names, both are one line. Nothing in this
-  repository does that.
+  something else writes the values of the node to Postgres under the same names, both are one line. The app `recorder`
+  does that, see below.
 - If the node does not answer, or if it says that a device is offline, the lines have a gap. The node goes on sending
   the last values of such a device, but they are not current.
 
@@ -33,6 +33,21 @@ opens it. It has no address of its own: `source` asks the node once a second, an
 `historian.alarms`. The rules for alarms are in the configuration of `control`.
 
 While the pointer is in the panel, no alarm changes its place, so that a click can't meet another one.
+
+## Old values
+
+The app `recorder` of the example writes each change to the tables that `POSTGRES.md` describes. It is in the branch
+`feature/scada-recorder` of bulkhead, and not in `main` yet. With "A Postgres database" and "Go on with current values
+from a node of bulkhead" both turned on, a chart shows the stored values and what has come in since.
+
+- The recorder writes once a second. An unchanged value is written again every minute.
+- While the node is stopped or a device is offline, there are rows with NULL, so that charts have a gap. After a crash,
+  the gap of a value that did not change begins up to a minute too early.
+- While Postgres is away, up to 50,000 rows wait in the memory of the node.
+- The tables are created with a copy of `libs/historian-postgres/src/schema.sql`. If one of them changes, so must the
+  other.
+
+The `README.md` of the example has the rights that the recorder needs in the database, and its limits.
 
 ## Limits
 
@@ -46,14 +61,21 @@ While the pointer is in the panel, no alarm changes its place, so that a click c
 
 ## A node for trials
 
-These steps were tried on Linux, in a checkout of bulkhead, but without `--release`. They start one node with one made-up device, which has four
-registers. The first one counts up. `/tmp/node` can be any other directory, but its path has to be short.
+These steps were tried on Linux, in a checkout of bulkhead with the branch `feature/scada-recorder`. They start one node
+with one made-up device, which has four registers. The first one counts up. `/tmp/node` can be any other directory, but
+its path has to be short.
+
+The database is on the same computer, and the user of the computer gets in without a password. If there is one with the
+name `historian` from `POSTGRES.md`, the lines with `createdb` and `psql` are left out. Without a database, everything
+with `recorder` and `historian` is left out.
 
 ```bash
 cargo build --release -p bulkhead -p bulkhead-runner -p bulkhead-resolve -p bulkhead-ingress \
-  -p bulkhead-modbus --bins --example fake_device \
-  -p example-scada-points -p example-scada-hmi -p example-scada-control
+  -p bulkhead-modbus -p bulkhead-sql --bins --example fake_device \
+  -p example-scada-points -p example-scada-hmi -p example-scada-control -p example-scada-recorder
 export PATH="$PWD/target/release:$PATH" SCADA="$PWD/examples/scada" APPS="$PWD/target/release"
+createdb historian
+psql -d historian -f "$SCADA/recorder/schema.sql"
 mkdir /tmp/node && cd /tmp/node && bulkhead keygen signer --no-password
 cat > policy.toml <<'END'
 [apps.points]
@@ -65,6 +87,10 @@ buckets = ["points"]
 [apps.control]
 grant = ["bulkhead:http-routes", "bulkhead:keyvalue", "bulkhead:logging", "bulkhead:config", "bulkhead-modbus:modbus"]
 buckets = ["points"]
+[apps.recorder]
+grant = ["bulkhead:keyvalue", "bulkhead:sql", "bulkhead:config", "bulkhead:logging"]
+buckets = ["points"]
+datasources = ["historian"]
 END
 cat > node.toml <<END
 data_dir = "/tmp/node/data"
@@ -76,10 +102,15 @@ policy = "/tmp/node/policy.toml"
 address = "127.0.0.1:18080"
 [buckets.points]
 durability = "memory"
+[datasources.historian]
+host = "/var/run/postgresql"
+dbname = "historian"
+user = "$USER"
 [extensions."bulkhead-modbus:modbus".devices.pump-1]
 address = "127.0.0.1:15021"
 poll_ms = 100
 timeout_ms = 500
+full_every_ms = 60000
 deliver_to = "points"
 holding = [{ start = 0, count = 4 }]
 END
@@ -96,10 +127,13 @@ export BULKHEAD_SOCKET=/tmp/node/a.sock
 bulkhead bundle "$SCADA/points/bulkhead.toml" "$APPS/example-scada-points" --key signer.key -o points.rbp
 bulkhead bundle "$SCADA/hmi/bulkhead.toml" "$APPS/example-scada-hmi" --key signer.key -o hmi.rbp
 bulkhead bundle control.toml "$APPS/example-scada-control" --key signer.key -o control.rbp
-for app in points hmi control; do bulkhead deploy $app.rbp; done
+bulkhead bundle "$SCADA/recorder/bulkhead.toml" "$APPS/example-scada-recorder" --key signer.key -o recorder.rbp
+for app in points hmi control recorder; do bulkhead deploy $app.rbp; done
+bulkhead call recorder status
 ```
 
-The address for the options is `127.0.0.1:18080`. A value above 150 in the second register raises an alarm:
+The last line says how many rows were written, how many wait, and the last error. The address for the options is
+`127.0.0.1:18080`. A value above 150 in the second register raises an alarm:
 
 ```bash
 curl -d '{"device":"pump-1","table":"holding","address":1,"value":200}' http://127.0.0.1:18080/scada/write

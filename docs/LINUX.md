@@ -137,6 +137,7 @@ apart from saved notes.
 | 57 | A chart with `pump-1/holding/0`, and "Now" turned on: the line grows to the right without flickering. "+" and the wheel keep its end at the edge. Dragging the chart turns "Now" off, and the chart stands still | | |
 | 58 | The node is stopped for a while: the status line says so, and the line ends. When the node is back, the line goes on after a gap | | |
 | 59 | `View/Alarms` lists the alarms. A value of 200 in the second register raises `pump-1-pressure` within about a second, and the status line counts it. "Acknowledge" changes its state, and nothing moves while the pointer is there | | |
+| 60 | The gate of phase 17, with the app `recorder` and "A Postgres database" turned on too: a new value of the second register is a step in an open chart. After a restart of modshell, the chart still has it, and a gap for the time without the node | | |
 
 ## What is known not to work
 
