@@ -159,6 +159,7 @@ cargo run --release -p modshell -- target/modules         # open the bundles tha
 cargo xtask measure                                       # frame times, memory, startup; about a minute
 cargo xtask measure <database>                            # how long charts wait for Postgres (docs/POSTGRES.md)
 cargo xtask check                                         # all the checks below, in modules too
+scripts/cluster.sh start                                  # three nodes of bulkhead, for trials (docs/CLUSTER.md)
 cargo build --workspace
 cargo test --workspace --locked
 cargo test --locked -- --include-ignored --skip system_keychain   # with Postgres, in modules/source and libs/historian-postgres

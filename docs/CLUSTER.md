@@ -87,86 +87,25 @@ never sent twice.
 
 ## Three nodes for trials
 
-These steps were tried on Linux, in a checkout of bulkhead. They start a primary, a standby and a witness, with one app
-that runs only on the primary. `/tmp/cluster` can be any other directory, but its path has to be short.
-
-The nodes have short times, so that a failure is noticed after about one second, and the standby takes over about two
-seconds later.
+`scripts/cluster.sh` starts a primary, a standby and a witness on this computer, with one app, `counter`, that runs only
+on the primary. It needs a checkout of bulkhead, and builds that first. If it is neither beside this repository nor in
+`~/github/public/bulkhead`, `BULKHEAD=<directory>` before the command names it.
 
 ```bash
-cargo build --release -p bulkhead -p bulkhead-admin -p bulkhead-runner -p bulkhead-resolve -p example-counter
-export PATH="$PWD/target/release:$PATH" COUNTER="$PWD/examples/counter" APPS="$PWD/target/release"
-mkdir /tmp/cluster && cd /tmp/cluster
-bulkhead keygen signer --no-password
-echo "[operators]" > operators.toml
-echo "me = [\"$(bulkhead cluster keygen operator.key)\"]" >> operators.toml
-echo "[peers]" > peers.toml
-echo 'key = "operator.key"' > contacts.toml
-names=(none alpha beta gamma)
-for n in 1 2 3; do
-  echo "$n = [\"$(bulkhead cluster keygen node-$n.key)\"]" >> peers.toml
-  cat >> contacts.toml <<END
-[[node]]
-name = "${names[$n]}"
-id = $n
-address = "127.0.0.1:1744$n"
-node_key = "$(bulkhead cluster keygen admin-$n.key)"
-END
-  cat > node-$n.toml <<END
-node = $n
-data_dir = "$PWD/data-$n"
-admin_socket = "$PWD/$n.sock"
-trusted_keys = ["$(tail -n 1 signer.pub)"]
-[admin]
-address = "127.0.0.1:1744$n"
-operators = "$PWD/operators.toml"
-key = "$PWD/admin-$n.key"
-[cluster]
-address = "127.0.0.1:1755$n"
-seeds = ["127.0.0.1:17553"]
-key = "$PWD/node-$n.key"
-peers = "$PWD/peers.toml"
-heartbeat_interval_ms = 200
-node_timeout_ms = 1000
-END
-done
-for n in 1 2; do
-  cat >> node-$n.toml <<END
-[failover]
-partner = $((3 - n))
-arbiter = "witness"
-witness = 3
-replication = true
-lease_ms = 2000
-margin_ms = 300
-[buckets.trial]
-durability = "disk"
-scope = "cluster"
-END
-done
-sed -i '/^seeds/d' node-3.toml
-cat >> node-3.toml <<END
-role = "witness"
-[witness]
-pair = [1, 2]
-first = 1
-lease_ms = 2000
-margin_ms = 300
-END
-start() { bulkhead node --config node-$1.toml >> node-$1.log 2>&1 & echo $! > $1.pid; }
-for n in 3 1 2; do start $n; done
+scripts/cluster.sh start          # build bulkhead, and start alpha, beta and gamma
+scripts/cluster.sh kill alpha     # end a node without a warning, like a crash
+scripts/cluster.sh start alpha    # start it again
+scripts/cluster.sh status         # what each node is
+scripts/cluster.sh stop           # stop all, and keep their files
+scripts/cluster.sh remove         # stop all, and delete their files
 ```
 
-After a few seconds, the app can be started on both nodes of the pair. Only the primary runs it.
+In the options, the path of the contacts is `/tmp/cluster/contacts.toml`. The files of the nodes are there too, with
+their configurations, keys and logs. `CLUSTER_DIR=<directory>` before the command names another directory, whose path
+has to be short.
 
-```bash
-cp "$COUNTER/bulkhead.toml" counter.toml
-printf '\n[appserver.placement]\nmode = "singleton"\n' >> counter.toml
-bulkhead bundle counter.toml "$APPS/example-counter" --key signer.key -o counter.rbp
-for n in 1 2; do bulkhead --socket $n.sock deploy counter.rbp; done
-```
+The nodes go on when the terminal is closed. They use the ports 17441 to 17443 for the admin API, and 17551 to 17553
+among each other. Their times are short: a failure is noticed after about one second, and the standby takes over about
+two seconds later.
 
-In the options, the path is `/tmp/cluster/contacts.toml`. In the same terminal, `kill -9 $(cat 1.pid)` makes the first
-node fail, and `start 1` brings it back.
-
-`kill $(cat ?.pid)` stops all three nodes.
+The script was tried on Linux, with bash 5.3.

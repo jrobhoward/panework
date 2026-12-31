@@ -130,6 +130,7 @@ modshell/
     cluster/                  the connections to the nodes of a cluster of bulkhead; no panel
     topology/                 shows the nodes of a cluster of bulkhead, and switches the primary over
   xtask/                      builds and bundles modules, runs the shell
+  scripts/                    a cluster of bulkhead on this computer, for trials
   spike/                      headless proof of concept; its own workspace, excluded here
 ```
 
