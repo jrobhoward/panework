@@ -1038,7 +1038,7 @@ Not decided. The sizes are rough guesses.
 | A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |
 | A panel in a window of its own (phase 9) | For two monitors. Stretching the shell's window across both works so far | Medium |
 | Values of apps over a connection that stays open | Wanted by the project owner in the long run. The current way brings changes within 0.2 seconds. The routes of apps in bulkhead need answers that go on, or WebSockets, first. Phase 18 does this only for the state of the cluster | Large |
-| `README.md` and CI | Needed before the repository becomes public (open question 8) | Small |
+| `README.md` and CI | Needed before the repository becomes public (open question 8). CI could also build one bundle for all systems, see section 9 | Small |
 | The historian on macOS and Windows | `source` was never built there. Needs such computers | Unknown |
 
 ## 8. Tests
@@ -1059,9 +1059,38 @@ Not decided. The sizes are rough guesses.
 - **Declarative UI** for settings and simple forms: the module sends a description and the host draws it.
 - **GPU content** in panels: possible beside the mesh protocol, by sharing the shell's GPU device. See
   phase 8.
-- **WASM modules** using the same messages, if untrusted third-party modules are needed.
+- **WASM modules** using the same messages, see "Other systems, and the web" below.
 - **Possible rustbridge contributions:** a general host function table, a namespaced extension section in
   the bundle manifest, and a checksum-verifying `read_file`.
+
+### Other systems, and the web
+Asked by the project owner on 2026-12-31, for the long run. Nothing of this was built. The facts come from reading
+rustbridge 3.2, and from compiling the crates for `wasm32-unknown-unknown`.
+
+1. **One bundle for all systems** (small, first). The shell is one program for each system. A module does not need a
+   bundle for each: one `.rbp` holds a library for each of up to seven targets, which are Linux, macOS and Windows on
+   x86-64 and ARM64, and FreeBSD on x86-64. The shell picks its own already, and refuses a bundle without one.
+   `cargo xtask bundle` only puts in the library for the system it runs on. Missing are builds on each system, which is
+   work for CI, then `rustbridge bundle combine`, and the signature after that. Each target adds the size of its
+   library, about 3 to 7 MB for the modules of today. `rustbridge bundle slim` makes smaller ones for one system.
+2. **Modules in WebAssembly** (large). One file for all systems, and a sandbox, so authors would not have to be
+   trusted. The contract suits this, since only bytes cross the boundary: `modshell-abi`, `modshell-manifest` and
+   `modshell-rules` compile for it as they are. `modshell-sdk` does not, because rustbridge brings in Tokio with its
+   network part. So the SDK needs a way without rustbridge, and the shell a runtime such as `wasmtime`. This fits
+   modules that only draw and ask others, such as `notes`, `tags`, `alarms` and `trend`. `source` and `cluster` need
+   threads, the network and the keychain, and `scene` the GPU, so they stay native. Both kinds can be used together,
+   because services are bytes too. Not known: how long a frame takes, which now has to stay under 2 ms.
+3. **A client in the browser** (large). It would show one large panel, without tabs and menus. There are two ways:
+   - **The modules run on a server, and the browser only draws.** What it needs is what crosses the boundary today:
+     input in, meshes and textures out. The tests already run modules without a window. All modules could be used as
+     they are, except for the GPU canvas. It costs a set of modules for each user, a connection that stays open,
+     a login, and a delay for each key press. Not known: how much data that is.
+   - **Everything runs in the browser.** egui can do that, but native modules can't, so this needs step 2 first. A
+     browser can't open connections to Postgres, or use the pinned keys of bulkhead's admin API. So data would have to
+     come over HTTP, for example from an app on bulkhead.
+
+   The first way is the better one to try, since it needs nothing of step 2. A trial could be small: one panel of
+   `trend` over a WebSocket, to measure the data and the delay before deciding.
 
 ### Low priority
 Possible, but not needed by the historian. The sizes are rough guesses.
