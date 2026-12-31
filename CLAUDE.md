@@ -23,8 +23,8 @@ and the shell shows dialogs, progress and notifications for modules. Nobody has 
 The tasks of phase 12 are done too: shortcuts, standard commands such as Save and Undo, a search for commands, and menus
 from the keyboard. Nobody has gone through its gate yet. Phase 13 passed on Linux: the modules `source`, `tags`, `trend`
 and `table` are a historian with calculated values. Phase 14 passed on Linux: options with
-pages of modules, light and dark, and a file with the name and icon of the program. Phase 15 (historian on Postgres)
-has been started.
+pages of modules, light and dark, and a file with the name and icon of the program. The tasks of phase 15 (historian on
+Postgres) are done, and its gate was measured on Linux without a window. Nobody has tried it in a window yet.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the commands below as that changes.
 
 ## Working through the plan
@@ -154,6 +154,7 @@ cargo xtask measure <database>                            # how long charts wait
 cargo xtask check                                         # all the checks below, in modules too
 cargo build --workspace
 cargo test --workspace --locked
+cargo test --locked -- --include-ignored --skip system_keychain   # with Postgres, in modules/source and libs/historian-postgres
 cargo test -p modshell-host some____test____name          # one test
 cargo fmt --all
 cargo clippy --workspace --all-targets --locked -- -Dwarnings

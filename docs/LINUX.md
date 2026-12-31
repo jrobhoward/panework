@@ -128,6 +128,11 @@ apart from saved notes.
 | 48 | Panels dragged around, then `View/Reset layout`: they are where they were at the first start. A note in a tab of its own stays open | | |
 | 49 | `target/release/modshell --program programs/historian/program.json target/modules` has the title Historian, an icon in `Help/About`, and none of the notes from before. On X11, the desktop shows the icon too | | |
 | 50 | The gate of phase 14: after a restart, the colors, the size and the settings on both pages are as they were | | |
+| 51 | A database filled as in `POSTGRES.md`, with `follow` in another terminal. In the options, the page "Historian" with "A Postgres database", the server `/var/run/postgresql` and "Connect" says "Connected.", and `View/Tags` lists ten tags below `Trial` | | |
+| 52 | The first half of the gate of phase 15: charts of these tags follow the wheel and the buttons in under a second, also with 30 days | | |
+| 53 | The second half: `sudo systemctl stop postgresql` while a chart is open. The chart keeps its lines, the status line says why there are no new ones, and the window reacts as before. After `sudo systemctl start postgresql`, both go on without help within 30 seconds | | |
+| 54 | A user with a password (`createuser --pwprompt reader`, the rights as in `POSTGRES.md`) and the server `localhost`: without the password, the page says that it is missing. With it, there is a connection, and after a restart too. The keychain of the desktop has an entry "modshell historian" | | |
+| 55 | A wrong name of the server, a wrong port and a wrong database: the page says what is wrong, and nothing else is disturbed. Back on "A made-up plant", the charts show the calculated values again | | |
 
 ## What is known not to work
 

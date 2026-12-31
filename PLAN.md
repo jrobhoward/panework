@@ -828,6 +828,11 @@ all are accepted.
 **Gate:** with at least 10 million values, the time from zooming to the new values is measured and reported; the goal
 is under one second. Stopping the database never freezes the shell.
 
+**State:** measured and tested on Linux, without a window. With 25.9 million values, new values were there after 40 to
+140 ms. When the server was stopped, frozen and started again, no frame took longer than 41 ms in a build without
+optimization. `FINDINGS.md` has both. Nobody has tried it in a window yet (`docs/LINUX.md`, rows 51 to 55), and macOS
+and Windows were not run.
+
 ### Phase 16: live values and alarms from bulkhead
 bulkhead's `scada` example serves current values over HTTP and has alarms. Nothing was found in it that stores old
 values.

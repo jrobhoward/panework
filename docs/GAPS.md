@@ -76,6 +76,8 @@
   delays the others. The server gives up after 30 seconds. A server that vanishes without a word is noticed after about
   40 seconds.
 - The password of the database was only kept with GNOME Keyring in a trial. KWallet, macOS and Windows were not tried.
+- Encrypted connections were only tried with a server on the same computer, and with certificates from a file. A server
+  whose certificate the system trusts was not tried. The module can't prove who it is with a certificate of its own.
 - A gap for which the database has a single NULL is not seen in a chart of a long time range.
 - The options are a window within the shell's window. They can't be moved to another monitor alone.
 - Settings are only kept with the rest of a module's saved state. They can't be exported, and nothing sets them for all

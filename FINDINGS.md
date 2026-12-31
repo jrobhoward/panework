@@ -220,13 +220,14 @@ stands still with its new values, in ms, with 60 frames a second.
 - The goal was under a second. Two things were needed for that. Values of all 8 tags are read with one query, since one
   for each tag took 3.7 s for 30 days instead of 1.3 s. And a table has the lowest and highest value of each minute,
   which brought it to 0.09 s. Triggers keep that table up to date.
-- 8 hours take the longest, since the parts of the chart are shorter than a minute there. So all 230,000 values are read.
+- 8 hours take the longest, since the parts of the chart are shorter than a minute there. So all 230,000 values are
+  read.
 - The database was filled shortly before, so its values were in memory. Longer time ranges than 30 days, values that
   have to be read from the disk, and a server on another computer were not measured.
 
-A server was stopped, frozen and started again while a chart asked for other values twice a second. The longest frame took
-24 to 40 ms, and 31 ms while the server was running, in a build without optimization. The chart kept its line and said
-why there were no new values. It had new ones 1.8 s after the server was back.
+A server was stopped, frozen and started again while a chart asked for other values twice a second. The longest frame
+took 24 to 40 ms, and 31 ms while the server was running, in a build without optimization. The chart kept its line, and
+the status line said why there were no new values. The chart had new ones 1.8 s after the server was back.
 
 ## Settings pages
 
