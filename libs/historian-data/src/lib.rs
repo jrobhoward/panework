@@ -21,9 +21,13 @@
 //! version of the service.
 #![forbid(unsafe_code)]
 
+mod fetch;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use crate::fetch::Fetch;
 
 /// Name of the service.
 pub const SERVICE: &str = "historian.source";

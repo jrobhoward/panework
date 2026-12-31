@@ -1,0 +1,243 @@
+use egui_plot::PlotPoint;
+use historian_data::{Fetch, Message, SECOND, Series, Time, Values, ValuesRequest};
+use modshell_sdk::RequestId;
+use serde::{Deserialize, Serialize};
+
+/// Tags in one chart, at most. There are no more colours that people can tell apart.
+pub(crate) const MAX_LINES: usize = 8;
+/// What a new chart shows.
+const DEFAULT_LENGTH: Time = 3600 * SECOND;
+
+/// What a chart shows, and the values as far as they are there.
+#[derive(Debug, Default)]
+pub(crate) struct Chart {
+    setup: Setup,
+    pub(crate) fetch: Fetch<RequestId>,
+    lines: Vec<Line>,
+    /// Why there are no values for what is wanted now.
+    pub(crate) problem: Option<String>,
+}
+
+/// The part of a chart that is saved.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Setup {
+    pub(crate) tags: Vec<ChartTag>,
+    pub(crate) from: Time,
+    pub(crate) to: Time,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ChartTag {
+    pub(crate) name: String,
+    /// Which colour it has. It keeps that when others are removed.
+    pub(crate) color: usize,
+}
+
+/// The values of a tag, ready to be drawn.
+#[derive(Debug)]
+pub(crate) struct Line {
+    pub(crate) name: String,
+    /// `None` if the source does not know the tag.
+    pub(crate) series: Option<Series>,
+    /// Pieces without a gap.
+    pub(crate) pieces: Vec<Vec<PlotPoint>>,
+    /// The lowest and the highest value, if there is one.
+    pub(crate) extremes: Option<(f64, f64)>,
+}
+
+impl Chart {
+    /// Shows the last hour.
+    pub(crate) fn new(now: Time) -> Self {
+        Self::from(Setup {
+            tags: Vec::new(),
+            from: now - DEFAULT_LENGTH,
+            to: now,
+        })
+    }
+
+    pub(crate) fn setup(&self) -> &Setup {
+        &self.setup
+    }
+
+    /// Adds tags that are not there yet. Returns how many had no place.
+    pub(crate) fn add<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) -> usize {
+        let mut left_out = 0;
+        for name in names {
+            let tags = &mut self.setup.tags;
+            if tags.iter().any(|tag| tag.name == name) {
+                continue;
+            }
+            let is_free = |color: &usize| tags.iter().all(|tag| tag.color != *color);
+            match (0..MAX_LINES).find(is_free) {
+                Some(color) => tags.push(ChartTag {
+                    name: name.to_owned(),
+                    color,
+                }),
+                None => left_out += 1,
+            }
+        }
+        left_out
+    }
+
+    pub(crate) fn remove(&mut self, name: &str) {
+        self.setup.tags.retain(|tag| tag.name != name);
+        self.lines.retain(|line| line.name != name);
+    }
+
+    /// The request for what should be shown, with about this many values for each tag. `None` without tags.
+    pub(crate) fn wanted(&self, points: u32) -> Option<ValuesRequest> {
+        let tags = self.setup.tags.iter().map(|tag| tag.name.clone());
+        let request = ValuesRequest {
+            tags: tags.collect(),
+            from: self.setup.from,
+            to: self.setup.to,
+            points,
+        };
+        (!request.tags.is_empty()).then_some(request)
+    }
+
+    /// Takes the answer to a request for these tags.
+    pub(crate) fn show(&mut self, tags: Vec<String>, answer: Result<Values, String>) {
+        match answer {
+            Ok(values) if values.series.len() == tags.len() => {
+                let is_wanted = |name: &str| self.setup.tags.iter().any(|tag| tag.name == name);
+                let lines = tags.into_iter().zip(values.series);
+                let lines = lines.filter(|(name, _)| is_wanted(name));
+                self.lines = lines
+                    .map(|(name, series)| Line::new(name, series))
+                    .collect();
+                self.problem = None;
+            }
+            Ok(_) => self.problem = Some("the source has sent something else".to_owned()),
+            Err(error) => self.problem = Some(error),
+        }
+    }
+
+    pub(crate) fn line(&self, name: &str) -> Option<&Line> {
+        self.lines.iter().find(|line| line.name == name)
+    }
+
+    /// The units in the chart, in the order of the tags. Each has a scale of its own.
+    pub(crate) fn units(&self) -> Vec<&str> {
+        let mut units = Vec::new();
+        for tag in &self.setup.tags {
+            let line = self.line(&tag.name);
+            let series = line.and_then(|line| line.series.as_ref());
+            if let Some(series) = series
+                && !units.contains(&series.unit.as_str())
+            {
+                units.push(series.unit.as_str());
+            }
+        }
+        units
+    }
+
+    /// The lines with this unit, with the numbers of their colours.
+    pub(crate) fn lines_with(&self, unit: &str) -> impl Iterator<Item = (usize, &Line)> {
+        self.setup.tags.iter().filter_map(move |tag| {
+            let line = self.line(&tag.name)?;
+            let series = line.series.as_ref()?;
+            (series.unit == unit).then_some((tag.color, line))
+        })
+    }
+
+    /// What the tab says.
+    pub(crate) fn title(&self) -> String {
+        let last_part = |tag: &ChartTag| {
+            let part = tag.name.rsplit('/').find(|part| !part.is_empty());
+            part.unwrap_or(&tag.name).to_owned()
+        };
+        match &self.setup.tags[..] {
+            [] => "Chart".to_owned(),
+            [tag] => last_part(tag),
+            [tag, others @ ..] => format!("{} and {} more", last_part(tag), others.len()),
+        }
+    }
+}
+
+impl From<Setup> for Chart {
+    fn from(setup: Setup) -> Self {
+        Self {
+            setup,
+            ..Self::default()
+        }
+    }
+}
+
+impl Setup {
+    /// Whether everything is in the limits. It could come from a file that something else has changed.
+    pub(crate) fn is_valid(&self) -> bool {
+        let is_new = |(index, tag): (usize, &ChartTag)| {
+            let before = &self.tags[..index];
+            let is_known = |other: &ChartTag| other.name == tag.name || other.color == tag.color;
+            tag.color < MAX_LINES && !before.iter().any(is_known)
+        };
+        let request = ValuesRequest {
+            tags: vec![String::new()],
+            from: self.from,
+            to: self.to,
+            points: 1,
+        };
+        request.check().is_ok() && self.tags.iter().enumerate().all(is_new)
+    }
+}
+
+impl Line {
+    fn new(name: String, series: Option<Series>) -> Self {
+        let mut pieces = vec![Vec::new()];
+        let mut extremes: Option<(f64, f64)> = None;
+        let values = series.iter().flat_map(|series| {
+            let values = series.low.iter().zip(&series.high);
+            series.times.iter().zip(values)
+        });
+        for (time, (low, high)) in values {
+            let time = *time as f64;
+            if low.is_nan() || high.is_nan() {
+                pieces.push(Vec::new());
+                continue;
+            }
+            extremes = Some(match extremes {
+                Some((lowest, highest)) => (lowest.min(*low), highest.max(*high)),
+                None => (*low, *high),
+            });
+            let Some(piece) = pieces.last_mut() else {
+                continue;
+            };
+            let last = piece.last().map(|point: &PlotPoint| point.y);
+            if low.to_bits() == high.to_bits() {
+                piece.push(PlotPoint::new(time, *low));
+            } else {
+                // The nearer one first, which leaves out needless lines up and down.
+                let is_high_nearer =
+                    last.is_some_and(|last| (last - high).abs() < (last - low).abs());
+                let (first, second) = if is_high_nearer {
+                    (high, low)
+                } else {
+                    (low, high)
+                };
+                piece.push(PlotPoint::new(time, *first));
+                piece.push(PlotPoint::new(time, *second));
+            }
+        }
+        pieces.retain(|piece| !piece.is_empty());
+        Self {
+            name,
+            series,
+            pieces,
+            extremes,
+        }
+    }
+
+    /// The lowest and highest value at a time. `None` if nothing was measured then.
+    pub(crate) fn at(&self, time: Time) -> Option<(f64, f64)> {
+        let series = self.series.as_ref()?;
+        let next = series.times.partition_point(|other| *other <= time);
+        let index = next.checked_sub(1)?;
+        let (low, high) = (*series.low.get(index)?, *series.high.get(index)?);
+        (!low.is_nan() && !high.is_nan()).then_some((low, high))
+    }
+}
+
+#[cfg(test)]
+#[path = "chart_tests.rs"]
+mod chart_tests;

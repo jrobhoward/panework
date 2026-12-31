@@ -1,0 +1,47 @@
+#![allow(non_snake_case)]
+
+use super::*;
+
+fn request(from: i64) -> ValuesRequest {
+    ValuesRequest {
+        tags: vec!["a".to_owned()],
+        from,
+        to: from + 10,
+        points: 5,
+    }
+}
+
+#[test]
+fn needs____while_waiting____nothing_then_the_latest() {
+    let mut fetch = Fetch::default();
+    assert!(fetch.needs(&request(1)));
+    fetch.asked(7, request(1));
+
+    assert!(!fetch.needs(&request(2)));
+    assert!(!fetch.needs(&request(3)));
+    assert_eq!(fetch.answered(&7), Some(&request(1)));
+
+    assert!(!fetch.needs(&request(1)));
+    assert!(fetch.needs(&request(3)));
+}
+
+#[test]
+fn answered____another_request____is_ignored() {
+    let mut fetch = Fetch::default();
+    fetch.asked(7, request(1));
+
+    assert_eq!(fetch.answered(&6), None);
+
+    assert!(fetch.is_waiting());
+}
+
+#[test]
+fn restart____while_waiting____asks_again_and_ignores_the_old_answer() {
+    let mut fetch = Fetch::default();
+    fetch.asked(7, request(1));
+
+    fetch.restart();
+
+    assert!(fetch.needs(&request(1)));
+    assert_eq!(fetch.answered(&7), None);
+}

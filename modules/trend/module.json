@@ -1,0 +1,15 @@
+{
+  "manifest_version": 1,
+  "id": "modshell.trend",
+  "version": "0.1.0",
+  "abi": 1,
+  "requires": [
+    { "service": "historian.source", "version": "^1.0" },
+    { "service": "shell.status", "version": "^1.0" }
+  ],
+  "contributes": {
+    "commands": [{ "id": "trend.new", "title": "New chart", "shortcut": "Mod+T" }],
+    "menus": [{ "path": "File/New chart", "command": "trend.new" }],
+    "panels": [{ "id": "trend.chart", "title": "Chart", "dock": "center", "many": true }]
+  }
+}

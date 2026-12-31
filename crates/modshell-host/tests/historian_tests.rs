@@ -10,10 +10,13 @@ use std::fs;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use egui::{Context, Event, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
+use egui::{Context, Event, Pos2, RawInput, Rect, Shape, UiBuilder, pos2, vec2};
 use modshell_host::{Catalogue, Panel, StandardCommand, StateDir, Trust};
 use modshell_testing::{ModulesDir, button, click};
+use serde_json::Value;
 use tempfile::TempDir;
+
+const NEW_CHART: &str = "trend.chart#1";
 
 /// Looks at what others select and drop. Its saved state says what that was.
 const LISTENER: &str = r#"{ "manifest_version": 1, "id": "listener", "version": "1.0.0", "abi": 1,
@@ -25,6 +28,7 @@ const BOILER: Pos2 = pos2(120.0, 65.0);
 const PRESSURE: Pos2 = pos2(120.0, 90.0);
 /// Where the tests put the panels.
 const TAGS: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(300.0, 800.0));
+const CHART: Rect = Rect::from_min_max(pos2(300.0, 0.0), pos2(1200.0, 600.0));
 const LISTENER_AT: Rect = Rect::from_min_max(pos2(300.0, 600.0), pos2(1200.0, 800.0));
 
 struct Window {
@@ -32,17 +36,24 @@ struct Window {
     catalogue: Catalogue,
     panels: BTreeMap<String, (Panel, Rect)>,
     time: f64,
+    /// How much was painted in the last frame.
+    vertices: usize,
     state: TempDir,
     _modules: ModulesDir,
 }
 
 impl Window {
     fn new() -> Self {
+        Self::with_state(TempDir::new().unwrap())
+    }
+
+    /// With what the modules have saved there.
+    fn with_state(state: TempDir) -> Self {
         let modules = ModulesDir::new()
             .with_module("source")
             .with_module("tags")
+            .with_module("trend")
             .with_module_as("listener", "crashy", LISTENER);
-        let state = TempDir::new().unwrap();
         let ctx = Context::default();
         let dir = Some(StateDir::new(state.path()));
         Self {
@@ -50,6 +61,7 @@ impl Window {
             ctx,
             panels: BTreeMap::new(),
             time: 0.0,
+            vertices: 0,
             state,
             _modules: modules,
         }
@@ -77,6 +89,11 @@ impl Window {
             }
             self.catalogue.show_drag();
         });
+        let meshes = output.shapes.iter().map(|clipped| match &clipped.shape {
+            Shape::Mesh(mesh) => mesh.vertices.len(),
+            _ => 0,
+        });
+        self.vertices = meshes.sum();
         output.drop_without_applying_deltas();
         self.catalogue.deliver_changes();
         for (panel, _) in self.panels.values() {
@@ -121,8 +138,30 @@ impl Window {
 
     /// What the listener has seen last.
     fn seen(&self) -> String {
+        self.saved("listener")
+    }
+
+    /// The saved state of a module.
+    fn saved(&self, module: &str) -> String {
         self.catalogue.save();
-        fs::read_to_string(self.state.path().join("module-listener.state")).unwrap_or_default()
+        let file = format!("module-{module}.state");
+        fs::read_to_string(self.state.path().join(file)).unwrap_or_default()
+    }
+
+    /// The names of the tags in a chart, in order.
+    fn chart_tags(&self, panel_id: &str) -> Vec<String> {
+        let charts: Value = serde_json::from_str(&self.saved("modshell.trend")).unwrap();
+        let tags = charts[panel_id]["tags"].as_array().unwrap().iter();
+        let names = tags.map(|tag| tag["name"].as_str().unwrap().to_owned());
+        names.collect()
+    }
+
+    /// Runs the command for a new chart, and shows it.
+    fn open_chart(&mut self) {
+        self.catalogue.run_command("trend.new").unwrap();
+        self.settle();
+        assert_eq!(self.catalogue.take_panels_to_show(), [NEW_CHART]);
+        self.open(NEW_CHART, CHART);
     }
 }
 
@@ -167,4 +206,76 @@ fn tags____search____leaves_what_matches() {
     window.drag(BOILER, LISTENER_AT.center());
 
     assert_eq!(window.seen(), r#"dropped "Weather/Humidity""#);
+}
+
+#[test]
+fn trend____tags_are_dropped____are_drawn() {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+    window.open_chart();
+    let empty = window.vertices;
+
+    window.drag(BOILER, CHART.center());
+
+    let names = ["Pressure", "Temperature", "Water level"];
+    let names = names.map(|name| format!("Line 1/Boiler/{name}"));
+    assert_eq!(window.chart_tags(NEW_CHART), names);
+    let title = window.catalogue.own_title(NEW_CHART);
+    assert_eq!(title.as_deref(), Some("Pressure and 2 more"));
+    // Each of the lines has hundreds of values.
+    assert!(window.vertices > empty + 3000);
+}
+
+#[test]
+fn trend____new_chart____has_the_selected_tags() {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+    window.click(PRESSURE);
+
+    window.open_chart();
+
+    let expected = ["Line 1/Boiler/Pressure"];
+    assert_eq!(window.chart_tags(NEW_CHART), expected);
+}
+
+#[test]
+fn trend____panel_is_closed____chart_is_forgotten() {
+    let mut window = Window::new();
+    window.open_chart();
+
+    window.panels.remove(NEW_CHART);
+    window.catalogue.close_panel(NEW_CHART);
+    window.settle();
+
+    assert_eq!(window.saved("modshell.trend"), "{}");
+}
+
+#[test]
+fn trend____state_is_impossible____starts_without_charts() {
+    let state = TempDir::new().unwrap();
+    let nothing = r#"{"trend.chart#1":{"tags":[],"from":5,"to":5}}"#;
+    fs::write(state.path().join("module-modshell.trend.state"), nothing).unwrap();
+    let mut window = Window::with_state(state);
+
+    // Opens as an empty chart.
+    window.open(NEW_CHART, CHART);
+
+    assert!(window.chart_tags(NEW_CHART).is_empty());
+}
+
+#[test]
+fn trend____program_starts_again____charts_are_the_same() {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+    window.click(PRESSURE);
+    window.open_chart();
+    let saved = window.saved("modshell.trend");
+    let state = window.state;
+
+    let mut window = Window::with_state(state);
+    window.open(NEW_CHART, CHART);
+
+    assert_eq!(window.saved("modshell.trend"), saved);
+    // It has asked for the values again.
+    assert!(window.vertices > 1000);
 }

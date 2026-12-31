@@ -1,0 +1,157 @@
+#![allow(non_snake_case)]
+
+use super::*;
+
+fn chart(tags: &[&str]) -> Chart {
+    let mut chart = Chart::new(10_000 * SECOND);
+    assert_eq!(chart.add(tags.iter().copied()), 0);
+    chart
+}
+
+fn series(unit: &str, values: &[(f64, f64)]) -> Series {
+    Series {
+        unit: unit.to_owned(),
+        is_reduced: false,
+        times: (10..).step_by(10).take(values.len()).collect(),
+        low: values.iter().map(|(low, _)| *low).collect(),
+        high: values.iter().map(|(_, high)| *high).collect(),
+    }
+}
+
+fn answer(chart: &mut Chart, series: Vec<Option<Series>>) {
+    let tags = chart.wanted(1).unwrap().tags;
+    chart.show(tags, Ok(Values { series }));
+}
+
+fn colors(chart: &Chart) -> Vec<(&str, usize)> {
+    let tags = chart.setup().tags.iter();
+    tags.map(|tag| (tag.name.as_str(), tag.color)).collect()
+}
+
+#[test]
+fn add____after_one_was_removed____others_keep_their_colours() {
+    let mut chart = chart(&["a", "b", "c"]);
+
+    chart.remove("b");
+    chart.add(["c", "d"]);
+
+    assert_eq!(colors(&chart), [("a", 0), ("c", 2), ("d", 1)]);
+}
+
+#[test]
+fn add____more_than_there_are_colours____says_how_many_are_missing() {
+    let names: Vec<String> = (0..10).map(|number| number.to_string()).collect();
+    let mut chart = chart(&[]);
+
+    let left_out = chart.add(names.iter().map(String::as_str));
+
+    assert_eq!(left_out, 2);
+    assert_eq!(chart.setup().tags.len(), MAX_LINES);
+}
+
+#[test]
+fn show____gaps____break_the_line() {
+    let mut chart = chart(&["a"]);
+    let gap = (f64::NAN, f64::NAN);
+
+    let values = [gap, (1.0, 1.0), (3.0, 3.0), gap, gap, (2.0, 2.0)];
+    answer(&mut chart, vec![Some(series("m", &values))]);
+
+    let line = chart.line("a").unwrap();
+    let lengths: Vec<usize> = line.pieces.iter().map(Vec::len).collect();
+    assert_eq!(lengths, [2, 1]);
+    assert_eq!(line.extremes, Some((1.0, 3.0)));
+}
+
+#[test]
+fn show____lowest_and_highest____begin_with_the_nearer_one() {
+    let mut chart = chart(&["a"]);
+
+    answer(
+        &mut chart,
+        vec![Some(series("m", &[(1.0, 5.0), (2.0, 6.0), (0.0, 1.0)]))],
+    );
+
+    let piece = &chart.line("a").unwrap().pieces[0];
+    let values: Vec<f64> = piece.iter().map(|point| point.y).collect();
+    assert_eq!(values, [1.0, 5.0, 6.0, 2.0, 1.0, 0.0]);
+}
+
+#[test]
+fn at____time____is_the_last_value_before() {
+    let mut chart = chart(&["a"]);
+    let gap = (f64::NAN, f64::NAN);
+    answer(&mut chart, vec![Some(series("m", &[(1.0, 2.0), gap]))]);
+
+    let line = chart.line("a").unwrap();
+
+    let values = [9, 10, 19, 20, 99].map(|time| line.at(time));
+    assert_eq!(
+        values,
+        [None, Some((1.0, 2.0)), Some((1.0, 2.0)), None, None]
+    );
+}
+
+#[test]
+fn units____several_tags____are_in_order_without_unknown_ones() {
+    let mut chart = chart(&["a", "b", "c", "d"]);
+
+    let [bar, celsius] = ["bar", "°C"].map(|unit| Some(series(unit, &[(1.0, 1.0)])));
+    answer(&mut chart, vec![bar.clone(), celsius, None, bar]);
+
+    assert_eq!(chart.units(), ["bar", "°C"]);
+    let colors: Vec<usize> = chart.lines_with("bar").map(|(color, _)| color).collect();
+    assert_eq!(colors, [0, 3]);
+}
+
+#[test]
+fn show____tag_was_removed_meanwhile____stays_away() {
+    let mut chart = chart(&["a", "b"]);
+    let tags = chart.wanted(1).unwrap().tags;
+    chart.remove("a");
+
+    let one = || Some(series("m", &[(1.0, 1.0)]));
+    let series = vec![one(), one()];
+    chart.show(tags, Ok(Values { series }));
+
+    assert!(chart.line("a").is_none());
+    assert!(chart.line("b").is_some());
+}
+
+#[test]
+fn show____error_or_nonsense____keeps_the_old_values() {
+    let mut chart = chart(&["a"]);
+    answer(&mut chart, vec![Some(series("m", &[(1.0, 1.0)]))]);
+
+    answer(&mut chart, vec![]);
+    assert!(chart.problem.is_some());
+    chart.show(vec!["a".to_owned()], Err("no connection".to_owned()));
+
+    assert_eq!(chart.problem.as_deref(), Some("no connection"));
+    assert!(chart.line("a").is_some());
+}
+
+#[test]
+fn is_valid____setups____only_possible_ones() {
+    let good = chart(&["a", "b"]).setup().clone();
+    let with = |change: fn(&mut Setup)| {
+        let mut setup = good.clone();
+        change(&mut setup);
+        setup.is_valid()
+    };
+
+    assert!(good.is_valid());
+    assert!(!with(|setup| setup.to = setup.from));
+    assert!(!with(|setup| setup.tags[1].color = 0));
+    assert!(!with(|setup| setup.tags[1].color = MAX_LINES));
+    assert!(!with(|setup| setup.tags[1].name = "a".to_owned()));
+}
+
+#[test]
+fn title____tags____is_short() {
+    let titles = [&[][..], &["Line 1/Tank/Level"], &["Tank/", "b", "c"]];
+
+    let titles = titles.map(|tags| chart(tags).title());
+
+    assert_eq!(titles, ["Chart", "Level", "Tank and 2 more"]);
+}
