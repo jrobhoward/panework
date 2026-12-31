@@ -86,6 +86,9 @@ Notable changes to modshell. The format follows
 - `cluster`: a module that keeps a connection to each node of a cluster of bulkhead, and tells other modules how they are.
   It says when a node is gone or back, and when another one is the primary. It reads the contacts file of
   `bulkhead shell`, which is chosen on its page in the options. Building it needs Rust 1.99.
+- `topology`: a panel with the nodes of a cluster of bulkhead. It shows which one is the primary, who hears whom, how far
+  the standby is behind, the apps of each node, and the last events. The primary can hand over to the standby, after a
+  question.
 - `cluster-data`: what the modules for a cluster say to each other, as a library for them.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - `modshell_sdk::testing`, with the feature `testing`: a harness with which a module tests its panels in its own

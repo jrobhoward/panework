@@ -1,0 +1,17 @@
+{
+  "manifest_version": 1,
+  "id": "modshell.topology",
+  "version": "0.1.0",
+  "abi": 1,
+  "requires": [
+    { "service": "bulkhead.cluster", "version": "^1.0" },
+    { "service": "shell.dialogs", "version": "^1.0" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "topology.switch-over", "title": "Switch the primary over", "panel": "topology.main" }
+    ],
+    "menus": [{ "path": "Cluster/Switch the primary over…", "command": "topology.switch-over" }],
+    "panels": [{ "id": "topology.main", "title": "Topology" }]
+  }
+}

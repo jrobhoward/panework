@@ -17,6 +17,7 @@ exclude = [
     "modules/source",
     "modules/table",
     "modules/tags",
+    "modules/topology",
     "modules/trend",
 ]
 
