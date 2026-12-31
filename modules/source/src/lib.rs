@@ -4,10 +4,15 @@
 //! calculated values since 2020, and a Postgres database with the tables of the crate `historian-postgres`. The user
 //! chooses on the module's page in the shell's window with options.
 //!
+//! In addition, another thread can follow the current values of a node of bulkhead. They stay in memory. Each answer has
+//! the stored values first, and then those that came in after them.
+//!
 //! A thread finds the values, since that can take a while. Requests wait in line there.
 #![forbid(unsafe_code)]
 
+mod bulkhead;
 mod keychain;
+mod live;
 mod postgres;
 mod reduce;
 mod settings;
@@ -20,9 +25,12 @@ use std::sync::Arc;
 use historian_data::{Message, SERVICE, TAGS, VALUES, ValuesRequest};
 use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
 use modshell_sdk::{Host, Reply, ServiceError, StateError, UiModule, export_module};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
+use crate::bulkhead::Follower;
 use crate::keychain::{Keychain, SystemKeychain};
+use crate::live::Live;
 use crate::settings::{Choice, Page, Settings};
 use crate::worker::{Connection, News, Subject, Worker};
 
@@ -37,19 +45,26 @@ struct Source {
     worker: Option<Worker>,
     /// How the connection is. `None` if there is none to be had.
     connection: Option<Connection>,
+    /// The values from the node of bulkhead since the start. Shared with the threads.
+    live: Arc<Mutex<Live>>,
+    follower: Option<Follower>,
+    /// How the connection to the node is. `None` if there should be none.
+    node: Option<Connection>,
+    /// What the status line says.
+    said: String,
     /// Requests that the worker has not answered yet, by number.
     waiting: HashMap<u64, Reply>,
     /// How many requests there were.
     count: u64,
 }
 
-/// What is saved.
 impl Default for Source {
     fn default() -> Self {
         Self::new(Arc::new(SystemKeychain))
     }
 }
 
+/// What is saved.
 #[derive(Serialize, Deserialize)]
 struct State {
     version: u32,
@@ -63,9 +78,9 @@ impl UiModule for Source {
             return;
         }
         let choice = CentralPanel::default().show(ui, |ui| {
-            let connection = self.connection.as_ref();
+            let connections = (self.connection.as_ref(), self.node.as_ref());
             let area = ScrollArea::vertical().auto_shrink(false);
-            area.show(ui, |ui| self.page.show(ui, &self.settings, connection))
+            area.show(ui, |ui| self.page.show(ui, &self.settings, connections))
                 .inner
         });
         if let Some(choice) = choice.inner {
@@ -87,6 +102,18 @@ impl UiModule for Source {
     }
 
     fn woken(&mut self, host: &Host) {
+        while let Some(news) = self.follower.as_ref().and_then(Follower::next) {
+            match news {
+                bulkhead::News::Connection(connection) => {
+                    self.node = Some(connection);
+                    self.say(host);
+                }
+                bulkhead::News::Tags => {
+                    // Fails only if nobody uses the service.
+                    let _ = host.service_changed(SERVICE);
+                }
+            }
+        }
         while let Some(worker) = &self.worker {
             match worker.next() {
                 Ok(Some(News::Answer(number, answer))) => {
@@ -133,6 +160,10 @@ impl Source {
             page: Page::default(),
             worker: None,
             connection: None,
+            live: Arc::default(),
+            follower: None,
+            node: None,
+            said: String::new(),
             waiting: HashMap::new(),
             count: 0,
         }
@@ -142,6 +173,7 @@ impl Source {
         self.count += 1;
         let number = self.count;
         self.waiting.insert(number, reply);
+        self.follow_node(host);
         self.worker(None, host).ask(number, subject);
     }
 
@@ -149,47 +181,89 @@ impl Source {
         self.worker.get_or_insert_with(|| {
             let host = host.clone();
             let wake = move || host.request_repaint();
-            Worker::new(&self.settings, password, Arc::clone(&self.keychain), wake)
+            let (keychain, live) = (Arc::clone(&self.keychain), Arc::clone(&self.live));
+            Worker::new(&self.settings, password, keychain, live, wake)
         })
+    }
+
+    /// Starts to follow the node, if that should be done and is not yet.
+    fn follow_node(&mut self, host: &Host) {
+        let settings = &self.settings.bulkhead;
+        if settings.enabled && self.follower.is_none() {
+            let host = host.clone();
+            let wake = move || host.request_repaint();
+            self.follower = Some(Follower::new(settings, Arc::clone(&self.live), wake));
+            self.node = Some(Connection::Connecting);
+        }
     }
 
     /// Takes the values from somewhere else. Those who wait get an error, and ask again since the service has changed.
     fn change(&mut self, choice: Choice, host: &Host) {
-        self.settings = choice.settings;
-        self.worker = None;
-        self.waiting.clear();
-        self.connection = None;
-        say(host, "");
-        self.worker(choice.password, host);
+        match choice {
+            Choice::Stored {
+                origin,
+                postgres,
+                password,
+            } => {
+                self.settings.origin = origin;
+                self.settings.postgres = postgres;
+                self.worker = None;
+                self.waiting.clear();
+                self.connection = None;
+                self.worker(password, host);
+            }
+            Choice::Current(bulkhead) => {
+                self.settings.bulkhead = bulkhead;
+                // In this order, so that the old thread can't add anything afterwards.
+                self.follower = None;
+                *self.live.lock() = Live::default();
+                self.node = None;
+            }
+        }
+        self.follow_node(host);
+        self.say(host);
         // Fails only if nobody uses the service.
         let _ = host.service_changed(SERVICE);
     }
 
     fn follow(&mut self, connection: Connection, host: &Host) {
-        match &connection {
-            Connection::Connecting => {}
-            Connection::Connected { .. } => {
-                if matches!(self.connection, Some(Connection::Missing { .. })) {
-                    say(host, "");
+        let before = self.connection.replace(connection);
+        self.say(host);
+        match &self.connection {
+            Some(Connection::Connected { .. }) => {
+                if matches!(before, Some(Connection::Missing { .. })) {
                     // Whoever has asked meanwhile got an error.
                     let _ = host.service_changed(SERVICE);
                 }
             }
-            Connection::Missing { tries_again, .. } => {
-                say(host, &format!("Historian: {connection}"));
-                if !tries_again {
-                    // Only other settings can help. Without the page, the user still sees the status line.
-                    let _ = host.show_panel(PAGE);
-                }
+            Some(Connection::Missing {
+                tries_again: false, ..
+            }) => {
+                // Only other settings can help. Without the page, the user still sees the status line.
+                let _ = host.show_panel(PAGE);
             }
+            _ => {}
         }
-        self.connection = Some(connection);
     }
-}
 
-/// Without the status line, the settings page still says it.
-fn say(host: &Host, text: &str) {
-    let _ = host.set_status(text);
+    /// Has the status line say which connections are missing.
+    fn say(&mut self, host: &Host) {
+        let connections = [("Historian", &self.connection), ("bulkhead", &self.node)];
+        let missing = connections
+            .into_iter()
+            .filter_map(|(name, connection)| match connection {
+                Some(connection @ Connection::Missing { .. }) => {
+                    Some(format!("{name}: {connection}"))
+                }
+                _ => None,
+            });
+        let text = missing.collect::<Vec<_>>().join(" ");
+        if text != self.said {
+            // Without the status line, the settings page still says it.
+            let _ = host.set_status(&text);
+            self.said = text;
+        }
+    }
 }
 
 export_module!(Source);

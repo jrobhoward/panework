@@ -7,6 +7,7 @@ pub(crate) type Sample = (Time, Option<f64>);
 /// than `points`. It never holds many more than that.
 #[derive(Debug)]
 pub(crate) struct Reducer {
+    from: Time,
     points: usize,
     parts: Parts,
     is_reduced: bool,
@@ -25,6 +26,7 @@ impl Reducer {
     /// The range must not be empty, and `points` is at least 1.
     pub(crate) fn new(from: Time, to: Time, points: usize) -> Self {
         Self {
+            from,
             points,
             parts: Parts::new(from, to, points),
             is_reduced: false,
@@ -35,11 +37,14 @@ impl Reducer {
     /// Adds a value of the range. Its time comes after that of the last one.
     pub(crate) fn add(&mut self, (time, value): Sample) {
         let value = value.unwrap_or(f64::NAN);
-        let point = Point {
+        self.add_point(Point {
             time,
             low: value,
             high: value,
-        };
+        });
+    }
+
+    fn add_point(&mut self, point: Point) {
         if self.is_reduced {
             self.merge(point);
         } else {
@@ -51,6 +56,23 @@ impl Reducer {
                 }
             }
         }
+    }
+
+    /// Adds what the range has already, before anything else. It has to be the answer to a request for the same range and
+    /// as many points, without values after it. Returns the last value before the range.
+    pub(crate) fn add_series(&mut self, series: &Series) -> Option<Sample> {
+        self.is_reduced = series.is_reduced;
+        let mut before = None;
+        let values = series.low.iter().zip(&series.high);
+        for (time, (low, high)) in series.times.iter().zip(values) {
+            let (time, low, high) = (*time, *low, *high);
+            if time < self.from {
+                before = Some((time, Some(low).filter(|low| !low.is_nan())));
+            } else {
+                self.add_point(Point { time, low, high });
+            }
+        }
+        before
     }
 
     /// Adds a point to the part of the range that it is in.

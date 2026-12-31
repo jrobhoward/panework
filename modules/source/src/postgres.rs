@@ -5,7 +5,6 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use historian_data::Message as _;
 use historian_postgres::{ReadError, Reader, Settings};
 use tokio::runtime::Builder;
 use tokio::select;
@@ -193,17 +192,22 @@ impl Desk<'_> {
                     continue;
                 }
             };
-            let answer = match subject {
-                Subject::Tags => reader.tags().await.map(|tags| tags.encode()),
+            let outlet = self.outlet;
+            let answered = match subject {
+                Subject::Tags => {
+                    let tags = reader.tags().await;
+                    tags.map(|tags| outlet.send_tags(number, tags))
+                }
                 Subject::Values(request) => {
-                    reader.values(&request).await.map(|values| values.encode())
+                    let values = reader.values(&request).await;
+                    values.map(|values| outlet.send_values(number, &request, values))
                 }
             };
-            let problem = answer.as_ref().err().cloned();
-            let answer = answer.map_err(|problem| problem.to_string());
-            self.outlet.send(News::Answer(number, answer));
-            if let Some(problem) = problem.filter(|problem| !problem.is_connected()) {
-                return Some(problem);
+            if let Err(problem) = answered {
+                outlet.send(News::Answer(number, Err(problem.to_string())));
+                if !problem.is_connected() {
+                    return Some(problem);
+                }
             }
         }
     }

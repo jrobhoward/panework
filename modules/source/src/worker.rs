@@ -4,12 +4,14 @@ use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use historian_data::{Message, TagList, Time, Values, ValuesRequest};
+use historian_data::{Message, TagList, Values, ValuesRequest};
+use parking_lot::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+use crate::bulkhead::now;
 use crate::keychain::Keychain;
+use crate::live::Live;
 use crate::postgres::{self, Access};
 use crate::settings::{Origin, Settings};
 use crate::simulation::Simulation;
@@ -86,18 +88,20 @@ pub(crate) struct Worker {
 pub(crate) struct Ended;
 
 impl Worker {
-    /// `password` is one that the user has just entered. Otherwise the keychain is asked if one is needed. Calls `wake`
-    /// on the thread whenever there is something new.
+    /// `password` is one that the user has just entered. Otherwise the keychain is asked if one is needed. The answers
+    /// go on with what is in `live`. Calls `wake` on the thread whenever there is something new.
     pub(crate) fn new(
         settings: &Settings,
         password: Option<String>,
         keychain: Arc<dyn Keychain>,
+        live: Arc<Mutex<Live>>,
         wake: impl Fn() + Send + 'static,
     ) -> Self {
         let (questions, next_questions) = unbounded_channel();
         let (sender, news) = mpsc::channel();
         let outlet = Outlet {
             news: Some(sender),
+            live,
             wake: Box::new(wake),
         };
         let settings = settings.clone();
@@ -130,10 +134,23 @@ impl Worker {
 pub(crate) struct Outlet {
     /// `None` only at the very end.
     news: Option<Sender<News>>,
+    /// What has come in since the program started.
+    live: Arc<Mutex<Live>>,
     wake: Box<dyn Fn() + Send>,
 }
 
 impl Outlet {
+    pub(crate) fn send_tags(&self, number: u64, mut tags: TagList) {
+        self.live.lock().add_tags(&mut tags);
+        self.send(News::Answer(number, Ok(tags.encode())));
+    }
+
+    /// `values` are the stored ones.
+    pub(crate) fn send_values(&self, number: u64, request: &ValuesRequest, mut values: Values) {
+        self.live.lock().add_values(request, &mut values);
+        self.send(News::Answer(number, Ok(values.encode())));
+    }
+
     pub(crate) fn send(&self, news: News) {
         // Nobody wants the news if there are other settings now. The thread ends when it looks for the next question.
         let _ = self.news.as_ref().map(|sender| sender.send(news));
@@ -153,10 +170,10 @@ impl Drop for Outlet {
 fn calculate(mut questions: UnboundedReceiver<Question>, outlet: &Outlet) {
     let simulation = Simulation::new();
     while let Some((number, subject)) = questions.blocking_recv() {
-        let answer = match subject {
+        match subject {
             Subject::Tags => {
                 let tags = simulation.tags();
-                TagList { tags }.encode()
+                outlet.send_tags(number, TagList { tags });
             }
             Subject::Values(request) => {
                 let points = usize::try_from(request.points).unwrap_or(1).max(1);
@@ -164,17 +181,10 @@ fn calculate(mut questions: UnboundedReceiver<Question>, outlet: &Outlet) {
                 let tags = request.tags.iter();
                 let series = tags.map(|tag| simulation.series(tag, range, points, now()));
                 let series = series.collect();
-                Values { series }.encode()
+                outlet.send_values(number, &request, Values { series });
             }
-        };
-        outlet.send(News::Answer(number, Ok(answer)));
+        }
     }
-}
-
-fn now() -> Time {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    let micros = since.map(|since| since.as_micros()).unwrap_or_default();
-    Time::try_from(micros).unwrap_or_default()
 }
 
 #[cfg(test)]

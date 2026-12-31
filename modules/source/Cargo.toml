@@ -18,15 +18,19 @@ historian-data = { path = "../../libs/historian-data", version = "0.1.0" }
 historian-postgres = { path = "../../libs/historian-postgres", version = "0.1.0" }
 keyring = "4"
 modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
+parking_lot = "0.12"
 rustbridge = "3.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+# Without encryption, since that would bring in root certificates under a licence that `deny.toml` does not have.
+ureq = { version = "3.6", default-features = false }
 
 [dev-dependencies]
 modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
 postgres-testing = { path = "../../libs/postgres-testing", version = "0.1.0" }
 proptest = "1"
+rstest = "0.26"
 
 # The same as in the shell's workspace.
 [lints.rust]

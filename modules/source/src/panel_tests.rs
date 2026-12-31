@@ -3,15 +3,17 @@
 
 use std::sync::atomic::Ordering;
 
-use historian_data::{SECOND, TagList, Values};
+use historian_data::{SECOND, TagList, Time, Values};
 use modshell_sdk::egui::{Key, Modifiers};
 use modshell_sdk::testing::{Harness, TestPanel};
 use postgres_testing::{Server, USER};
 
 use super::*;
+use crate::bulkhead::bulkhead_tests::{TAG, TestNode};
 use crate::keychain::keychain_tests::TestKeychain;
 
 const DATABASE: &str = "A Postgres database";
+const NODE: &str = "Go on with current values from a node of bulkhead";
 const CALCULATED: &str = "A made-up plant. Its values are calculated";
 
 /// With a keychain of its own. The one of the user is none of the tests' business.
@@ -145,6 +147,99 @@ fn page____unencrypted_connection_to_another_computer____has_a_warning() {
     page.click("Encrypted");
 
     assert!(!page.shows(warning) && page.shows("Certificates"));
+}
+
+/// Has the page follow this node.
+fn follow(test: &mut Harness<Source>, address: &str) {
+    let mut page = test.panel(PAGE);
+    if page.widget(NODE).on == Some(false) {
+        page.click(NODE);
+    }
+    enter(&mut page, "Address", address);
+    page.click("Connect to bulkhead");
+}
+
+#[test]
+fn page____node_of_bulkhead____its_values_go_on_after_the_others() {
+    let node = TestNode::new();
+    let mut test = harness();
+    let calculated = tag_names(&mut test).len();
+
+    follow(&mut test, &node.address());
+    // One time for the settings, and one for the new tag.
+    assert_eq!(test.take_changes(), [SERVICE]);
+    test.wait_until(|test| test.take_changes() == [SERVICE]);
+    assert!(test.panel(PAGE).shows("Connected."));
+    let names = tag_names(&mut test);
+    let request = ValuesRequest {
+        tags: vec![names[0].clone(), TAG.to_owned()],
+        from: 0,
+        to: Time::from(i32::MAX) * SECOND,
+        points: 1,
+    };
+    let values = Values::decode(&ask(&mut test, VALUES, &request.encode()).unwrap()).unwrap();
+
+    assert_eq!(names.len(), calculated + 1);
+    assert!(names.is_sorted() && names.contains(&TAG.to_owned()));
+    assert_eq!(values.series[1].as_ref().unwrap().low, [100.0]);
+
+    // It is turned off without another click.
+    test.panel(PAGE).click(NODE);
+    assert_eq!(tag_names(&mut test).len(), calculated);
+}
+
+#[test]
+fn page____node_is_not_there____says_why_and_the_rest_goes_on() {
+    let mut test = harness();
+
+    // Nobody listens on this port.
+    follow(&mut test, "127.0.0.1:1");
+    test.wait_until(|test| test.status().is_some());
+
+    let status = test.status().unwrap();
+    assert!(
+        status.starts_with("bulkhead: The node can't be reached:"),
+        "{status}"
+    );
+    assert!(test.panel(PAGE).shows("Trying again."));
+    assert!(tag_names(&mut test).len() > 10);
+    let state = test.save();
+
+    let mut test = harness();
+    test.restore(&state).unwrap();
+    // It starts with the first request.
+    tag_names(&mut test);
+    test.wait_until(|test| test.status().is_some());
+    assert_eq!(test.panel(PAGE).widget("Address").value, "127.0.0.1:1");
+}
+
+#[test]
+fn page____both_connections_are_missing____status_line_has_both() {
+    let mut test = harness();
+
+    follow(&mut test, "https://localhost");
+    connect(&mut test, 1, "");
+    let count =
+        |test: &mut Harness<Source>| test.status().map_or(0, |text| text.matches(": ").count());
+    test.wait_until(|test| count(test) >= 3);
+
+    let status = test.status().unwrap();
+    assert!(status.contains("Historian: No connection"), "{status}");
+    let problem = "bulkhead: Encrypted connections are not possible yet.";
+    assert!(status.ends_with(problem), "{status}");
+}
+
+#[test]
+fn page____node_on_another_computer____has_a_warning() {
+    let mut test = harness();
+    let warning = "The connection is not encrypted";
+    let mut page = test.panel(PAGE);
+
+    page.click(NODE);
+    assert!(!page.shows(warning));
+    enter(&mut page, "Address", "plant-7:8080");
+
+    assert!(page.shows(warning));
 }
 
 #[test]

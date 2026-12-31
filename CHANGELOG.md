@@ -77,6 +77,8 @@ Notable changes to modshell. The format follows
   each point of a chart. If the connection to the database is lost, it says so and tries again. Its password is kept in
   the keychain of the system, and the connection can be encrypted. `docs/POSTGRES.md` has the tables, and a tool that
   fills them with made-up values.
+- `source` can also follow the current values of a node of bulkhead, over HTTP. They go on after the stored ones, with a
+  gap while the node or a device is away. `docs/BULKHEAD.md` has more.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - `modshell_sdk::testing`, with the feature `testing`: a harness with which a module tests its panels in its own
   directory, without the shell, a library or a window. Widgets are found by their text. The test answers for other

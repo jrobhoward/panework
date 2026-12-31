@@ -7,7 +7,8 @@ use crate::keychain::keychain_tests::TestKeychain;
 fn next____calculated_values____answers_have_the_numbers_of_the_questions() {
     let (wake, woken) = mpsc::channel();
     let keychain = Arc::new(TestKeychain::default());
-    let worker = Worker::new(&Settings::default(), None, keychain, move || {
+    let live = Arc::default();
+    let worker = Worker::new(&Settings::default(), None, keychain, live, move || {
         let _ = wake.send(());
     });
     let request = ValuesRequest {
@@ -44,6 +45,7 @@ fn drop____outlet____is_closed_before_it_wakes() {
     let (wake, woken) = mpsc::channel();
     let outlet = Outlet {
         news: Some(sender),
+        live: Arc::default(),
         wake: Box::new(move || {
             let _ = wake.send(news.try_recv().unwrap_err());
         }),

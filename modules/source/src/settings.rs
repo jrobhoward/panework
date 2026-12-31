@@ -6,6 +6,7 @@ use historian_postgres::Settings as Postgres;
 use modshell_sdk::egui::{Button, DragValue, Grid, TextEdit, Ui};
 use serde::{Deserialize, Serialize};
 
+use crate::bulkhead;
 use crate::worker::Connection;
 
 /// What is saved.
@@ -15,6 +16,8 @@ pub(crate) struct Settings {
     pub(crate) origin: Origin,
     /// Kept while the values are calculated.
     pub(crate) postgres: Postgres,
+    /// Where current values come from, in addition to those.
+    pub(crate) bulkhead: bulkhead::Settings,
 }
 
 /// Where the values come from.
@@ -32,26 +35,47 @@ pub(crate) enum Origin {
 pub(crate) struct Page {
     /// What the user has entered so far. `None` if it is the same as the settings.
     draft: Option<Settings>,
+    /// The same for the node.
+    node: Option<bulkhead::Settings>,
     /// Never saved with the settings, since those are not encrypted.
     password: String,
 }
 
-/// What should count from now on.
-pub(crate) struct Choice {
-    pub(crate) settings: Settings,
-    /// `None` if the user has not entered one.
-    pub(crate) password: Option<String>,
+/// What should count from now on. Everything else stays as it is.
+pub(crate) enum Choice {
+    Stored {
+        origin: Origin,
+        postgres: Postgres,
+        /// `None` if the user has not entered one.
+        password: Option<String>,
+    },
+    Current(bulkhead::Settings),
 }
 
 impl Page {
-    /// Draws the page, and returns what the user has chosen, once that should count.
+    /// Draws the page, and returns what the user has chosen, once that should count. The connections are the one to the
+    /// database and the one to the node.
     pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        settings: &Settings,
+        (stored, current): (Option<&Connection>, Option<&Connection>),
+    ) -> Option<Choice> {
+        let stored = self.stored(ui, settings, stored);
+        ui.add_space(8.0);
+        ui.separator();
+        stored.or(self.current(ui, &settings.bulkhead, current))
+    }
+
+    fn stored(
         &mut self,
         ui: &mut Ui,
         settings: &Settings,
         connection: Option<&Connection>,
     ) -> Option<Choice> {
         let mut draft = self.draft.take().unwrap_or_else(|| settings.clone());
+        // That is none of its business.
+        draft.bulkhead.clone_from(&settings.bulkhead);
         ui.label("Where the values come from");
         let calculated = ui.radio_value(
             &mut draft.origin,
@@ -75,12 +99,47 @@ impl Page {
         }
         if is_wanted {
             let password = mem::take(&mut self.password);
-            return Some(Choice {
-                settings: draft,
+            return Some(Choice::Stored {
+                origin: draft.origin,
+                postgres: draft.postgres,
                 password: Some(password).filter(|password| !password.is_empty()),
             });
         }
         self.draft = (draft != *settings).then_some(draft);
+        None
+    }
+
+    fn current(
+        &mut self,
+        ui: &mut Ui,
+        settings: &bulkhead::Settings,
+        connection: Option<&Connection>,
+    ) -> Option<Choice> {
+        let mut draft = self.node.take().unwrap_or_else(|| settings.clone());
+        let title = "Go on with current values from a node of bulkhead";
+        let is_on = ui.checkbox(&mut draft.enabled, title);
+        let mut is_wanted = is_on.changed() && settings.enabled && !draft.enabled;
+        if draft.enabled {
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let label = ui.label("Address");
+                let field = TextEdit::singleline(&mut draft.address);
+                ui.add(field.hint_text("localhost:8080"))
+                    .labelled_by(label.id);
+            });
+            if !draft.is_local() {
+                ui.label("The connection is not encrypted, so others in the network can read the values.");
+            }
+            ui.add_space(8.0);
+            is_wanted |= ui.add(Button::new("Connect to bulkhead")).clicked();
+            if draft == *settings {
+                ui.label(connection.map_or_else(String::new, ToString::to_string));
+            }
+        }
+        if is_wanted {
+            return Some(Choice::Current(draft));
+        }
+        self.node = (draft != *settings).then_some(draft);
         None
     }
 }

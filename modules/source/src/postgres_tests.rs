@@ -5,6 +5,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::Instant;
 
+use historian_data::Message as _;
 use historian_data::{TagList, Values, ValuesRequest};
 use postgres_testing::{Server, USER};
 
@@ -38,7 +39,7 @@ impl Fixture {
         settings.postgres.user = USER.to_owned();
         let (wake, woken) = mpsc::channel();
         let (password, keychain) = (password.map(str::to_owned), Arc::clone(keychain));
-        let worker = Worker::new(&settings, password, keychain, move || {
+        let worker = Worker::new(&settings, password, keychain, Arc::default(), move || {
             let _ = wake.send(());
         });
         Self { worker, woken }
