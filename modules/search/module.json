@@ -17,6 +17,7 @@
       }
     ],
     "menus": [{ "path": "Edit/Search notes", "command": "search.open" }],
-    "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }]
+    "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }],
+    "settings": [{ "id": "search.settings", "title": "Search" }]
   }
 }

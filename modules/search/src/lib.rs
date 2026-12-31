@@ -1,6 +1,7 @@
 //! A modshell module: a search field and its results. Built with egui 0.35, unlike the shell.
 //!
-//! It gets the notes from the service `notes.store`. It does not link to the module that provides it.
+//! It gets the notes from the service `notes.store`. It does not link to the module that provides it. Whether upper and
+//! lower case letters are different can be set in the shell's window with options.
 
 use std::mem;
 
@@ -8,14 +9,17 @@ use modshell_sdk::egui::{
     Button, CentralPanel, ScrollArea, Sense, TextEdit, TextStyle, TextWrapMode, Ui,
 };
 use modshell_sdk::{
-    CallError, Host, SelectionItem, StandardCommand, UiModule, export_module, kind,
+    CallError, Host, SelectionItem, StandardCommand, StateError, UiModule, export_module, kind,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const STORE: &str = "notes.store";
+/// Version of the saved state. A later one may look different.
+const STATE_VERSION: u32 = 1;
 
 #[derive(Default)]
 struct Search {
+    settings: Settings,
     query: String,
     /// Whether the search field should take the focus when it is drawn next.
     focus_field: bool,
@@ -25,6 +29,20 @@ struct Search {
     selected: Option<u64>,
     /// Why the last result could not be opened.
     error: Option<String>,
+}
+
+/// What the user can set.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Settings {
+    /// Whether upper and lower case letters are different.
+    match_case: bool,
+}
+
+/// What is saved.
+#[derive(Serialize, Deserialize)]
+struct State {
+    version: u32,
+    settings: Settings,
 }
 
 /// The notes from the last time they were asked for.
@@ -51,6 +69,8 @@ impl UiModule for Search {
                 // Without it, only the menu item is missing.
                 let _ = host.set_available_commands(panel_id, &[StandardCommand::Find]);
                 self.results(ui, host);
+            } else if panel_id == "search.settings" {
+                self.settings_page(ui);
             } else {
                 ui.label(format!("The search module has no panel {panel_id:?}."));
             }
@@ -73,9 +93,38 @@ impl UiModule for Search {
         let note = items.iter().find(|item| item.kind == "notes.note");
         self.selected = note.and_then(|note| serde_json::from_slice(&note.data).ok());
     }
+
+    fn save_state(&mut self) -> Vec<u8> {
+        let state = State {
+            version: STATE_VERSION,
+            settings: self.settings,
+        };
+        // Can't fail for these types. An empty result would leave the old state in place.
+        serde_json::to_vec(&state).unwrap_or_default()
+    }
+
+    fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError> {
+        let state: State = serde_json::from_slice(state).map_err(StateError::new)?;
+        if state.version != STATE_VERSION {
+            let reason = format!("it has the unknown version {}", state.version);
+            return Err(StateError::new(reason));
+        }
+        self.settings = state.settings;
+        Ok(())
+    }
 }
 
 impl Search {
+    /// A page in the shell's window with options. A change counts at once.
+    fn settings_page(&mut self, ui: &mut Ui) {
+        let match_case = &mut self.settings.match_case;
+        let changed = ui.checkbox(match_case, "Tell upper from lower case");
+        if changed.changed() {
+            // The panel is drawn again after this.
+            self.cache = None;
+        }
+    }
+
     fn results(&mut self, ui: &mut Ui, host: &Host) {
         let field = TextEdit::singleline(&mut self.query)
             .hint_text("Search the notes")
@@ -96,7 +145,7 @@ impl Search {
                 return;
             }
         };
-        cache.search(&self.query);
+        cache.search(&self.query, self.settings);
         let (total, found) = (cache.notes.len(), cache.found.len());
         ui.weak(format!("{found} of {total} notes"));
         if let Some(error) = &self.error {
@@ -169,19 +218,26 @@ impl Cache {
     }
 
     /// Finds the notes again, if the query is another one.
-    fn search(&mut self, query: &str) {
+    fn search(&mut self, query: &str, settings: Settings) {
         if self.query != query {
-            self.found = find(&self.notes, query);
+            self.found = find(&self.notes, query, settings);
             query.clone_into(&mut self.query);
         }
     }
 }
 
-/// Indices of the notes that contain every word of the query, in any case.
-fn find(notes: &[Note], query: &str) -> Vec<usize> {
-    let query = query.to_lowercase();
+/// Indices of the notes that contain every word of the query.
+fn find(notes: &[Note], query: &str, settings: Settings) -> Vec<usize> {
+    let normalize = |text: &str| {
+        if settings.match_case {
+            text.to_owned()
+        } else {
+            text.to_lowercase()
+        }
+    };
+    let query = normalize(query);
     let matches = |note: &Note| {
-        let text = note.text.to_lowercase();
+        let text = normalize(&note.text);
         query.split_whitespace().all(|word| text.contains(word))
     };
     let found = notes.iter().enumerate().filter(|(_, note)| matches(note));

@@ -2660,6 +2660,16 @@ impl Window {
     }
 }
 
+impl Window {
+    /// Chooses a page in the window with options. A tab can have the same title, but is drawn before that.
+    fn choose_page(&mut self, title: &str) {
+        let texts = self.texts();
+        let entry = texts.iter().rfind(|(text, _)| text == title);
+        self.click(entry.unwrap().1.center());
+        self.wait();
+    }
+}
+
 /// The options that are saved, as they are in the file.
 fn saved_appearance(window: &Window) -> String {
     let state = window.shell.state.as_ref().unwrap();
@@ -2760,6 +2770,8 @@ fn window_with_pages() -> Window {
     window
 }
 
+/// The corner of a settings page, in the window with options as it opens first.
+const PAGE: Pos2 = pos2(267.0, 161.0);
 /// The button of the test module that makes it panic, in its settings page.
 const CRASH: Pos2 = pos2(297.0, 213.0);
 
@@ -2873,6 +2885,47 @@ fn options____closed_while_the_page_asks____answer_does_not_open_them_again() {
 
     assert!(!is_asked(&mut window));
     assert!(!window.shell.options.is_open());
+}
+
+/// What the gate of phase 14 asks for, except for looking at it.
+#[test]
+fn options____pages_on_two_egui_versions____are_kept_and_change_the_panels() {
+    let state = TempDir::new().unwrap();
+    let modules = ModulesDir::new().with_module("notes").with_module("search");
+    let mut window = Window::with_state(modules, Some(StateDir::new(state.path())));
+    window.click(EDITOR);
+    window.type_text("Coffee");
+    window.command("search.open");
+    window.type_text("coffee");
+    let saved = |module: &str| {
+        let file = state.path().join(format!("module-modshell.{module}.state"));
+        let saved = fs::read_to_string(file).unwrap_or_default();
+        serde_json::from_str::<serde_json::Value>(&saved).unwrap_or_default()["settings"].clone()
+    };
+    let frames = |window: &Window, panel_id: &str| {
+        let panel = window.shell.panels.created[panel_id].as_ref();
+        panel.unwrap().frames()
+    };
+
+    window.key(Key::Comma, Modifiers::COMMAND);
+    window.wait();
+    window.choose_page("Notes");
+    let before = frames(&window, "notes.main");
+    // The right end of the slider.
+    window.click(PAGE + vec2(103.0, 36.0));
+    window.wait();
+    assert!(frames(&window, "notes.main") > before);
+    window.choose_page("Search");
+    let before = frames(&window, "search.results");
+    // The check box.
+    window.click(PAGE + vec2(20.0, 18.0));
+    window.wait();
+    assert!(frames(&window, "search.results") > before);
+    let window = window.restart();
+
+    assert_eq!(saved("notes")["text_size"], 40);
+    assert_eq!(saved("search")["match_case"], true);
+    assert_eq!(window.tabs(), ["notes.main", "search.results"]);
 }
 
 /// What a person does for the gate of phase 13, except for looking at it.

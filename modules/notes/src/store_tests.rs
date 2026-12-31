@@ -52,7 +52,8 @@ fn delete_selected____only_note____leaves_none() {
     assert_eq!(store.selected(), None);
     assert!(texts(&store).is_empty());
     // Also after a restart.
-    let (mut store, _) = Store::restore(&store.save(&Tabs::default())).unwrap();
+    let saved = store.save(&Tabs::default(), &Settings::default());
+    let (mut store, ..) = Store::restore(&saved).unwrap();
     assert_eq!(store.selected(), None);
     store.add();
     assert_eq!(store.selected(), Some(1));
@@ -72,24 +73,28 @@ fn delete_selected____none_selected____keeps_all() {
 fn restore____saved____gives_the_same_notes() {
     let mut before = store(&["a", "bé\n2", ""]);
     before.select(2);
-
     let mut tabs = Tabs::default();
     tabs.open("t".to_owned(), 3);
+    let settings = serde_json::from_str(r#"{ "text_size": 20 }"#).unwrap();
 
-    let (after, tabs) = Store::restore(&before.save(&tabs)).unwrap();
+    let saved = before.save(&tabs, &settings);
+    let (after, tabs, settings_after) = Store::restore(&saved).unwrap();
 
     assert_eq!(tabs.find(3), Some("t"));
     assert_eq!(texts(&after), ["a", "bé\n2", ""]);
     assert_eq!(after.selected(), Some(2));
+    assert_eq!(settings_after, settings);
 }
 
 #[test]
 fn restore____selected_note_is_missing____selects_another() {
     let state = br#"{ "version": 1, "selected": 9, "notes": [{ "id": 4, "text": "a" }] }"#;
 
-    let (mut store, _) = Store::restore(state).unwrap();
+    let (mut store, _, settings) = Store::restore(state).unwrap();
 
     assert_eq!(store.selected_text().unwrap(), "a");
+    // This state is from before there were settings.
+    assert_eq!(settings, Settings::default());
 }
 
 #[test]

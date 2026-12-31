@@ -58,7 +58,7 @@ Notable changes to modshell. The format follows
 - `Tools/Options…`, or Ctrl+Comma (Command on macOS), opens a window with options: light, dark or as the system, and the
   size of the interface. Both are saved.
 - Modules can add pages to that window, with `settings` in the manifest. They are drawn like panels. `Host::show_panel`
-  opens the window at such a page.
+  opens the window at such a page. `notes` has a page for the size of the text, and `search` one for upper and lower case.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.
 - `trend`: a module that shows the values of tags as charts, with a time axis in local time. A chart takes tags that are

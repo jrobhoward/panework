@@ -23,11 +23,16 @@
 //! The command `notes.save-as` saves the selected note as a text file. The user chooses the place in the system's
 //! dialog. The file gets the text that the note has at that time, without changes in a tab that are not saved.
 //!
+//! # Settings
+//!
+//! The module has a page in the shell's window with options, for the size of the text in notes.
+//!
 //! # Drag and drop
 //!
 //! Text that is dropped on the editor of the panel `notes.main` is added to the end of the note, and so is what text files contain.
 
 mod file;
+mod settings;
 mod store;
 mod tabs;
 
@@ -41,11 +46,14 @@ use modshell_sdk::{
     UiModule, commands, dialogs, export_module, kind,
 };
 
+use crate::settings::Settings;
 use crate::store::Store;
 use crate::tabs::Tabs;
 
 /// The panel that lists all notes.
 const MAIN: &str = "notes.main";
+/// The page in the shell's window with options.
+const SETTINGS: &str = "notes.settings";
 /// The kind of item that a selected note is.
 const NOTE: &str = "notes.note";
 
@@ -53,6 +61,7 @@ const NOTE: &str = "notes.note";
 struct Notes {
     store: Store,
     tabs: Tabs,
+    settings: Settings,
     /// The panel whose editor should take the focus when it is drawn next.
     focus_editor: Option<String>,
     /// The note that the shell was told is selected.
@@ -73,6 +82,8 @@ impl UiModule for Notes {
                 self.editor(panel_id, ui, host);
                 self.drop_zone(ui, host);
             });
+        } else if panel_id == SETTINGS {
+            CentralPanel::default().show(ui, |ui| self.settings.page(ui));
         } else {
             CentralPanel::default().show(ui, |ui| self.tab(panel_id, ui, host));
         }
@@ -163,11 +174,12 @@ impl UiModule for Notes {
     }
 
     fn save_state(&mut self) -> Vec<u8> {
-        self.store.save(&self.tabs)
+        self.store.save(&self.tabs, &self.settings)
     }
 
     fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError> {
-        (self.store, self.tabs) = Store::restore(state).map_err(StateError::new)?;
+        let restored = Store::restore(state).map_err(StateError::new)?;
+        (self.store, self.tabs, self.settings) = restored;
         Ok(())
     }
 }
@@ -301,6 +313,7 @@ impl Notes {
             let size = ui.available_size();
             let editor = TextEdit::multiline(&mut text)
                 .id(id)
+                .font(self.settings.font())
                 .hint_text("Type a note")
                 .desired_width(f32::INFINITY);
             let editor = ui.add_sized(size, editor);
@@ -416,6 +429,7 @@ impl Notes {
         // Keeps undo and the cursor separate for each note.
         let id = ui.make_persistent_id(("editor", note));
         self.undo(panel_id, ui, id);
+        let font = self.settings.font();
         let Some(text) = self.store.selected_text() else {
             ui.weak("No note is selected.");
             return;
@@ -427,6 +441,7 @@ impl Notes {
             let size = ui.available_size();
             let editor = TextEdit::multiline(text)
                 .id(id)
+                .font(font)
                 .hint_text("Type a note")
                 .desired_width(f32::INFINITY);
             let editor = ui.add_sized(size, editor);

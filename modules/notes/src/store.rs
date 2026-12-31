@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Settings;
 use crate::tabs::Tabs;
 
 /// Version of the saved state. A later one may look different.
@@ -30,13 +31,16 @@ pub(crate) struct Entry<'a> {
 }
 
 #[derive(Serialize, Deserialize)]
-struct State<T> {
+struct State<T, S> {
     version: u32,
     selected: Option<u64>,
     notes: T,
     /// Which note is open in which panel. Older states have none.
     #[serde(default)]
     tabs: BTreeMap<String, u64>,
+    /// Older states have none.
+    #[serde(default)]
+    settings: S,
 }
 
 impl Default for Store {
@@ -70,12 +74,12 @@ impl Store {
         Some(&note?.text)
     }
 
-    /// Replaces the text of a note, if it exists.
     /// The title that `list` shows for a note.
     pub(crate) fn title(&self, id: u64) -> Option<String> {
         self.text(id).map(title)
     }
 
+    /// Replaces the text of a note, if it exists.
     pub(crate) fn set_text(&mut self, id: u64, text: String) {
         if let Some(note) = self.notes.iter_mut().find(|note| note.id == id) {
             note.text = text;
@@ -124,19 +128,20 @@ impl Store {
         self.selected = next.map(|note| note.id);
     }
 
-    pub(crate) fn save(&self, tabs: &Tabs) -> Vec<u8> {
+    pub(crate) fn save(&self, tabs: &Tabs, settings: &Settings) -> Vec<u8> {
         let state = State {
             version: STATE_VERSION,
             selected: self.selected,
             notes: &self.notes,
             tabs: tabs.notes(),
+            settings,
         };
         // Can't fail for these types. An empty result would leave the old state in place.
         serde_json::to_vec(&state).unwrap_or_default()
     }
 
-    pub(crate) fn restore(state: &[u8]) -> Result<(Self, Tabs), String> {
-        let state: State<Vec<Note>> =
+    pub(crate) fn restore(state: &[u8]) -> Result<(Self, Tabs, Settings), String> {
+        let state: State<Vec<Note>, Settings> =
             serde_json::from_slice(state).map_err(|error| error.to_string())?;
         if state.version != STATE_VERSION {
             return Err(format!("it has the unknown version {}", state.version));
@@ -153,7 +158,7 @@ impl Store {
             selected: selected.or(ids.first().copied()),
         };
         let tabs = Tabs::restore(state.tabs, &store);
-        Ok((store, tabs))
+        Ok((store, tabs, state.settings.checked()))
     }
 }
 
