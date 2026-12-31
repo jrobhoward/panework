@@ -25,6 +25,7 @@ from the keyboard. Nobody has gone through its gate yet. Phase 13 passed on Linu
 and `table` are a historian with calculated values. Phase 14 passed on Linux: options with
 pages of modules, light and dark, and a file with the name and icon of the program. The tasks of phase 15 (historian on
 Postgres) are done, and its gate was measured on Linux without a window. Nobody has tried it in a window yet.
+Phase 16 (a test harness for modules) has been started.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the commands below as that changes.
 
 ## Working through the plan

@@ -690,7 +690,8 @@ historian that shows whether the phases before were good enough. `docs/NETBEANS.
 | 13 | Historian with made-up data |
 | 14 | Options window with pages from modules, themes, name and icon |
 | 15 | Historian on Postgres |
-| 16 | Live values and alarms from bulkhead |
+| 16 | A harness, with which a module can be tested without the shell |
+| 17 | Live values and alarms from bulkhead |
 
 What is left of phases 5 and 8 waits, unless the historian needs it. Phase 9 is optional. As before, the designs are
 starting points, and nothing below was tried unless it says so.
@@ -833,7 +834,33 @@ is under one second. Stopping the database never freezes the shell.
 optimization. `FINDINGS.md` has both. Nobody has tried it in a window yet (`docs/LINUX.md`, rows 51 to 55), and macOS
 and Windows were not run.
 
-### Phase 16: live values and alarms from bulkhead
+### Phase 16: a test harness for modules
+A module can be built without the shell, and its own tests check its logic. They can't check its panels, since only the
+shell can make a `Host`. Such tests are in `crates/modshell-host/tests` today. They need the built library, and click at
+fixed pixels. Whoever writes a module in another repository has nothing of the kind.
+
+- [ ] `modshell_sdk::testing`, behind the feature `testing`. A `Harness` runs a module in the process of the test, without
+      a library, a window or the shell. It gets the manifest and a saved state. Input and output take the same way as
+      in the shell, so events that don't get through there don't get through here. A panel is only drawn for the same
+      reasons as in the shell.
+- [ ] Panels and settings pages are used by the text that they show, not by position: "click on 30 days". It comes from
+      what was painted, and from what egui tells screen readers.
+- [ ] Stand-ins for services of other modules, which answer at once, later or not at all. The harness keeps what the
+      module does with the shell: the selection, drags, dialogs, the status line, commands, titles and panels to show.
+- [ ] A test can wait for a thread of the module, and ask the module's own services.
+- [ ] It works with egui 0.35 and 0.38. `notes`, `search`, `tags`, `trend`, `table` and `source` have tests with it,
+      each in its own directory.
+- [ ] The harness and the shell refuse and allow the same things. The same steps run in both, with one list of results.
+- [ ] `docs/TESTING.md` says which kind of test is for what, and how an app with its modules in one workspace can use
+      them.
+
+**Gate:** each module with a panel has tests of it in its own directory that need no shell, no library and no pixel
+positions. Mistakes put into the modules on purpose make them fail, among them a panel that is not drawn again after a
+change. The time that the tests take is measured and reported.
+
+**Later:** pictures of panels in such tests, and helpers for tests with real libraries outside of this repository.
+
+### Phase 17: live values and alarms from bulkhead
 bulkhead's `scada` example serves current values over HTTP and has alarms. Nothing was found in it that stores old
 values.
 
