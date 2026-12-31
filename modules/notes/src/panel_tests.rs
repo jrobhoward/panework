@@ -151,6 +151,8 @@ fn drop____text____is_added_to_the_note() {
 
     assert!(panel.drop_at(editor, &[SelectionItem { kind, data }]));
 
+    assert_eq!(panel.widget(EDITOR).value, "Buy milk\nand bread");
+    panel.check_current();
     assert_eq!(last(&mut test), "Buy milk\nand bread");
 }
 

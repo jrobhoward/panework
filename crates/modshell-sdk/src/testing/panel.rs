@@ -190,6 +190,31 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
         self.screen().text()
     }
 
+    /// Draws the panel once more without a reason, and checks that it shows the same as before.
+    ///
+    /// Otherwise the user would see something old, until something else happens. The module has to call
+    /// `request_repaint` of egui or [`Host::request_repaint`](crate::Host::request_repaint) after the last change. This
+    /// compares texts and what is known of widgets, but neither lines nor colours.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the panel shows something else now.
+    pub fn check_current(&mut self) {
+        let before = self.screen().clone();
+        let view = self.harness.views.get_mut(&self.id);
+        view.expect("the panel is not open").drawn = None;
+        self.harness.time += FRAME;
+        self.harness.draw(&self.id, Vec::new());
+        let after = self.screen();
+        assert!(
+            before.shows_the_same(after),
+            "the panel {} has shown something old:\n{}\n\nNow it shows:\n{}",
+            self.id,
+            before.text(),
+            after.text()
+        );
+    }
+
     /// How many frames the module has drawn for this panel. The number stays the same while nothing happens, unless
     /// the module asks for a new frame all the time.
     #[must_use]

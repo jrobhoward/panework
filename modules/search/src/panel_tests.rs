@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use modshell_sdk::ServiceError;
+use modshell_sdk::egui::pos2;
 use modshell_sdk::testing::Harness;
 
 use super::*;
@@ -24,6 +25,7 @@ fn with_notes() -> Harness<Search> {
     let mut test = harness();
     test.serve(STORE, |method, _| match method {
         "list" => Ok(NOTES.as_bytes().to_vec()),
+        "select" => Ok(b"null".to_vec()),
         _ => Err(ServiceError::new("no such method")),
     });
     test
@@ -98,4 +100,54 @@ fn panel____no_notes_to_be_had____says_why() {
         test.panel(PANEL)
             .shows("The notes can't be searched: expected")
     );
+}
+
+#[test]
+fn click____note____is_opened_in_the_other_module() {
+    let mut test = with_notes();
+    test.panel(PANEL).click("Dentist");
+    // There is no such command yet.
+    let problem = "The note can't be opened: not found.";
+    assert!(test.panel(PANEL).shows(problem));
+
+    test.allow_command("notes.show");
+    test.panel(PANEL).click("Dentist");
+
+    assert_eq!(test.take_commands(), ["notes.show"]);
+    assert!(!test.panel(PANEL).shows(problem));
+}
+
+#[test]
+fn drag____note____is_a_note_and_a_text() {
+    let mut test = with_notes();
+
+    let dragged = test.panel(PANEL).drag("Dentist", pos2(400.0, 500.0));
+
+    let dragged = dragged.unwrap();
+    assert_eq!(dragged.label, "Dentist");
+    let items = dragged.items.iter();
+    let items: Vec<_> = items
+        .map(|item| (item.kind.as_str(), &item.data[..]))
+        .collect();
+    assert_eq!(
+        items,
+        [
+            ("notes.note", &b"2"[..]),
+            (kind::TEXT, b"Dentist\nOn Thursday")
+        ]
+    );
+}
+
+#[test]
+fn select____note_in_another_module____is_highlighted() {
+    let mut test = with_notes();
+    assert_eq!(test.panel(PANEL).widget("Dentist").on, Some(false));
+
+    test.select(&[SelectionItem {
+        kind: "notes.note".to_owned(),
+        data: b"2".to_vec(),
+    }]);
+
+    assert_eq!(test.panel(PANEL).widget("Dentist").on, Some(true));
+    assert_eq!(test.panel(PANEL).widget("Shopping").on, Some(false));
 }

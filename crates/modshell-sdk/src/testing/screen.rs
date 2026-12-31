@@ -64,6 +64,13 @@ impl Screen {
         texts.filter(|text| text.clip.contains(text.rect.center()))
     }
 
+    /// Whether the texts and widgets are the same.
+    pub(super) fn shows_the_same(&self, other: &Self) -> bool {
+        let texts = self.texts().map(|text| (&text.text, text.rect));
+        let others = other.texts().map(|text| (&text.text, text.rect));
+        self.widgets == other.widgets && texts.eq(others)
+    }
+
     /// All that can be read, in the order in which it was painted.
     pub(super) fn text(&self) -> String {
         let texts: Vec<&str> = self.texts().map(|text| text.text.as_str()).collect();

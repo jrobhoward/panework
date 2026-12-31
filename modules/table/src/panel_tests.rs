@@ -99,6 +99,20 @@ fn panel____no_values_to_be_had____asks_again_only_for_the_user() {
     assert!(test.panel(PANEL).shows("3 rows"));
 }
 
+/// This happens only with a mistake in the manifest. The user should see it all the same.
+#[test]
+fn panel____service_is_not_required____says_so() {
+    let manifest = include_str!("../module.json").replace("historian.source", "historian.other");
+    let mut test = Harness::<Table>::new(&manifest);
+    test.panel(PANEL);
+
+    test.select(&[view()]);
+
+    let mut panel = test.panel(PANEL);
+    assert!(panel.shows("There are no new values: not found."));
+    panel.check_current();
+}
+
 #[test]
 fn restore____saved_view____shows_the_values_again() {
     let mut test = with_values();

@@ -330,6 +330,13 @@ fn panel____changed_by_a_thread____is_drawn_again_only_if_asked_for() {
     test.module.count.store(1, Ordering::Release);
     test.settle();
     assert!(test.panel("test.main").shows("0 of others"));
+    let old = failure(|| test.panel("test.main").check_current());
+    assert!(
+        old.contains("0 of others") && old.contains("1 of others"),
+        "{old}"
+    );
+    test.panel("test.main").check_current();
+    test.module.count.store(2, Ordering::Release);
 
     let host = test.host.clone();
     let refused = thread::spawn(move || {
@@ -339,7 +346,7 @@ fn panel____changed_by_a_thread____is_drawn_again_only_if_asked_for() {
     assert_eq!(refused.join().unwrap(), Err(CallError::WrongThread));
     test.settle();
     let panel = test.panel("test.main");
-    assert!(panel.shows("1 of others") && panel.shows("woken"));
+    assert!(panel.shows("2 of others") && panel.shows("woken"));
 }
 
 #[test]

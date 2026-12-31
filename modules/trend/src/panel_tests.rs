@@ -15,7 +15,7 @@ fn harness() -> Harness<Trend> {
     Harness::new(include_str!("../module.json"))
 }
 
-/// Has two values for each tag.
+/// Has three values for each tag. The second one is in the middle, and goes on until the end.
 fn answer(method: &str, request: &[u8]) -> Result<Vec<u8>, ServiceError> {
     assert_eq!(method, VALUES);
     let request = ValuesRequest::decode(request).unwrap();
@@ -23,9 +23,13 @@ fn answer(method: &str, request: &[u8]) -> Result<Vec<u8>, ServiceError> {
         Some(Series {
             unit: "bar".to_owned(),
             is_reduced: false,
-            times: vec![request.from, request.to],
-            low: vec![1.0, 2.0],
-            high: vec![1.0, 2.0],
+            times: vec![
+                request.from,
+                i64::midpoint(request.from, request.to),
+                request.to,
+            ],
+            low: vec![1.0, 3.0, 2.0],
+            high: vec![1.0, 3.0, 2.0],
         })
     });
     let series = series.collect();
@@ -141,6 +145,25 @@ fn click____length____asks_for_that_much_once_it_has_an_answer() {
     assert_eq!(selected(&test).to, second.to);
 }
 
+/// The legend is drawn before the plot, so it needs another frame.
+#[test]
+fn hover____plot____legend_shows_the_value_there() {
+    let mut test = with_chart(true);
+    let mut panel = test.panel(FIRST);
+    let middle = panel.rect().center();
+    assert!(panel.shows("3 bar"));
+
+    // In the first half, the value is another one.
+    panel.hover_at(middle - vec2(200.0, 0.0));
+    assert!(panel.shows("1 bar"), "{}", panel.text());
+    panel.check_current();
+
+    let title = panel.widget(PRESSURE).rect.center();
+    panel.hover_at(title);
+    assert!(panel.shows("3 bar"));
+    panel.check_current();
+}
+
 #[test]
 fn wheel_and_drag____on_the_plot____change_the_time_range() {
     let mut test = with_chart(true);
@@ -150,11 +173,13 @@ fn wheel_and_drag____on_the_plot____change_the_time_range() {
     let before = selected(&test);
 
     test.panel(FIRST).scroll_at(place, vec2(0.0, 100.0));
+    test.panel(FIRST).check_current();
     test.panel(FIRST).drag_at(place, place);
     let zoomed = selected(&test);
     test.panel(FIRST).drag_at(place, place + vec2(200.0, 0.0));
     let moved = selected(&test);
 
+    test.panel(FIRST).check_current();
     assert!(before.from < zoomed.from && zoomed.to < before.to);
     assert!(moved.from < zoomed.from);
 }
@@ -175,6 +200,22 @@ fn values____not_to_be_had____are_asked_for_again_only_by_the_user() {
     let request = test.requests().remove(0);
     test.answer(request.id, answer(&request.method, &request.request));
     assert!(!test.panel(FIRST).shows("There are no new values"));
+}
+
+/// This happens only with a mistake in the manifest. The user should see it all the same.
+#[test]
+fn values____service_is_not_required____says_so() {
+    let manifest = include_str!("../module.json").replace("historian.source", "historian.other");
+    let mut test = Harness::<Trend>::new(&manifest);
+    test.select(&[tag(PRESSURE)]);
+
+    test.command("trend.new");
+
+    assert!(
+        test.panel(FIRST)
+            .shows("There are no new values: not found.")
+    );
+    test.panel(FIRST).check_current();
 }
 
 #[test]
