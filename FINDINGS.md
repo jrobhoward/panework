@@ -246,6 +246,18 @@ window. Pictures of the panels were looked at.
   there now while the pointer is in the panel.
 - With 10,000 alarms, a movement of the pointer in the harness took 1.9 ms at p99 in a release build, for three frames.
 
+Later, the app `recorder` of bulkhead (branch `feature/scada-recorder`) wrote the values to Postgres 18.7, and `source`
+read both the database and the node:
+
+- A chart of 40 seconds and one of 15 minutes showed the stored values and the current ones as one line. While the node
+  was killed, both had a gap.
+- A value written to the device was in Postgres as a step, and raised its alarm.
+- Postgres was stopped for six seconds without a warning. All values of that time were there afterwards.
+- A picture showed a mistake in `trend`. If a value was the same for long and then changed at once, all of the time
+  before was filled with colour. The crate for plots draws points that are closer than a pixel as an area, and connects
+  areas with areas. Turning that off made a chart with 8 lines take 9.8 ms at p99 instead of 2.9 ms. Now only points
+  that are close to each other are drawn that way, which took 2.8 ms.
+
 Not tried: more than one node or device, a node on another computer, and a node that answers slowly.
 
 ## Tests of modules

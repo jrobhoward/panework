@@ -866,15 +866,15 @@ change. The time that the tests take is measured and reported.
 **Later:** pictures of panels in such tests, and helpers for tests with real libraries outside of this repository.
 
 ### Phase 17: live values and alarms from bulkhead
-**State:** done except for the first task, which the project owner decides about. So the gate is met only in part:
-values don't get into Postgres. The rest was tried on Linux with a real node, in tests and pictures without a window.
-Nobody has tried it in a window yet (`docs/LINUX.md`, rows 56 to 59). `docs/BULKHEAD.md` says how it works.
+**State:** the tasks are done, and the gate was met on Linux with a real node and Postgres, in a test and pictures
+without a window. Nobody has tried it in a window yet (`docs/LINUX.md`, rows 56 to 60). `docs/BULKHEAD.md` says how it
+works.
 
 bulkhead's `scada` example serves current values over HTTP and has alarms. Nothing was found in it that stores old
 values.
 
-- [ ] An app for bulkhead that writes each change to Postgres. It belongs in the bulkhead repository, so the project
-      owner decides about it.
+- [x] An app for bulkhead that writes each change to Postgres: `examples/scada/recorder` in the bulkhead repository. It is
+      in the branch `feature/scada-recorder`, which was not merged or pushed when this was written.
 - [x] `source` follows the current values through `GET /scada/points`. A chart shows them after the stored ones, as
       one line. HTTP is enough for a start. The answers have no times, hold all points, and leave out everything but
       whole numbers from 0 to 65535 (seen in the code of `hmi`, bulkhead cecab07). So a value has the time at which it
