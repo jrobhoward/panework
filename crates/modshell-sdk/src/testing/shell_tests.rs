@@ -1,0 +1,375 @@
+//! What a module does with the shell and with other modules.
+#![allow(non_snake_case)]
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+
+use rstest::rstest;
+
+use crate::egui::{CentralPanel, Pos2, Rect, Ui, pos2, vec2};
+use crate::status_line::{NoticeLevel, was_cancelled};
+use crate::testing::{DialogChoice, DialogContent, Harness};
+use crate::{
+    CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
+    StandardCommand, UiModule, dialogs,
+};
+
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 1,
+    "requires": [{ "service": "peer.words", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.0" },
+        { "service": "shell.dialogs", "version": "^1.0" }, { "service": "shell.status", "version": "^1.0" }],
+    "provides": [{ "service": "test.store", "version": "1.0.0" }],
+    "contributes": {
+        "commands": [{ "id": "test.ask", "title": "Ask" }, { "id": "test.task", "title": "Work" },
+            { "id": "test.other", "title": "Other" }, { "id": "test.needy", "title": "Needy", "needs": "a.b" }],
+        "panels": [{ "id": "test.main", "title": "Main" }, { "id": "test.copy", "title": "Copy", "many": true }] } }"#;
+const MAIN: &str = "test.main";
+/// Things can be dragged out of here.
+const SOURCE: Rect = Rect::from_min_max(Pos2::ZERO, pos2(100.0, 100.0));
+/// And in here.
+const TARGET: Rect = Rect::from_min_max(pos2(200.0, 0.0), pos2(300.0, 100.0));
+
+#[derive(Default)]
+struct Module {
+    /// What has happened, one line for each.
+    seen: Vec<String>,
+    dialog: Option<RequestId>,
+    task: Option<RequestId>,
+    is_dragging: bool,
+    is_modified: bool,
+    /// A request that a thread works on.
+    work: Option<(Reply, Receiver<Vec<u8>>)>,
+}
+
+impl Module {
+    fn see(&mut self, what: impl Into<String>) {
+        self.seen.push(what.into());
+    }
+}
+
+impl UiModule for Module {
+    fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
+        host.set_available_commands(panel_id, &[StandardCommand::Undo])
+            .unwrap();
+        host.set_panel(panel_id, "", self.is_modified).unwrap();
+        let (is_down, pointer) =
+            ui.input(|input| (input.pointer.any_down(), input.pointer.interact_pos()));
+        let is_over = pointer.is_some_and(|pointer| SOURCE.contains(pointer));
+        if is_down && is_over && !self.is_dragging {
+            self.is_dragging = true;
+            host.start_drag("One thing", &[item("a.b")]).unwrap();
+            assert_eq!(host.start_drag("Two", &[]), Err(CallError::Busy));
+        }
+        match host.drop_zone(TARGET, &["a.b"]) {
+            DropZone::Empty => {}
+            DropZone::Hovered => self.see("hovered"),
+            DropZone::Dropped(items) => self.see(format!("dropped {}", items.len())),
+        }
+        CentralPanel::default().show(ui, |ui| ui.label(self.seen.join("\n")));
+    }
+
+    fn command(&mut self, command_id: &str, host: &Host) {
+        match command_id {
+            "test.ask" => self.dialog = host.ask("Sure?", "Really?", &["Yes", "No"]).ok(),
+            "test.task" => {
+                let task = host.start_task("Working", true).unwrap();
+                host.update_task(task, "half", Some(0.5)).unwrap();
+                host.set_status("Busy").unwrap();
+                host.notify(NoticeLevel::Info, "It has begun").unwrap();
+                self.task = Some(task);
+            }
+            "test.other" => {
+                let results = ["peer.go", "test.task", "test.needy"].map(|id| host.run_command(id));
+                self.see(format!("{results:?}"));
+                assert_eq!(host.start_drag("Too late", &[]), Err(CallError::NotFound));
+                assert_eq!(host.service_changed("peer.words"), Err(CallError::NotFound));
+                host.service_changed("test.store").unwrap();
+            }
+            _ => self.see(command_id),
+        }
+    }
+
+    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
+        if self.dialog == Some(id) {
+            self.see(format!("{:?}", dialogs::chosen_button(answer)));
+        } else if self.task == Some(id) {
+            self.see(format!("cancelled: {:?}", was_cancelled(answer)));
+            host.end_task(id).unwrap();
+        } else {
+            self.see(format!("{answer:?}"));
+        }
+    }
+
+    fn selection_changed(&mut self, items: &[SelectionItem], _host: &Host) {
+        self.see(format!("selected {}", items.len()));
+    }
+
+    fn drag_ended(&mut self, accepted: bool, _host: &Host) {
+        self.is_dragging = false;
+        self.see(format!("drag ended: {accepted}"));
+    }
+
+    fn standard_command(&mut self, panel_id: &str, command: StandardCommand, _host: &Host) {
+        self.see(format!("{command:?} in {panel_id}"));
+    }
+
+    fn save_panel(&mut self, _panel_id: &str, _host: &Host) -> Result<(), SaveError> {
+        self.is_modified = false;
+        Ok(())
+    }
+
+    fn panel_closed(&mut self, panel_id: &str, _host: &Host) {
+        self.see(format!("closed {panel_id}"));
+    }
+
+    fn closing(&mut self, _host: &Host) {
+        self.see("closing");
+    }
+
+    fn service(
+        &mut self,
+        _service: &str,
+        method: &str,
+        _request: &[u8],
+        host: &Host,
+    ) -> Result<Vec<u8>, ServiceError> {
+        // The selection of a module goes to the others only.
+        host.set_selection(&[item("a.c")])
+            .map_err(ServiceError::new)?;
+        Ok(method.as_bytes().to_vec())
+    }
+
+    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
+        if method != "slow" {
+            return reply.send(self.service(service, method, request, host));
+        }
+        let (sender, receiver) = mpsc::channel();
+        let host = host.clone();
+        self.work = Some((reply, receiver));
+        thread::spawn(move || {
+            sender.send(b"done".to_vec()).unwrap();
+            host.request_repaint();
+        });
+    }
+
+    fn woken(&mut self, _host: &Host) {
+        if let Some((reply, receiver)) = self.work.take() {
+            reply.send(receiver.try_recv().map_err(ServiceError::new));
+        }
+    }
+}
+
+fn item(kind: &str) -> SelectionItem {
+    SelectionItem {
+        kind: kind.to_owned(),
+        data: vec![1],
+    }
+}
+
+fn harness() -> Harness<Module> {
+    let mut test = Harness::new(MANIFEST);
+    assert_eq!(test.panel(MAIN).text(), "");
+    test
+}
+
+fn fails(step: impl FnOnce()) -> bool {
+    catch_unwind(AssertUnwindSafe(step)).is_err()
+}
+
+#[rstest]
+#[case::button(DialogChoice::Button(1), "Ok(Some(1))")]
+#[case::closed(DialogChoice::Nothing, "Ok(None)")]
+#[case::not_possible(DialogChoice::NotShown("no window".into()), "Err(ServiceError(\"no window\"))")]
+fn answer_dialog____each_choice____is_told_to_the_module(
+    #[case] choice: DialogChoice,
+    #[case] expected: &str,
+) {
+    let mut test = harness();
+
+    test.command("test.ask");
+    let dialog = test.dialog().unwrap();
+    test.answer_dialog(choice);
+
+    assert_eq!(dialog.title, "Sure?");
+    assert!(
+        matches!(&dialog.content, DialogContent::Question { buttons, .. } if buttons.len() == 2)
+    );
+    assert!(test.panel(MAIN).shows(expected));
+    assert!(test.dialog().is_none());
+}
+
+#[test]
+fn cancel_task____by_the_user____is_told_to_the_module() {
+    let mut test = harness();
+
+    test.command("test.task");
+    let task = test.tasks().remove(0);
+    let notice = test.notices().remove(0);
+    test.cancel_task(task.id);
+
+    assert_eq!((task.text.as_str(), task.progress), ("half", Some(0.5)));
+    assert_eq!(notice.text, "It has begun");
+    assert_eq!(test.status().as_deref(), Some("Busy"));
+    assert!(test.panel(MAIN).shows("cancelled: Ok(true)"));
+    // The module has ended it.
+    assert!(test.tasks().is_empty());
+}
+
+#[test]
+fn run_command____of_others_and_own____is_what_the_shell_would_say() {
+    let mut test = harness();
+
+    test.command("test.other");
+    let refused = "[Err(NotFound), Err(Busy), Err(NotSelected)]";
+    assert!(test.panel(MAIN).shows(refused));
+    assert!(test.take_commands().is_empty());
+    assert_eq!(test.take_changes(), ["test.store"]);
+
+    test.allow_command("peer.go");
+    test.command("test.other");
+    assert!(test.panel(MAIN).shows("[Ok(()), Err(Busy)"));
+    assert_eq!(test.take_commands(), ["peer.go"]);
+}
+
+#[test]
+fn select____in_another_module____is_told_and_enables_commands() {
+    let mut test = harness();
+    assert!(fails(|| test.command("test.needy")));
+
+    test.select(&[item("a.b")]);
+    test.command("test.needy");
+
+    assert!(test.panel(MAIN).shows("selected 1\ntest.needy"));
+}
+
+#[test]
+fn call____own_service____answers_and_can_select() {
+    let mut test = harness();
+
+    let answer = test.call("test.store", "list", b"");
+
+    assert_eq!(answer, Ok(b"list".to_vec()));
+    assert_eq!(test.selection(), [item("a.c")]);
+    // It is not told about its own selection.
+    assert_eq!(test.panel(MAIN).text(), "");
+    assert!(fails(|| drop(test.call("peer.words", "list", b""))));
+}
+
+#[test]
+fn request____answered_by_a_thread____arrives() {
+    let mut test = harness();
+
+    let slow = test.request("test.store", "slow", b"");
+    let fast = test.request("test.store", "fast", b"");
+    assert_eq!(test.take_answer(fast), Some(Ok(b"fast".to_vec())));
+
+    let mut answer = None;
+    test.wait_until(|test| {
+        answer = test.take_answer(slow);
+        answer.is_some()
+    });
+    assert_eq!(answer, Some(Ok(b"done".to_vec())));
+}
+
+#[test]
+fn drag____out_of_the_panel____is_what_the_module_offers() {
+    let mut test = harness();
+    let mut panel = test.panel(MAIN);
+
+    let dragged = panel.drag_at(SOURCE.center(), pos2(150.0, 300.0)).unwrap();
+
+    assert_eq!(
+        (dragged.label.as_str(), dragged.accepted),
+        ("One thing", false)
+    );
+    assert_eq!(dragged.items, [item("a.b")]);
+    assert_eq!(panel.text(), "drag ended: false");
+}
+
+#[test]
+fn drag____to_the_same_panel____is_dropped_there() {
+    let mut test = harness();
+    let mut panel = test.panel(MAIN);
+
+    let dragged = panel.drag_at(SOURCE.center(), TARGET.center()).unwrap();
+
+    assert!(dragged.accepted);
+    assert!(panel.shows("hovered\ndropped 1\ndrag ended: true"));
+    assert!(panel.drag_at(TARGET.center(), TARGET.center()).is_none());
+}
+
+#[test]
+fn drop_at____place_and_kind____decide_who_accepts() {
+    let mut test = harness();
+    let mut panel = test.panel(MAIN);
+
+    assert!(!panel.drop_at(TARGET.center(), &[item("a.c")]));
+    assert!(!panel.drop_at(SOURCE.center(), &[item("a.b")]));
+    assert_eq!(panel.text(), "");
+    assert!(panel.drop_at(TARGET.center(), &[item("a.b"), item("a.c")]));
+
+    assert!(panel.shows("dropped 2"));
+}
+
+#[test]
+fn standard_command____offered_or_not____runs_only_then() {
+    let mut test = harness();
+    let mut panel = test.panel(MAIN);
+
+    panel.standard_command(StandardCommand::Undo);
+
+    assert!(panel.shows("Undo in test.main"));
+    assert!(fails(|| panel.standard_command(StandardCommand::Find)));
+}
+
+#[test]
+fn close____panel_or_copy____tells_only_about_the_copy() {
+    let mut test = harness();
+
+    test.panel("test.copy#1").close();
+    test.panel(MAIN).close();
+    test.closing();
+
+    assert_eq!(test.panel(MAIN).text(), "closed test.copy#1\nclosing");
+}
+
+#[test]
+fn save____modified_panel____is_not_modified_any_more() {
+    let mut test = harness();
+    test.module.is_modified = true;
+    let mut panel = test.panel(MAIN);
+    panel.resize(vec2(300.0, 300.0));
+    assert!(panel.is_modified());
+
+    panel.save().unwrap();
+
+    assert!(!panel.is_modified());
+}
+
+#[test]
+fn requests____without_a_stand_in____wait_for_the_test() {
+    let mut test = harness();
+    let first = test.host.request_service("peer.words", "one", b"1");
+    let second = test.host.request_service("peer.words", "two", b"2");
+    test.settle();
+
+    let requests = test.requests();
+    test.answer(second.unwrap(), Ok(b"b".to_vec()));
+    test.answer(first.unwrap(), Err(ServiceError::new("no")));
+
+    assert_eq!(requests[1].method, "two");
+    assert_eq!(requests[1].request, b"2");
+    let shown = test.panel(MAIN).text();
+    assert_eq!(shown, "Ok([98])\nErr(ServiceError(\"no\"))");
+    assert!(test.requests().is_empty());
+}
+
+#[test]
+fn new____service_of_the_shell_in_another_version____is_refused() {
+    let manifest = MANIFEST.replace(
+        "\"shell.status\", \"version\": \"^1.0\"",
+        "\"shell.status\", \"version\": \"^2.0\"",
+    );
+
+    assert!(fails(|| drop(Harness::<Module>::new(&manifest))));
+}

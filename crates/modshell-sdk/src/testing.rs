@@ -20,8 +20,11 @@
 //! ```
 //!
 //! It works like the shell where a module can notice it. Input takes the same way to the module, a panel is drawn for
-//! the same reasons only, and calls are refused for the same reasons. So a test can find a panel that is not drawn again
-//! after a change, or a service that is missing in the manifest.
+//! the same reasons only, and calls are refused for the same reasons. So a test can find a panel that is not drawn
+//! again after a change, or a service that is missing in the manifest.
+//!
+//! The test plays the user, the shell and all other modules: it answers dialogs and requests, selects things and drops
+//! them on panels. What the module has done with the shell can be looked at, such as its notifications.
 //!
 //! What it can't tell: how a panel looks, whether the library loads, and how several modules work together. There is no
 //! GPU either, so `Host::canvas` is refused.
@@ -38,21 +41,28 @@ mod shell;
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::rc::Rc;
+use std::thread;
+use std::time::{Duration, Instant};
 
-use modshell_abi::ABI_VERSION;
-use modshell_abi::message::{Answer, AnswerResult};
-use modshell_manifest::ModuleManifest;
+use modshell_abi::message::{Answer, AnswerResult, Request, Selection};
+use modshell_abi::{ABI_VERSION, encode};
+use modshell_manifest::{ModuleManifest, resolve};
+pub use modshell_rules::{Dialog, DialogChoice, DialogContent, Notice, Task};
+use modshell_rules::{Provider, shell_services};
 
-pub use self::panel::TestPanel;
 use self::panel::View;
+pub use self::panel::{Dragged, TestPanel};
 pub use self::screen::Widget;
-use self::shell::Shell;
-use crate::{Host, RequestId, ServiceError, StateError, UiModule};
+use self::shell::{MODULE, OTHERS, Shell};
+use crate::{Host, Reply, RequestId, SelectionItem, ServiceError, StateError, UiModule};
 
 /// The time between two frames, in seconds.
 const FRAME: f64 = 1.0 / 60.0;
 /// How many frames the harness waits for a panel to come to rest. Some never do, such as one with an animation.
 const MAX_FRAMES: usize = 60;
+/// How long [`Harness::wait_until`] waits.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// Runs a module without the shell. See the [module](self) for an example.
 pub struct Harness<M> {
@@ -69,6 +79,20 @@ pub struct Harness<M> {
     time: f64,
 }
 
+/// A request of the module to a service that nobody has answered yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PendingRequest {
+    /// For [`Harness::answer`].
+    pub id: RequestId,
+    /// Name of the service.
+    pub service: String,
+    /// Name of the method.
+    pub method: String,
+    /// The request.
+    pub request: Vec<u8>,
+}
+
 impl<M> fmt::Debug for Harness<M> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Harness")
@@ -78,6 +102,7 @@ impl<M> fmt::Debug for Harness<M> {
     }
 }
 
+/// The module, and what the user does with it as a whole.
 impl<M: UiModule> Harness<M> {
     /// Starts the module. `manifest` is the text of its `module.json`.
     ///
@@ -92,6 +117,7 @@ impl<M: UiModule> Harness<M> {
             manifest.abi, ABI_VERSION,
             "the manifest is for another version of the shell's contract"
         );
+        check_shell_services(&manifest);
         let shell = Shell::new(manifest);
         Self {
             module: M::default(),
@@ -120,13 +146,66 @@ impl<M: UiModule> Harness<M> {
         self.module.save_state()
     }
 
-    /// Answers for a service of another module. `answer` gets the method and the request.
-    ///
-    /// Without this, a call fails as if the other module had failed, and a request goes on waiting.
+    /// Tells the module that the shell closes. It saves the state after that, for which there is [`Harness::save`].
+    pub fn closing(&mut self) {
+        self.module.closing(&self.host);
+        self.after_call();
+    }
+
+    /// Runs a command of the module, as if it was chosen in a menu. If the manifest names a panel for it, that one is
+    /// shown and gets the keyboard focus.
     ///
     /// # Panics
     ///
-    /// Panics if the service is not in the manifest's `requires`, since the shell would refuse all calls.
+    /// Panics if the manifest has no such command, or if nothing is selected that the command needs. Its menu item is
+    /// disabled then.
+    pub fn command(&mut self, command_id: &str) {
+        let command = self.shell.command(command_id);
+        let command =
+            command.unwrap_or_else(|| panic!("no command {command_id:?} in the manifest"));
+        assert!(
+            self.shell.has_needs(command),
+            "the command {command_id} needs a selected item of the kind {:?}",
+            command.needs
+        );
+        self.module.command(command_id, &self.host);
+        self.after_call();
+        if let Some(panel_id) = &command.panel {
+            self.show(panel_id);
+        }
+    }
+
+    /// Goes on until `is_done` returns true, for modules with threads. The module is told if one of them has called
+    /// [`Host::request_repaint`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if that takes longer than ten seconds.
+    pub fn wait_until(&mut self, mut is_done: impl FnMut(&mut Self) -> bool) {
+        let start = Instant::now();
+        self.settle();
+        while !is_done(self) {
+            assert!(
+                start.elapsed() < PATIENCE,
+                "nothing has happened for {PATIENCE:?}"
+            );
+            thread::sleep(Duration::from_millis(2));
+            self.settle();
+        }
+    }
+}
+
+/// Other modules, which the test plays.
+impl<M: UiModule> Harness<M> {
+    /// Answers for a service of another module. `answer` gets the method and the request.
+    ///
+    /// Without this, a call fails as if the other module had failed, and a request goes on waiting. See
+    /// [`Harness::requests`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the service is not in the manifest's `requires`, since the shell would refuse all calls. Also if it is
+    /// one of the shell's.
     pub fn serve(
         &mut self,
         service: &str,
@@ -136,30 +215,198 @@ impl<M: UiModule> Harness<M> {
             self.shell.requires(service),
             "the manifest does not require the service {service}"
         );
+        let is_shell = shell_services().iter().any(|own| own.service == service);
+        assert!(!is_shell, "the shell itself provides {service}");
         self.shell.serve(service, Box::new(answer));
+        self.settle();
+    }
+
+    /// The requests of the module that wait for an answer, the oldest first.
+    #[must_use]
+    pub fn requests(&self) -> Vec<PendingRequest> {
+        let unanswered = self.shell.unanswered.borrow();
+        let requests = unanswered
+            .iter()
+            .map(|Request { id, call }| PendingRequest {
+                id: RequestId(*id),
+                service: call.service.clone(),
+                method: call.method.clone(),
+                request: call.payload.clone(),
+            });
+        requests.collect()
+    }
+
+    /// Answers one of the [`Harness::requests`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if it has an answer already.
+    pub fn answer(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>) {
+        let mut unanswered = self.shell.unanswered.borrow_mut();
+        let index = unanswered.iter().position(|request| request.id == id.0);
+        let index = index.expect("this request does not wait for an answer");
+        unanswered.remove(index);
+        drop(unanswered);
+        self.shell.finish(id.0, answer);
+        self.settle();
     }
 
     /// Tells the module that a service would answer differently now.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the service is not in the manifest's `requires`, since the shell would not tell the module.
     pub fn service_changed(&mut self, service: &str) {
+        assert!(
+            self.shell.requires(service),
+            "the manifest does not require the service {service}"
+        );
         self.module.service_changed(service, &self.host);
         self.after_call();
     }
 
-    /// Runs a command of the module, as if it was chosen in a menu. If the manifest names a panel for it, that one is
-    /// shown and gets the keyboard focus.
+    /// Lets the module run a command of another module. Without this, there is no such command.
+    pub fn allow_command(&mut self, command_id: &str) {
+        let mut known = self.shell.known_commands.borrow_mut();
+        known.insert(command_id.to_owned());
+    }
+
+    /// The commands of other modules that the module has run since the last call.
+    pub fn take_commands(&mut self) -> Vec<String> {
+        self.shell.commands_run.take()
+    }
+
+    /// What is selected, in this module or in another one.
+    #[must_use]
+    pub fn selection(&self) -> Vec<SelectionItem> {
+        self.shell.selected.get().0.items
+    }
+
+    /// Selects something in another module.
+    pub fn select(&mut self, items: &[SelectionItem]) {
+        let selection = Selection {
+            items: items.to_vec(),
+        };
+        let selection = encode(&selection).expect("this can't be a selection");
+        let selected = self.shell.selected.set(OTHERS, &selection);
+        selected.expect("the shell would refuse this selection");
+        self.settle();
+    }
+
+    /// Calls a service of the module, and returns what it answers at once.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the module.
     ///
     /// # Panics
     ///
-    /// Panics if the manifest has no such command.
-    pub fn command(&mut self, command_id: &str) {
-        let mut commands = self.shell.manifest.contributes.commands.iter();
-        let command = commands.find(|command| command.id == command_id);
-        let command = command.expect("the manifest has no such command");
-        self.module.command(command_id, &self.host);
+    /// Panics if the service is not in the manifest's `provides`.
+    pub fn call(
+        &mut self,
+        service: &str,
+        method: &str,
+        request: &[u8],
+    ) -> Result<Vec<u8>, ServiceError> {
+        self.check_provides(service);
+        let answer = self.module.service(service, method, request, &self.host);
         self.after_call();
-        if let Some(panel_id) = &command.panel {
-            self.show(panel_id);
+        answer
+    }
+
+    /// Makes a request to a service of the module, which can answer later. The answer is in
+    /// [`Harness::take_answer`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the service is not in the manifest's `provides`.
+    pub fn request(&mut self, service: &str, method: &str, request: &[u8]) -> RequestId {
+        self.check_provides(service);
+        let requests = &self.shell.requests;
+        let id = requests.add(OTHERS, Provider::Module(MODULE));
+        let id = id.expect("there are too many requests without an answer");
+        let reply = Reply::new(self.host.clone(), id);
+        self.module
+            .request(service, method, request, reply, &self.host);
+        self.after_call();
+        RequestId(id)
+    }
+
+    /// The answer to a [`Harness::request`], once. `None` if there is none yet.
+    pub fn take_answer(&mut self, id: RequestId) -> Option<Result<Vec<u8>, ServiceError>> {
+        let answer = self.shell.given.borrow_mut().remove(&id.0);
+        answer.map(into_result)
+    }
+
+    /// The services of the module that it has said would answer differently, since the last call.
+    pub fn take_changes(&mut self) -> Vec<String> {
+        self.shell.changed.take().into_iter().collect()
+    }
+
+    fn check_provides(&self, service: &str) {
+        assert!(
+            self.shell.provides(service),
+            "the manifest does not provide the service {service}"
+        );
+    }
+}
+
+/// What the module has the shell show.
+impl<M: UiModule> Harness<M> {
+    /// The dialog that the user sees. If the module has asked for several, it is the oldest.
+    #[must_use]
+    pub fn dialog(&self) -> Option<Rc<Dialog>> {
+        self.shell.dialogs.shown().into_iter().next()
+    }
+
+    /// Closes the dialog that the user sees.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is none.
+    pub fn answer_dialog(&mut self, choice: DialogChoice) {
+        let dialog = self.dialog().expect("there is no dialog");
+        if let Some(answer) = self.shell.dialogs.answer(dialog.id, choice) {
+            self.shell.requests.finish(answer);
         }
+        self.settle();
+    }
+
+    /// The text of the module in the status line.
+    #[must_use]
+    pub fn status(&self) -> Option<String> {
+        self.shell.status_line.text()
+    }
+
+    /// The notifications of the module that the user has not closed.
+    #[must_use]
+    pub fn notices(&self) -> Vec<Notice> {
+        self.shell.status_line.notices()
+    }
+
+    /// Closes all notifications. The module can't notice that.
+    pub fn close_notices(&mut self) {
+        for notice in self.notices() {
+            self.shell.status_line.close_notice(notice.id);
+        }
+    }
+
+    /// The tasks of the module that are not over.
+    #[must_use]
+    pub fn tasks(&self) -> Vec<Task> {
+        self.shell.status_line.tasks()
+    }
+
+    /// Cancels one of the [`Harness::tasks`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the user could not do that, or has done it already.
+    pub fn cancel_task(&mut self, id: u64) {
+        let answer = self.shell.status_line.cancel(id);
+        let answer = answer.expect("this task can't be cancelled");
+        self.shell.requests.finish(answer);
+        self.settle();
     }
 
     /// A panel or settings page of the module. It is opened if it was not open yet, also if it is a copy such as
@@ -169,7 +416,8 @@ impl<M: UiModule> Harness<M> {
     ///
     /// Panics if the manifest has no such panel.
     pub fn panel(&mut self, panel_id: &str) -> TestPanel<'_, M> {
-        if !self.views.contains_key(panel_id) {
+        let is_open = self.views.get(panel_id).is_some_and(|view| view.is_open);
+        if !is_open {
             self.open(panel_id);
             self.settle();
         }
@@ -182,11 +430,25 @@ impl<M: UiModule> Harness<M> {
             is_panel || self.shell.has_page(panel_id),
             "the manifest has no panel or settings page {panel_id:?}"
         );
-        if is_panel {
-            let mut panels = self.shell.panels.borrow_mut();
-            panels.entry(panel_id.to_owned()).or_default();
+        if is_panel && !self.shell.panel_states.contains(panel_id) {
+            self.shell.panel_states.restore(panel_id, "");
         }
-        self.views.entry(panel_id.to_owned()).or_default();
+        let view = self.views.entry(panel_id.to_owned()).or_default();
+        view.is_open = true;
+    }
+
+    /// Closes a panel. The module is told if it is a copy.
+    fn close(&mut self, panel_id: &str) {
+        self.focus.take_if(|focus| focus == panel_id);
+        let is_copy = self.shell.panel(panel_id).is_some_and(|panel| panel.many);
+        if is_copy {
+            self.views.remove(panel_id);
+            self.module.panel_closed(panel_id, &self.host);
+            self.shell.panel_states.close(panel_id);
+            self.after_call();
+        } else if let Some(view) = self.views.get_mut(panel_id) {
+            view.is_open = false;
+        }
     }
 
     /// Opens a panel if needed, and gives it the keyboard focus.
@@ -216,7 +478,8 @@ impl<M: UiModule> Harness<M> {
     fn frame(&mut self) -> bool {
         self.time += FRAME;
         let mut has_drawn = false;
-        let ids: Vec<String> = self.views.keys().cloned().collect();
+        let open = self.views.iter().filter(|(_, view)| view.is_open);
+        let ids: Vec<String> = open.map(|(id, _)| id.clone()).collect();
         for id in ids {
             has_drawn |= self.draw(&id, Vec::new());
         }
@@ -232,13 +495,19 @@ impl<M: UiModule> Harness<M> {
             self.module.woken(&self.host);
             has_told = true;
         }
+        let (selection, from) = self.shell.selected.get();
+        if self.shell.selected.take_changed() && from != Some(MODULE) {
+            self.module.selection_changed(&selection.items, &self.host);
+            has_told = true;
+        }
         self.shell.ask_later();
-        for Answer { id, result } in self.shell.take_answers() {
-            let answer = match result {
-                AnswerResult::Done(answer) => Ok(answer),
-                AnswerResult::Failed(reason) => Err(ServiceError::new(reason)),
-            };
-            self.module.answered(RequestId(id), answer, &self.host);
+        for (caller, Answer { id, result }) in self.shell.requests.take_answers() {
+            if caller == MODULE {
+                let answer = into_result(result);
+                self.module.answered(RequestId(id), answer, &self.host);
+            } else {
+                self.shell.given.borrow_mut().insert(id, result);
+            }
             has_told = true;
         }
         if has_told {
@@ -251,6 +520,26 @@ impl<M: UiModule> Harness<M> {
         }
         self.shell.check();
         has_told
+    }
+}
+
+/// The shell provides some services in one version. The other modules are not known here.
+fn check_shell_services(manifest: &ModuleManifest) {
+    let names = shell_services().map(|own| own.service);
+    let mut manifest = manifest.clone();
+    manifest
+        .requires
+        .retain(|required| names.contains(&required.service));
+    let resolution = resolve(vec![(manifest, ())], &shell_services());
+    if let Some(rejected) = resolution.rejected.first() {
+        panic!("the shell would refuse this manifest: {}", rejected.reason);
+    }
+}
+
+fn into_result(result: AnswerResult) -> Result<Vec<u8>, ServiceError> {
+    match result {
+        AnswerResult::Done(answer) => Ok(answer),
+        AnswerResult::Failed(reason) => Err(ServiceError::new(reason)),
     }
 }
 

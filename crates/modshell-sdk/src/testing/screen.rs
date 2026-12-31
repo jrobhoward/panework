@@ -74,8 +74,8 @@ impl Screen {
         self.texts().any(|visible| visible.text.contains(text))
     }
 
-    /// The only thing with this name. If a label has the same one as a button or field, it is not the label. A text that
-    /// was only painted counts if there is no widget.
+    /// The only thing with this name. If a label has the same one as a button or field, it is not the label. A text
+    /// that was only painted counts if there is no widget.
     pub(super) fn find(&self, name: &str) -> Result<Widget, String> {
         let named: Vec<&Widget> = self.widgets.iter().filter(|w| w.name == name).collect();
         let others: Vec<&Widget> = named.iter().copied().filter(|w| !w.is_label).collect();
@@ -96,8 +96,8 @@ impl Screen {
         }
     }
 
-    /// Whether the middle of a widget can be seen. egui describes widgets that are scrolled away too, but paints nothing
-    /// of them, or only what is cut off.
+    /// Whether the middle of a widget can be seen. egui describes widgets that are scrolled away too, but paints
+    /// nothing of them, or only what is cut off.
     fn is_visible(&self, widget: &Widget) -> bool {
         let area = widget.rect.expand(2.0);
         self.painted.iter().any(|shape| {

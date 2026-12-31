@@ -280,8 +280,9 @@ fn serve____error_or_nobody____is_what_the_shell_would_say() {
     // It waits, since nobody answers.
     assert!(test.panel("test.main").shows(&expected));
     test.serve("peer.words", |_, _| Err(ServiceError::new("no words")));
-    test.service_changed("peer.words");
     assert!(test.panel("test.main").shows("error: no words"));
+    test.service_changed("peer.words");
+    assert!(test.panel("test.main").shows("peer.words has changed"));
 }
 
 #[test]
@@ -311,9 +312,13 @@ fn command____opens_a_copy____is_there_with_its_title() {
     test.command("test.open");
 
     assert!(test.panel("test.copy#2").shows("Hello"));
-    let about = test.shell.panels.borrow()["test.copy#1"].clone();
-    assert_eq!((about.title.as_str(), about.modified), ("A copy", true));
-    assert_eq!(about.commands, [StandardCommand::Undo]);
+    let copy = test.panel("test.copy#1");
+    assert_eq!(
+        (copy.title().as_str(), copy.is_modified()),
+        ("A copy", true)
+    );
+    assert!(copy.can(StandardCommand::Undo) && !copy.can(StandardCommand::Find));
+    assert_eq!(test.panel("test.main").title(), "Main");
 }
 
 /// The shell does not draw a panel without a reason, so a module that forgets to say so shows something old.

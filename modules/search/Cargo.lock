@@ -464,6 +464,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "modshell-rules"
+version = "0.1.0"
+dependencies = [
+ "modshell-abi",
+ "modshell-manifest",
+ "semver",
+ "serde",
+]
+
+[[package]]
 name = "modshell-sdk"
 version = "0.1.0"
 dependencies = [
@@ -471,6 +481,7 @@ dependencies = [
  "modshell-abi",
  "modshell-fonts",
  "modshell-manifest",
+ "modshell-rules",
  "rustbridge",
  "thiserror",
 ]

@@ -2,28 +2,36 @@
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, ThreadId};
 
-use modshell_abi::commands::{AvailableCommands, SET_AVAILABLE, StandardCommand};
-use modshell_abi::message::{Answer, AnswerResult, PanelState, Request, ServiceRequest};
-use modshell_abi::{ABI_VERSION, Canvas, HostApi, Sink, commands, decode, status};
-use modshell_manifest::{ModuleManifest, PanelInfo};
+use modshell_abi::commands::{AvailableCommands, SET_AVAILABLE};
+use modshell_abi::message::{Answer, AnswerResult, DragStart, PanelState, Request, ServiceRequest};
+use modshell_abi::{
+    ABI_VERSION, Canvas, HostApi, Sink, commands, decode, dialogs, status, status_line,
+};
+use modshell_manifest::{Command, ModuleManifest, PanelInfo};
+use modshell_rules::{
+    Dialogs, Outcome, PanelStates, Provider, Requests, Selected, StatusLine, over, read_drag,
+    shell_services,
+};
 
 use crate::ServiceError;
 
 /// Answers calls to a service: the method and the request.
 pub(super) type Service = Box<dyn FnMut(&str, &[u8]) -> Result<Vec<u8>, ServiceError>>;
 
-/// How many copies of a panel can be open, as in the shell.
-const MAX_COPIES: u32 = 100;
+/// The rules know modules by an index. This is the one that is tested.
+pub(super) const MODULE: usize = 0;
+/// All the others, which the test plays.
+pub(super) const OTHERS: usize = 1;
 
 /// The part that any thread can use.
-pub(super) struct Bell {
+struct Bell {
     test_thread: ThreadId,
     /// Whether the module has asked to be drawn since the last look.
     woken: AtomicBool,
@@ -38,25 +46,30 @@ pub(super) struct Shell {
     bell: Bell,
     pub(super) manifest: ModuleManifest,
     services: RefCell<HashMap<String, Service>>,
-    last_id: Cell<u64>,
-    /// Requests of the module that wait for an answer.
-    pub(super) waiting: RefCell<Vec<Request>>,
-    /// Answers that the module has not got yet.
-    answers: RefCell<Vec<Answer>>,
-    /// The panels that the module or the test has opened, and what the module says of them.
-    pub(super) panels: RefCell<BTreeMap<String, About>>,
+    pub(super) requests: Requests,
+    /// Requests of the module that nobody has answered yet.
+    pub(super) unanswered: RefCell<Vec<Request>>,
+    /// What the module has answered to requests of the test.
+    pub(super) given: RefCell<BTreeMap<u64, AnswerResult>>,
+    pub(super) panel_states: PanelStates,
+    pub(super) dialogs: Dialogs,
+    pub(super) status_line: StatusLine,
+    pub(super) selected: Selected,
+    /// Services of the module that it says have changed.
+    pub(super) changed: RefCell<BTreeSet<String>>,
+    /// Commands of other modules, and the ones that the module has run.
+    pub(super) known_commands: RefCell<BTreeSet<String>>,
+    pub(super) commands_run: RefCell<Vec<String>>,
     /// Panels to show, in the order of the calls.
     to_show: RefCell<Vec<String>>,
+    /// Whether the module is drawing a panel.
+    pub(super) is_drawing: Cell<bool>,
+    /// Whether it accepts what is dragged over that panel.
+    pub(super) accepts: Cell<bool>,
+    /// What it drags out of a panel.
+    pub(super) drag: RefCell<Option<DragStart>>,
     /// A stand-in of the test has panicked. That goes on in the test once the module has returned.
     panic: RefCell<Option<Box<dyn Any + Send>>>,
-}
-
-/// What a module has said about one of its panels.
-#[derive(Debug, Clone, Default)]
-pub(super) struct About {
-    pub(super) title: String,
-    pub(super) modified: bool,
-    pub(super) commands: Vec<StandardCommand>,
 }
 
 impl Shell {
@@ -69,11 +82,20 @@ impl Shell {
             },
             manifest,
             services: RefCell::default(),
-            last_id: Cell::new(0),
-            waiting: RefCell::default(),
-            answers: RefCell::default(),
-            panels: RefCell::default(),
+            requests: Requests::default(),
+            unanswered: RefCell::default(),
+            given: RefCell::default(),
+            panel_states: PanelStates::default(),
+            dialogs: Dialogs::default(),
+            status_line: StatusLine::default(),
+            selected: Selected::default(),
+            changed: RefCell::default(),
+            known_commands: RefCell::default(),
+            commands_run: RefCell::default(),
             to_show: RefCell::default(),
+            is_drawing: Cell::new(false),
+            accepts: Cell::new(false),
+            drag: RefCell::default(),
             panic: RefCell::default(),
         }))
     }
@@ -84,24 +106,25 @@ impl Shell {
             abi: ABI_VERSION,
             ctx: std::ptr::from_ref(self).cast_mut().cast(),
             call_service,
-            run_command: unavailable,
+            run_command,
             request_repaint,
-            service_changed: unavailable,
-            set_selection: unavailable,
-            start_drag: unavailable,
+            service_changed,
+            set_selection,
+            start_drag,
             accept_drop,
             canvas,
             open_panel,
             show_panel,
             set_panel,
             request_service,
-            answer: unavailable,
+            answer,
         }
     }
 
     /// Goes on with the panic of a stand-in, if there was one.
     pub(super) fn check(&self) {
-        if let Some(panic) = self.panic.take() {
+        let panic = self.panic.take();
+        if let Some(panic) = panic {
             std::panic::resume_unwind(panic);
         }
     }
@@ -119,10 +142,6 @@ impl Shell {
         self.bell.woken.swap(false, Ordering::AcqRel)
     }
 
-    pub(super) fn take_answers(&self) -> Vec<Answer> {
-        self.answers.take()
-    }
-
     pub(super) fn take_panels_to_show(&self) -> Vec<String> {
         self.to_show.take()
     }
@@ -130,6 +149,22 @@ impl Shell {
     pub(super) fn requires(&self, service: &str) -> bool {
         let mut requires = self.manifest.requires.iter();
         requires.any(|required| required.service == service)
+    }
+
+    pub(super) fn provides(&self, service: &str) -> bool {
+        let mut provides = self.manifest.provides.iter();
+        provides.any(|provided| provided.service == service)
+    }
+
+    pub(super) fn command(&self, command_id: &str) -> Option<&Command> {
+        let mut commands = self.manifest.contributes.commands.iter();
+        commands.find(|command| command.id == command_id)
+    }
+
+    /// Whether everything is selected that a command needs.
+    pub(super) fn has_needs(&self, command: &Command) -> bool {
+        let needs = command.needs.as_ref();
+        needs.is_none_or(|kind| self.selected.has(kind))
     }
 
     /// The panel in the manifest that has this ID, or whose copy has it.
@@ -161,10 +196,12 @@ impl Shell {
 
     /// Passes the requests of the module on to the stand-ins. The others go on waiting.
     pub(super) fn ask_later(&self) {
-        for Request { id, call } in self.waiting.take() {
-            match self.ask(&call) {
-                Some(answer) => self.finish(id, answer),
-                None => self.waiting.borrow_mut().push(Request { id, call }),
+        let mut requests = self.unanswered.take();
+        requests.extend(self.requests.take_new().into_iter().map(|(_, new)| new));
+        for request in requests {
+            match self.ask(&request.call) {
+                Some(answer) => self.finish(request.id, answer),
+                None => self.unanswered.borrow_mut().push(request),
             }
         }
     }
@@ -175,7 +212,7 @@ impl Shell {
             Ok(answer) => AnswerResult::Done(answer),
             Err(error) => AnswerResult::Failed(error.to_string()),
         };
-        self.answers.borrow_mut().push(Answer { id, result });
+        self.requests.finish(Answer { id, result });
     }
 
     fn find_service(&self, request: Option<&[u8]>) -> Result<ServiceRequest, i32> {
@@ -189,71 +226,169 @@ impl Shell {
 
     fn call_service(&self, request: Option<&[u8]>) -> Result<Vec<u8>, i32> {
         let call = self.find_service(request)?;
-        if call.service == commands::SERVICE {
-            return self.set_commands(&call).map(|()| Vec::new());
+        match call.service.as_str() {
+            dialogs::SERVICE => Err(status::PROVIDER_FAILED),
+            commands::SERVICE => self.set_commands(&call).map(|()| Vec::new()),
+            status_line::SERVICE => self.call_status(&call).map(|()| Vec::new()),
+            // Without a stand-in, the service looks as if its module had failed.
+            _ => match self.ask(&call) {
+                Some(Ok(answer)) => Ok(answer),
+                _ => Err(status::PROVIDER_FAILED),
+            },
         }
-        // Without a stand-in, the service looks as if its module had failed.
-        let answer = self.ask(&call).ok_or(status::PROVIDER_FAILED)?;
-        answer.map_err(|_| status::PROVIDER_FAILED)
+    }
+
+    fn call_status(&self, call: &ServiceRequest) -> Result<(), i32> {
+        let id = &self.manifest.id;
+        let result = self
+            .status_line
+            .call(MODULE, id, &call.method, &call.payload);
+        if let Outcome::Ended(task) = result.map_err(|refusal| refusal.code)? {
+            self.requests.finish(over(task, false));
+        }
+        Ok(())
     }
 
     fn request_service(&self, request: Option<&[u8]>) -> Result<u64, i32> {
         let call = self.find_service(request)?;
-        let id = self.last_id.get() + 1;
-        self.last_id.set(id);
-        self.waiting.borrow_mut().push(Request { id, call });
+        let is_shell = shell_services()
+            .iter()
+            .any(|own| own.service == call.service);
+        let provider = if is_shell {
+            Provider::Shell
+        } else {
+            Provider::Module(OTHERS)
+        };
+        let id = self.requests.add(MODULE, provider);
+        let id = id.ok_or(status::INTERNAL)?;
+        let request = Request { id, call };
+        if is_shell {
+            self.ask_shell(&request);
+        } else {
+            self.requests.pass_on(OTHERS, request);
+        }
         Ok(id)
+    }
+
+    fn ask_shell(&self, request: &Request) {
+        let module = &self.manifest.id;
+        let result = match request.call.service.as_str() {
+            dialogs::SERVICE => self.dialogs.open(MODULE, module, request),
+            status_line::SERVICE => self.status_line.start(MODULE, module, request),
+            service => Err(format!("{service} has no method that answers later")),
+        };
+        if let Err(reason) = result {
+            self.requests.fail(request.id, reason);
+        }
+    }
+
+    fn answer(&self, answer: Option<&[u8]>) -> Result<(), i32> {
+        let answer = answer.ok_or(status::INTERNAL)?;
+        let answer: Answer = decode(answer).map_err(|_| status::INTERNAL)?;
+        if !self.requests.answer(MODULE, answer) {
+            return Err(status::NOT_FOUND);
+        }
+        Ok(())
+    }
+
+    fn run_command(&self, command_id: &str) -> Result<(), i32> {
+        if let Some(command) = self.command(command_id) {
+            // It is running, so it can't run another one of its own.
+            return Err(if self.has_needs(command) {
+                status::BUSY
+            } else {
+                status::NOT_SELECTED
+            });
+        }
+        if !self.known_commands.borrow().contains(command_id) {
+            return Err(status::NOT_FOUND);
+        }
+        self.commands_run.borrow_mut().push(command_id.to_owned());
+        Ok(())
+    }
+
+    fn service_changed(&self, service: &str) -> Result<(), i32> {
+        if !self.provides(service) {
+            return Err(status::NOT_FOUND);
+        }
+        self.changed.borrow_mut().insert(service.to_owned());
+        Ok(())
+    }
+
+    fn set_selection(&self, selection: Option<&[u8]>) -> Result<(), i32> {
+        let selection = selection.ok_or(status::INTERNAL)?;
+        let result = self.selected.set(MODULE, selection);
+        result.map(drop).map_err(|_| status::INTERNAL)
+    }
+
+    fn start_drag(&self, drag: Option<&[u8]>) -> Result<(), i32> {
+        let new = read_drag(drag.ok_or(status::INTERNAL)?).map_err(|_| status::INTERNAL)?;
+        if !self.is_drawing.get() {
+            return Err(status::NOT_FOUND);
+        }
+        let mut drag = self.drag.borrow_mut();
+        if drag.is_some() {
+            return Err(status::BUSY);
+        }
+        *drag = Some(new);
+        Ok(())
+    }
+
+    fn accept_drop(&self) -> Result<(), i32> {
+        if !self.is_drawing.get() {
+            return Err(status::NOT_FOUND);
+        }
+        self.accepts.set(true);
+        Ok(())
     }
 
     fn set_commands(&self, call: &ServiceRequest) -> Result<(), i32> {
         if call.method != SET_AVAILABLE {
             return Err(status::PROVIDER_FAILED);
         }
-        let available: Result<AvailableCommands, _> = decode(&call.payload);
-        let AvailableCommands { panel_id, commands } =
-            available.map_err(|_| status::PROVIDER_FAILED)?;
-        self.about(&panel_id, |about| about.commands = commands)
+        let available = decode(&call.payload).map_err(|_| status::PROVIDER_FAILED)?;
+        let AvailableCommands { panel_id, commands } = available;
+        self.check_panel(&panel_id)?;
+        self.panel_states.set_commands(&panel_id, &commands);
+        Ok(())
     }
 
-    /// Changes what is known of a panel of the module. A copy has to be open.
-    fn about(&self, panel_id: &str, change: impl FnOnce(&mut About)) -> Result<(), i32> {
+    /// Whether it is a panel of the module. A copy has to be open.
+    fn check_panel(&self, panel_id: &str) -> Result<(), i32> {
         let panel = self.panel(panel_id).ok_or(status::NOT_FOUND)?;
-        let mut panels = self.panels.borrow_mut();
-        if panel.many && !panels.contains_key(panel_id) {
+        if panel.many && !self.panel_states.contains(panel_id) {
             return Err(status::NOT_FOUND);
         }
-        change(panels.entry(panel_id.to_owned()).or_default());
         Ok(())
     }
 
     fn open_panel(&self, id: &str) -> Result<String, i32> {
         let mut panels = self.manifest.contributes.panels.iter();
         let panel = panels.find(|panel| panel.many && panel.id == id);
-        let panel = panel.ok_or(status::NOT_FOUND)?;
-        let mut open = self.panels.borrow_mut();
-        let mut ids = (1..=MAX_COPIES).map(|number| panel.copy_id(number));
-        let copy = ids.find(|id| !open.contains_key(id));
+        let copy = self.panel_states.open(panel.ok_or(status::NOT_FOUND)?);
         let copy = copy.ok_or(status::INTERNAL)?;
-        open.insert(copy.clone(), About::default());
         self.to_show.borrow_mut().push(copy.clone());
         Ok(copy)
     }
 
     fn show_panel(&self, panel_id: &str) -> Result<(), i32> {
         if !self.has_page(panel_id) {
-            self.about(panel_id, |_| {})?;
+            self.check_panel(panel_id)?;
         }
         self.to_show.borrow_mut().push(panel_id.to_owned());
         Ok(())
     }
 
     fn set_panel(&self, state: Option<&[u8]>) -> Result<(), i32> {
-        let state = state.ok_or(status::INTERNAL)?;
-        let state: PanelState = decode(state).map_err(|_| status::INTERNAL)?;
-        self.about(&state.panel_id, |about| {
-            about.title = state.title;
-            about.modified = state.modified;
-        })
+        let state = decode(state.ok_or(status::INTERNAL)?).map_err(|_| status::INTERNAL)?;
+        let PanelState {
+            panel_id,
+            title,
+            modified,
+        } = state;
+        self.check_panel(&panel_id)?;
+        self.panel_states.set(&panel_id, &title, modified);
+        Ok(())
     }
 }
 
@@ -409,12 +544,64 @@ unsafe extern "C" fn canvas(
     status::UNAVAILABLE
 }
 
-/// For what the harness can't do yet.
-unsafe extern "C" fn unavailable(_ctx: *mut c_void, _data: *const u8, _len: usize) -> i32 {
-    status::UNAVAILABLE
+/// # Safety
+///
+/// As described in [`HostApi::run_command`].
+unsafe extern "C" fn run_command(ctx: *mut c_void, id: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the bytes unchanged until this function returns.
+    let id = unsafe { text(id, len) };
+    // SAFETY: passed on from the caller.
+    unsafe { with_shell(ctx, |shell| shell.run_command(id?)) }
 }
 
-/// Nothing is ever dragged over a panel yet.
-unsafe extern "C" fn accept_drop(_ctx: *mut c_void) -> i32 {
-    status::NOT_FOUND
+/// # Safety
+///
+/// As described in [`HostApi::service_changed`].
+unsafe extern "C" fn service_changed(ctx: *mut c_void, service: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the bytes unchanged until this function returns.
+    let service = unsafe { text(service, len) };
+    // SAFETY: passed on from the caller.
+    unsafe { with_shell(ctx, |shell| shell.service_changed(service?)) }
 }
+
+/// # Safety
+///
+/// As described in [`HostApi::set_selection`].
+unsafe extern "C" fn set_selection(ctx: *mut c_void, selection: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the bytes unchanged until this function returns.
+    let selection = unsafe { bytes(selection, len) };
+    // SAFETY: passed on from the caller.
+    unsafe { with_shell(ctx, |shell| shell.set_selection(selection)) }
+}
+
+/// # Safety
+///
+/// As described in [`HostApi::start_drag`].
+unsafe extern "C" fn start_drag(ctx: *mut c_void, drag: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the bytes unchanged until this function returns.
+    let drag = unsafe { bytes(drag, len) };
+    // SAFETY: passed on from the caller.
+    unsafe { with_shell(ctx, |shell| shell.start_drag(drag)) }
+}
+
+/// # Safety
+///
+/// As described in [`HostApi::answer`].
+unsafe extern "C" fn answer(ctx: *mut c_void, answer: *const u8, len: usize) -> i32 {
+    // SAFETY: the caller keeps the bytes unchanged until this function returns.
+    let answer = unsafe { bytes(answer, len) };
+    // SAFETY: passed on from the caller.
+    unsafe { with_shell(ctx, |shell| shell.answer(answer)) }
+}
+
+/// # Safety
+///
+/// As described in [`HostApi::accept_drop`].
+unsafe extern "C" fn accept_drop(ctx: *mut c_void) -> i32 {
+    // SAFETY: passed on from the caller.
+    unsafe { with_shell(ctx, Shell::accept_drop) }
+}
+
+#[cfg(test)]
+#[path = "shell_tests.rs"]
+mod shell_tests;
