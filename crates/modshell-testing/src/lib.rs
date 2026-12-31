@@ -291,18 +291,28 @@ impl DroppedFile for TestFile {
 /// What the shell has when it draws with wgpu, but without a window. Every Mac has a GPU. On Linux, Mesa's
 /// llvmpipe is enough, which draws with the processor.
 ///
+/// Each call opens a device of its own, but they share one instance, as in the shell. With several, Vulkan's loader
+/// sometimes crashed: it can unload a driver for one instance while another thread uses a second one.
+///
 /// # Panics
 ///
 /// If there is nothing to draw with.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[must_use]
 pub fn gpu() -> RenderState {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN,
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    use std::sync::OnceLock;
+
+    static SHARED: OnceLock<(wgpu::Instance, wgpu::Adapter)> = OnceLock::new();
+    let shared = SHARED.get_or_init(|| {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN,
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()));
+        let adapter = adapter.expect("this test needs a driver for Metal or Vulkan");
+        (instance, adapter)
     });
-    let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()));
-    let adapter = adapter.expect("this test needs a driver for Metal or Vulkan");
+    let (instance, adapter) = shared.clone();
     let (device, queue) =
         block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
     let target_format = wgpu::TextureFormat::Rgba8Unorm;

@@ -131,6 +131,9 @@ rustc 1.101. The project owner tried a few things by hand on Wayland, listed bel
   undid a change, and Escape led from the search for commands back to the note. The search opened a note in a tab, where
   typing went on, and Ctrl+S saved it. How the search looks was seen in a screenshot on Wayland. How an item looks that
   was selected with the arrow keys was not.
+- The tests with a GPU sometimes crashed on Linux: 25 of 204 runs, with six at the same time. In all four backtraces,
+  Vulkan's loader (1.4.341) was unloading a driver for one instance while another thread used a second one. The tests
+  now share one instance, as the shell and its modules do, and 336 runs passed.
 - The test for the gate of phase 12 found that a note opened in a tab with Ctrl+O did not take what was typed, until its
   text field got a click or Tab. Now the module gives the field the focus.
 

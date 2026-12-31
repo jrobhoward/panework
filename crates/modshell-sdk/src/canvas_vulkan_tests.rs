@@ -1,5 +1,6 @@
 use std::ffi::{CStr, c_char};
 use std::mem;
+use std::sync::OnceLock;
 
 use ash::vk::{self, Handle};
 use modshell_abi::{GetInstanceProcAddr, VulkanDevice, backend};
@@ -18,12 +19,16 @@ struct Shell {
 
 impl Shell {
     fn new() -> Self {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::VULKAN,
-            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        // Shared, since Vulkan's loader does not always survive several instances on several threads.
+        static ADAPTER: OnceLock<wgpu::Adapter> = OnceLock::new();
+        let adapter = ADAPTER.get_or_init(|| {
+            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+                backends: wgpu::Backends::VULKAN,
+                ..wgpu::InstanceDescriptor::new_without_display_handle()
+            });
+            let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions::default());
+            block_on(adapter).expect("this test needs a Vulkan driver")
         });
-        let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()));
-        let adapter = adapter.expect("this test needs a Vulkan driver");
         let (device, queue) =
             block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
         let texture = device.create_texture(&descriptor(&raw_canvas(16, 16)));

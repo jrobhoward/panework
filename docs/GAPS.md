@@ -63,6 +63,8 @@
   checked by the compiler.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
   to the shell. Modules never see these keys.
+- On Linux, a module that makes a Vulkan instance of its own on another thread could crash the shell, since the loader
+  does not always survive that. This was only seen in tests. `Canvas` uses the shell's instance.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.
 - The search for commands does not forgive typing errors, does not know other names for a command, and does not list those
   that can't be used at the moment.
