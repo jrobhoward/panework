@@ -836,23 +836,26 @@ optimization. `FINDINGS.md` has both. Nobody has tried it in a window yet (`docs
 and Windows were not run.
 
 ### Phase 16: a test harness for modules
+**State:** passed on Linux, in tests without a window. macOS and Windows were not tried. `scene` has a test too, but
+only without a GPU, since the harness has none. `FINDINGS.md` has the times and the mistakes that were tried.
+
 A module can be built without the shell, and its own tests check its logic. They can't check its panels, since only the
 shell can make a `Host`. Such tests are in `crates/modshell-host/tests` today. They need the built library, and click at
 fixed pixels. Whoever writes a module in another repository has nothing of the kind.
 
-- [ ] `modshell_sdk::testing`, behind the feature `testing`. A `Harness` runs a module in the process of the test, without
-      a library, a window or the shell. It gets the manifest and a saved state. Input and output take the same way as
-      in the shell, so events that don't get through there don't get through here. A panel is only drawn for the same
-      reasons as in the shell.
-- [ ] Panels and settings pages are used by the text that they show, not by position: "click on 30 days". It comes from
+- [x] `modshell_sdk::testing`, behind the feature `testing`. A `Harness` runs a module in the process of the test,
+      without a library, a window or the shell. It gets the manifest and a saved state. Input and output take the same
+      way as in the shell, so events that don't get through there don't get through here. A panel is only drawn for the
+      same reasons as in the shell.
+- [x] Panels and settings pages are used by the text that they show, not by position: "click on 30 days". It comes from
       what was painted, and from what egui tells screen readers.
-- [ ] Stand-ins for services of other modules, which answer at once, later or not at all. The harness keeps what the
+- [x] Stand-ins for services of other modules, which answer at once, later or not at all. The harness keeps what the
       module does with the shell: the selection, drags, dialogs, the status line, commands, titles and panels to show.
-- [ ] A test can wait for a thread of the module, and ask the module's own services.
-- [ ] It works with egui 0.35 and 0.38. `notes`, `search`, `tags`, `trend`, `table` and `source` have tests with it,
+- [x] A test can wait for a thread of the module, and ask the module's own services.
+- [x] It works with egui 0.35 and 0.38. `notes`, `search`, `tags`, `trend`, `table` and `source` have tests with it,
       each in its own directory.
-- [ ] The harness and the shell refuse and allow the same things. The same steps run in both, with one list of results.
-- [ ] `docs/TESTING.md` says which kind of test is for what, and how an app with its modules in one workspace can use
+- [x] The harness and the shell refuse and allow the same things. The same steps run in both, with one list of results.
+- [x] `docs/TESTING.md` says which kind of test is for what, and how an app with its modules in one workspace can use
       them.
 
 **Gate:** each module with a panel has tests of it in its own directory that need no shell, no library and no pixel
@@ -890,7 +893,9 @@ first candidates.
 - **Manifest:** duplicates, missing dependencies, cycles, unknown fields.
 - **Headless integration:** load real module libraries, send events, assert on state and meshes, as the
   spike did. Needs no display, so it runs in CI on all three systems.
-- **UI:** `egui_kittest` for the shell.
+- **Panels of a module:** in its own directory, with the harness of the SDK. `docs/TESTING.md` says which kind of test
+  is for what.
+- **Harness and shell:** the same steps run in both, with one list of results.
 - **Boundary safety:** the host checks index ranges, vertex byte length, texture sizes and unknown
   texture IDs before painting. Fuzz `FrameOut` decoding.
 - **Manual checklist:** IME, clipboard, focus, multi-monitor. CI can't cover these well.

@@ -229,6 +229,35 @@ A server was stopped, frozen and started again while a chart asked for other val
 took 24 to 40 ms, and 31 ms while the server was running, in a build without optimization. The chart kept its line, and
 the status line said why there were no new values. The chart had new ones 1.8 s after the server was back.
 
+## Tests of modules
+
+Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer
+above, in builds without optimization, as the median of five runs:
+
+| Module | Tests of panels | Time |
+|---|---|---|
+| `notes` | 9 | 0.14 s |
+| `search` | 8 | 0.13 s |
+| `tags` | 7 | 0.15 s |
+| `trend` | 13 | 0.25 s |
+| `table` | 9 | 0.10 s |
+| `source` | 5 | 0.34 s |
+| `scene`, without a GPU | 1 | 0.07 s |
+
+One more test of `source` starts a Postgres server, and all six take 1.4 s. For comparison, the 17 tests of the
+historian with built libraries in the shell take 18 to 20 s. Building is not included in any of these times.
+
+- **Mistakes on purpose.** 25 were put into the modules, one at a time. The tests noticed 20, among them two threads
+  that no longer had the panel drawn again, and two services missing in manifests. The other five each took away a call
+  of `request_repaint` that turned out to change nothing: egui draws again by itself after input and when a table is
+  new. So the user would not have seen these either.
+- **Wrong rules on purpose.** Three were put into the harness, and two into the shell. At first, nothing noticed when
+  the harness did not draw the other panels of a module after input. Both run a step for that now. In the shell, an
+  older test finds that mistake, and the common steps don't.
+- The tests found no mistake in a module. They were written after the modules, which the tests in the shell had covered.
+- Text is a good handle for widgets, but a plot has none. Some tests of `trend` point at places in it, which they
+  calculate from the size of the panel.
+
 ## Settings pages
 
 - The messages for panels were enough. A settings page is a panel with an ID from another list of the manifest, so the

@@ -25,7 +25,7 @@ from the keyboard. Nobody has gone through its gate yet. Phase 13 passed on Linu
 and `table` are a historian with calculated values. Phase 14 passed on Linux: options with
 pages of modules, light and dark, and a file with the name and icon of the program. The tasks of phase 15 (historian on
 Postgres) are done, and its gate was measured on Linux without a window. Nobody has tried it in a window yet.
-Phase 16 (a test harness for modules) has been started.
+Phase 16 (a test harness for modules) passed on Linux. `docs/TESTING.md` says which kind of test is for what.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the commands below as that changes.
 
 ## Working through the plan
@@ -214,6 +214,10 @@ Platform code goes behind `#[cfg(...)]`, and the project must compile on all thr
 - Names are `subject____condition____result`, with **four** underscores, as in allocmap and anyprobe
   (rustbridge uses three). Test files start with `#![allow(non_snake_case)]`.
 - Arrange, act, assert, separated by blank lines.
+- What a panel shows and does is tested in the module's own `src/panel_tests.rs`, with `modshell_sdk::testing`. Tests in
+  `crates/modshell-host/tests` are for the shell, and for several modules together.
+- A new rule for what modules may do goes into `modshell-rules` if it can, and needs a step in
+  `modules/crashy/src/steps.rs`. The harness and the real shell both run that list.
 - `rstest` for parameterized tests, `proptest` for properties, `tempfile` for files.
 - Anything decoded from a module or a bundle gets a test with arbitrary input: it must never crash or
   hang the shell.

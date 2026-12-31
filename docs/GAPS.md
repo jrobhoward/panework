@@ -79,6 +79,9 @@
 - Encrypted connections were only tried with a server on the same computer, and with certificates from a file. A server
   whose certificate the system trusts was not tried. The module can't prove who it is with a certificate of its own.
 - A gap for which the database has a single NULL is not seen in a chart of a long time range.
+- Tests of a module with the harness of the SDK know nothing of its looks, its speed, its library or the GPU, and what
+  other modules answer is made up by the test. `TESTING.md` has more.
+- Other repositories can't test several built modules together yet. The helpers for that expect this repository.
 - The options are a window within the shell's window. They can't be moved to another monitor alone.
 - Settings are only kept with the rest of a module's saved state. They can't be exported, and nothing sets them for all
   users of a computer.

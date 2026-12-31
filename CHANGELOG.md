@@ -78,7 +78,8 @@ Notable changes to modshell. The format follows
   fills them with made-up values.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - `modshell_sdk::testing`, with the feature `testing`: a harness with which a module tests its panels in its own
-  directory, without the shell, a library or a window. Widgets are found by their text.
+  directory, without the shell, a library or a window. Widgets are found by their text. The test answers for other
+  modules and dialogs, waits for threads, and finds panels that show something old. `docs/TESTING.md` has more.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.
 - `cargo xtask measure` measures frame times, memory and startup. With the name of a database, it measures how long the
