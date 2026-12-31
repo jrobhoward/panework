@@ -866,9 +866,9 @@ change. The time that the tests take is measured and reported.
 **Later:** pictures of panels in such tests, and helpers for tests with real libraries outside of this repository.
 
 ### Phase 17: live values and alarms from bulkhead
-**State:** the tasks are done, and the gate was met on Linux with a real node and Postgres, in a test and pictures
-without a window. Nobody has tried it in a window yet (`docs/LINUX.md`, rows 56 to 60). `docs/BULKHEAD.md` says how it
-works.
+**State:** passed on Linux. With a real node and Postgres, the gate was met in a test and pictures without a window.
+The project owner tried the steps of `docs/BULKHEAD.md` in a window on 2026-12-31, with values from Postgres and from the
+node, and reported that it works. The single steps were not recorded.
 
 bulkhead's `scada` example serves current values over HTTP and has alarms. Nothing was found in it that stores old
 values.

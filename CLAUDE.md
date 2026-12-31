@@ -26,9 +26,8 @@ and `table` are a historian with calculated values. Phase 14 passed on Linux: op
 pages of modules, light and dark, and a file with the name and icon of the program. The tasks of phase 15 (historian on
 Postgres) are done, and its gate was measured on Linux without a window. Nobody has tried it in a window yet.
 Phase 16 (a test harness for modules) passed on Linux. `docs/TESTING.md` says which kind of test is for what.
-The tasks of phase 17 (current values and alarms from bulkhead) are done. The app that writes values to Postgres is in
-the bulkhead repository, in the branch `feature/scada-recorder`. All was tried with a real node on Linux, but not in a
-window.
+Phase 17 (current values and alarms from bulkhead) passed on Linux. The app that writes values to Postgres is in the
+bulkhead repository, in the branch `feature/scada-recorder`.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the
 commands below as that changes.
 
