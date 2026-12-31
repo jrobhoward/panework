@@ -265,9 +265,30 @@ impl Line {
 
     /// The lowest and highest value at a time. `None` if nothing was measured then.
     pub(crate) fn at(&self, time: Time) -> Option<(f64, f64)> {
+        let times = &self.series.as_ref()?.times;
+        let index = self.last_point(time)?;
+        // The last value counts for as long as the one before it did. After that, the next one is missing.
+        if index + 1 == times.len()
+            && let Some(before) = index.checked_sub(1)
+            && time - times[index] > times[index] - times[before]
+        {
+            return None;
+        }
+        self.point(index)
+    }
+
+    /// The same for the last value before a time, however long ago that was.
+    pub(crate) fn last_before(&self, time: Time) -> Option<(f64, f64)> {
+        self.point(self.last_point(time - 1)?)
+    }
+
+    fn last_point(&self, time: Time) -> Option<usize> {
+        let times = &self.series.as_ref()?.times;
+        times.partition_point(|other| *other <= time).checked_sub(1)
+    }
+
+    fn point(&self, index: usize) -> Option<(f64, f64)> {
         let series = self.series.as_ref()?;
-        let next = series.times.partition_point(|other| *other <= time);
-        let index = next.checked_sub(1)?;
         let (low, high) = (*series.low.get(index)?, *series.high.get(index)?);
         (!low.is_nan() && !high.is_nan()).then_some((low, high))
     }

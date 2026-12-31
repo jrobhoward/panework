@@ -23,6 +23,8 @@ const VALUE_AXIS_WIDTH: f32 = 48.0;
 /// What the labels of the time axis need.
 const TIME_AXIS_HEIGHT: f32 = 20.0;
 const MIN_PLOT_HEIGHT: f32 = 40.0;
+/// A value axis ends here, so that its length is still a number.
+const LARGEST: f64 = 1e300;
 /// The lines behind the values are weaker than these.
 const GRID_STRENGTH: f32 = 0.15;
 /// The space for a value in the legend, so that nothing moves when it changes.
@@ -88,7 +90,8 @@ pub(crate) fn points(ui: &Ui) -> u32 {
     points
 }
 
-/// Shows the tags with their colours and values, in columns. The values are those at the pointer, or the last ones. Returns the tag that the user wants to remove.
+/// Shows the tags with their colours and values, in columns. The values are those at the pointer, or the last ones.
+/// Returns the tag that the user wants to remove.
 pub(crate) fn legend(ui: &mut Ui, chart: &Chart) -> Option<String> {
     let mut removed = None;
     let tags = &chart.setup().tags;
@@ -177,8 +180,11 @@ fn value_text(line: &Line, chart: &Chart) -> String {
     let Some(series) = &line.series else {
         return "does not exist".to_owned();
     };
-    // The end is not part of the range.
-    match line.at(chart.pointer.unwrap_or(chart.setup().to - 1)) {
+    let value = match chart.pointer {
+        Some(time) => line.at(time),
+        None => line.last_before(chart.setup().to),
+    };
+    match value {
         Some((low, high)) if low < high => {
             format!("{} – {} {}", number(low), number(high), series.unit)
         }
@@ -360,6 +366,7 @@ fn plot(
 fn scale(extremes: impl Iterator<Item = (f64, f64)>) -> (f64, f64) {
     let all = extremes.reduce(|(low, high), (lower, higher)| (low.min(lower), high.max(higher)));
     let (low, high) = all.unwrap_or((0.0, 1.0));
+    let [low, high] = [low, high].map(|value| value.clamp(-LARGEST, LARGEST));
     // Some space on both sides, also if all values are the same.
     let margin = (high - low) * 0.05;
     let margin = if margin > 0.0 {

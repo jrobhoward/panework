@@ -1,6 +1,7 @@
 #![allow(non_snake_case)]
 
 use proptest::prelude::*;
+use rstest::rstest;
 
 use super::*;
 
@@ -92,6 +93,32 @@ fn at____time____is_the_last_value_before() {
         values,
         [None, Some((1.0, 2.0)), Some((1.0, 2.0)), None, None]
     );
+}
+
+#[rstest]
+#[case::between_two(15, Some(1.0))]
+#[case::last_one(20, Some(2.0))]
+#[case::as_long_as_the_one_before(30, Some(2.0))]
+#[case::nothing_more_came(31, None)]
+#[case::too_early(9, None)]
+fn at____around_the_last_value____ends_when_the_next_one_is_missing(
+    #[case] seconds: Time,
+    #[case] expected: Option<f64>,
+) {
+    let series = Series {
+        times: vec![10 * SECOND, 20 * SECOND],
+        low: vec![1.0, 2.0],
+        high: vec![1.0, 2.0],
+        ..Series::default()
+    };
+    let line = Line::new("a".to_owned(), Some(series));
+
+    let value = line.at(seconds * SECOND);
+
+    assert_eq!(value, expected.map(|value| (value, value)));
+    // Without the pointer, the chart shows the last one.
+    assert_eq!(line.last_before(99 * SECOND), Some((2.0, 2.0)));
+    assert_eq!(line.last_before(20 * SECOND), Some((1.0, 1.0)));
 }
 
 #[test]

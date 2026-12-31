@@ -34,6 +34,8 @@ const PRESSURE: Pos2 = pos2(120.0, 90.0);
 /// The buttons to try again, from the corners of the chart and of the table.
 const CHART_RETRY: egui::Vec2 = vec2(40.0, 68.0);
 const TABLE_RETRY: egui::Vec2 = vec2(150.0, 14.0);
+/// The button that removes the first of the tags in `BOILER`, from the corner of the chart.
+const REMOVE_FIRST: egui::Vec2 = vec2(332.0, 42.0);
 /// Where the tests put the panels.
 const TAGS: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(300.0, 800.0));
 const CHART: Rect = Rect::from_min_max(pos2(300.0, 0.0), pos2(1200.0, 600.0));
@@ -286,6 +288,21 @@ fn trend____new_chart____has_the_selected_tags() {
 
     let expected = ["Line 1/Boiler/Pressure"];
     assert_eq!(window.chart_tags(NEW_CHART), expected);
+}
+
+#[test]
+fn trend____tag_is_removed____tab_says_so() {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+    window.click(BOILER);
+    window.open_chart();
+    let title = |window: &Window| window.catalogue.own_title(NEW_CHART).unwrap();
+    assert_eq!(title(&window), "Pressure and 2 more");
+
+    window.click(CHART.min + REMOVE_FIRST);
+
+    assert_eq!(window.chart_tags(NEW_CHART).len(), 2);
+    assert_eq!(title(&window), "Temperature and 1 more");
 }
 
 #[test]

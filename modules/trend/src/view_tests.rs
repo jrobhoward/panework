@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 
+use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
@@ -63,4 +64,33 @@ fn scale____values____has_space_around_them(
     #[case] expected: (f64, f64),
 ) {
     assert_eq!(scale(extremes.iter().copied()), expected);
+}
+
+/// A database can hold anything, and the axis must have an end all the same.
+#[rstest]
+#[case::everything(f64::MIN, f64::MAX)]
+#[case::largest(f64::MAX, f64::MAX)]
+#[case::smallest(5e-324, 5e-324)]
+fn scale____extreme_values____has_two_ends(#[case] low: f64, #[case] high: f64) {
+    let (from, to) = scale([(low, high)].into_iter());
+
+    assert!(
+        from.is_finite() && to.is_finite() && from < to,
+        "{from} {to}"
+    );
+    assert!((to - from).is_finite());
+}
+
+proptest! {
+    #[test]
+    fn value_marks____any_values____are_few_and_in_the_plot(a: f64, b: f64, height in 1.0..4000.0_f32) {
+        prop_assume!(a.is_finite() && b.is_finite());
+        let (from, to) = scale([(a.min(b), a.max(b))].into_iter());
+
+        let marks = value_marks(from, to, height);
+
+        prop_assert!(from < to);
+        prop_assert!(marks.len() <= 256);
+        prop_assert!(marks.iter().all(|mark| (from..=to).contains(&mark.value)));
+    }
 }

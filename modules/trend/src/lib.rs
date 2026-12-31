@@ -61,12 +61,15 @@ impl UiModule for Trend {
             }
             DropZone::Dropped(items) => {
                 add(chart, &names(&items), host);
-                let _ = host.set_panel(panel_id, &chart.title(), false);
             }
             _ => {}
         }
         let is_clicked = ui.rect_contains_pointer(ui.max_rect())
             && ui.input(|input| input.pointer.any_pressed());
+        if chart.setup().tags != before.tags {
+            // Fails only if the shell has closed the panel.
+            let _ = host.set_panel(panel_id, &chart.title(), false);
+        }
         if chart.setup() != &before || is_clicked {
             let view = view(chart);
             let item = SelectionItem {
