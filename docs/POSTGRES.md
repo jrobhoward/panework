@@ -66,6 +66,9 @@ A chart asks for as many points as it can show. If a tag has more values in the 
 range into parts, and returns the lowest and the highest value of each. If the parts are a minute or longer, it reads
 `value_minute` instead of `value`, apart from the incomplete minutes at both ends. The result is the same.
 
+`cargo xtask measure <database>` measures how long a chart waits for new values. The database has to be filled as above,
+and should have been filled just before. `FINDINGS.md` has results.
+
 ## Tests
 
 The tests that need a server are skipped by `cargo test`, and it says so. This runs them:

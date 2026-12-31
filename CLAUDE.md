@@ -150,6 +150,7 @@ cargo xtask run                                           # bundle the modules, 
 cargo xtask bundle                                        # only bundle them, into target/modules
 cargo run --release -p modshell -- target/modules         # open the bundles that are there
 cargo xtask measure                                       # frame times, memory, startup; about a minute
+cargo xtask measure <database>                            # how long charts wait for Postgres (docs/POSTGRES.md)
 cargo xtask check                                         # all the checks below, in modules too
 cargo build --workspace
 cargo test --workspace --locked

@@ -77,5 +77,5 @@ Notable changes to modshell. The format follows
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.
 - `cargo xtask bundle` bundles the modules. `cargo xtask run` also opens them in the shell. `cargo xtask check` runs the project's checks.
-- `cargo xtask measure` measures frame times, memory and startup. `FINDINGS.md` has the results, and what
-  the prototype showed.
+- `cargo xtask measure` measures frame times, memory and startup. With the name of a database, it measures how long the
+  charts of the historian wait for new values. `FINDINGS.md` has the results, and what the prototype showed.

@@ -17,6 +17,7 @@ bundle  Build the modules in release mode and bundle them into target/modules. N
         Options that follow are passed on, such as `--sign-key <path>`.
 run     Do the same, then open the shell with these modules.
 measure Do the same, then print frame times, memory and startup times. Takes about a minute.
+        With the name of a Postgres database, print only how long charts wait for its values.
 check   Run formatting, lints, tests, documentation, dependency policy and the MSRV check, in the
         workspace, in what modules share, and in each module. Needs cargo-deny and the Rust 1.95 toolchain.";
 
@@ -89,7 +90,8 @@ fn main() -> Result<()> {
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["bundle", ref options @ ..] => bundle(options).map(|_| ()),
         ["run"] => run(),
-        ["measure"] => measure(),
+        ["measure"] => measure(&[]),
+        ["measure", database] => measure(&["database", database]),
         ["check"] => check(),
         _ => bail!("{USAGE}"),
     }
@@ -148,7 +150,7 @@ fn run() -> Result<()> {
     Ok(())
 }
 
-fn measure() -> Result<()> {
+fn measure(options: &[&str]) -> Result<()> {
     let modules = bundle(&[])?;
     let example = [
         "run",
@@ -163,7 +165,8 @@ fn measure() -> Result<()> {
     let args = example
         .map(OsStr::new)
         .into_iter()
-        .chain([modules.as_os_str()]);
+        .chain([modules.as_os_str()])
+        .chain(options.iter().map(OsStr::new));
     ensure!(cargo(&root()?, args)?, "the measurements failed");
     Ok(())
 }

@@ -202,6 +202,28 @@ any change to the shell, the SDK or the contract. They know each other's service
 Everything was tried in tests on Linux. The project owner also tried it in a window there, on Wayland, and reported that
 it looks good. The single steps were not recorded.
 
+### Values from a database
+
+Measured on the Linux computer above on 2026-12-30, with `cargo xtask measure <database>`. Postgres 18.7 ran on the same
+computer with the settings of Ubuntu, and its database was filled as `docs/POSTGRES.md` says: 25.9 million values, a
+value each second for 10 tags and 30 days. The table shows the time from a click on a time range until a chart of 8 tags
+stands still with its new values, in ms, with 60 frames a second.
+
+| Time range | First | Median of the others | Max of the others |
+|---|---|---|---|
+| an hour | 57 | 57 | 58 |
+| 8 hours | 106 | 140 | 140 |
+| a day | 40 | 40 | 40 |
+| a week | 91 | 91 | 91 |
+| 30 days | 91 | 91 | 91 |
+
+- The goal was under a second. Two things were needed for that. Values of all 8 tags are read with one query, since one
+  for each tag took 3.7 s for 30 days instead of 1.3 s. And a table has the lowest and highest value of each minute,
+  which brought it to 0.09 s. Triggers keep that table up to date.
+- 8 hours take the longest, since the parts of the chart are shorter than a minute there. So all 230,000 values are read.
+- The database was filled shortly before, so its values were in memory. Longer time ranges than 30 days, values that
+  have to be read from the disk, and a server on another computer were not measured.
+
 ## Settings pages
 
 - The messages for panels were enough. A settings page is a panel with an ID from another list of the manifest, so the

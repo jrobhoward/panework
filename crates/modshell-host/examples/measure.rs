@@ -1,5 +1,6 @@
 //! Measures frame times, memory and startup with real modules, without a window. Run it with
-//! `cargo xtask measure`, which makes release builds of everything.
+//! `cargo xtask measure`, which makes release builds of everything. With the name of a Postgres database, it measures only
+//! how long charts wait for that. `docs/POSTGRES.md` says how to fill one.
 //!
 //! Drawing on the screen is not part of the numbers: they end with the triangles for the GPU.
 #![forbid(unsafe_code)]
@@ -7,11 +8,13 @@
 use std::env;
 use std::error::Error;
 use std::fmt::Write as _;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use egui::epaint::Primitive;
 use egui::{Context, Event, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
 use modshell_host::{Catalogue, Panel, StateDir, Trust};
 use modshell_testing::{ModulesDir, button, click};
@@ -33,8 +36,9 @@ fn main() -> Result<()> {
         [bundles] => all(Path::new(bundles)),
         // Started by `all`, since memory can only be measured in a new process.
         [bundles, "copies"] => copies(Path::new(bundles)),
+        [bundles, "database", name] => database(Path::new(bundles), name),
         [bundles, modules, panels] => scale(Path::new(bundles), modules.parse()?, panels.parse()?),
-        _ => Err("usage: measure <directory with bundles>".into()),
+        _ => Err("usage: measure <directory with bundles> [database <name>]".into()),
     }
 }
 
@@ -134,7 +138,7 @@ fn frames(
     let ctx = Context::default();
     let catalogue = Catalogue::scan(&ctx, bundles, Trust::Anyone, Some(state));
     let mut panels = vec![catalogue.create_panel(panel_id)?];
-    let mut window = Window { ctx, time: 0.0 };
+    let mut window = Window::new(ctx);
     // In the editor, for the panel that has one.
     for event in click(pos2(600.0, 300.0)) {
         window.frame(&mut panels, vec![event])?;
@@ -179,7 +183,7 @@ fn historian(bundles: &Path) -> Result<()> {
         let catalogue = Catalogue::scan(&ctx, bundles, Trust::Anyone, Some(state));
         let mut chart = [catalogue.create_panel("trend.chart#1")?];
         let mut table = [catalogue.create_panel("table.main")?];
-        let mut window = Window { ctx, time: 0.0 };
+        let mut window = Window::new(ctx);
         // The source works on a thread. Without values, this would measure an empty chart.
         let wait = |window: &mut Window, panels: &mut [Panel]| -> Result<()> {
             for _ in 0..WARM_UP {
@@ -217,6 +221,92 @@ fn historian(bundles: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Measures how long a chart takes to show new values from a database after another time range was chosen.
+fn database(bundles: &Path, name: &str) -> Result<()> {
+    const TAGS: [&str; 8] = [
+        "Boiler/Pressure",
+        "Boiler/Temperature",
+        "Boiler/Water level",
+        "Pump A/Speed",
+        "Pump B/Speed",
+        "Tank/Level",
+        "Weather/Humidity",
+        "Weather/Temperature",
+    ];
+    /// The buttons of the chart that set its time range.
+    const RANGES: [(&str, Pos2); 5] = [
+        ("an hour", pos2(32.0, 20.0)),
+        ("8 hours", pos2(91.0, 20.0)),
+        ("a day", pos2(146.0, 20.0)),
+        ("a week", pos2(198.0, 20.0)),
+        ("30 days", pos2(261.0, 20.0)),
+    ];
+    const TIMES: usize = 4;
+    let host = env::var("PGHOST").unwrap_or_else(|_| "/var/run/postgresql".to_owned());
+    let tags = TAGS.iter().enumerate();
+    let tags = tags.map(|(color, tag)| format!(r#"{{"name":"Trial/{tag}","color":{color}}}"#));
+    let tags = tags.collect::<Vec<_>>().join(",");
+    let to = SystemTime::now().duration_since(UNIX_EPOCH)?;
+    let (from, to) = ((to - Duration::from_secs(3600)).as_micros(), to.as_micros());
+    let charts = format!(r#"{{"trend.chart#1":{{"tags":[{tags}],"from":{from},"to":{to}}}}}"#);
+    let source = format!(
+        r#"{{"version":1,"settings":{{"origin":"postgres","postgres":{{"host":"{host}","database":"{name}"}}}}}}"#
+    );
+    let state = TempDir::new()?;
+    let state = StateDir::new(state.path());
+    state.write("module-modshell.trend.state", charts.as_bytes())?;
+    state.write("module-modshell.source.state", source.as_bytes())?;
+    let ctx = Context::default();
+    let catalogue = Catalogue::scan(&ctx, bundles, Trust::Anyone, Some(state));
+    let mut chart = [catalogue.create_panel("trend.chart#1")?];
+    let mut window = Window::new(ctx);
+    // Goes on for a while after the last change. An answer that is slower than that would be missed.
+    let mut settle = |events: Vec<Event>| -> Result<Duration> {
+        let start = Instant::now();
+        let mut last = start;
+        window.frame(&mut chart, events)?;
+        while last.elapsed() < Duration::from_millis(1500) {
+            thread::sleep(Duration::from_millis(16));
+            catalogue.deliver_changes();
+            let before = window.picture;
+            window.frame(&mut chart, Vec::new())?;
+            if window.picture != before {
+                last = Instant::now();
+            }
+        }
+        Ok(last - start)
+    };
+    settle(Vec::new())?;
+    if let Some(problem) = catalogue.status_text() {
+        return Err(problem.into());
+    }
+
+    println!(
+        "Time from a click on a time range until a chart of 8 tags stands still with its new values, in ms. {TIMES} \
+         times\neach, with 60 frames a second. The first one is listed apart, since the server may have to read from \
+         the disk.\n"
+    );
+    println!("| Time range | First | Median of the others | Max of the others |");
+    println!("|---|---|---|---|");
+    for (index, (title, button)) in RANGES.into_iter().enumerate() {
+        let (_, other) = RANGES[(index + 2) % RANGES.len()];
+        let mut times = Vec::new();
+        for _ in 0..TIMES {
+            settle(click(other).into_iter().collect())?;
+            times.push(settle(click(button).into_iter().collect())?);
+        }
+        let first = times.remove(0);
+        times.sort_unstable();
+        println!(
+            "| {title} | {:.0} | {:.0} | {:.0} |",
+            ms(first),
+            ms(times[times.len() / 2]),
+            ms(times[times.len() - 1]),
+        );
+    }
+    Ok(())
+}
+
 /// Measures panels that are ready, and prints a row of the first table.
 fn row(
     name: &str,
@@ -247,7 +337,7 @@ fn scale(bundles: &Path, modules: usize, panels: usize) -> Result<()> {
     let dir = bundle_copies(bundles, modules, panels)?;
     let ctx = Context::default();
     // egui loads its own fonts in the first frame. That is not the modules' doing.
-    let mut window = Window { ctx, time: 0.0 };
+    let mut window = Window::new(ctx);
     window.frame(&mut [], Vec::new())?;
 
     let start = Instant::now();
@@ -298,7 +388,7 @@ fn copies(bundles: &Path) -> Result<()> {
     let dir = ModulesDir::new().with_bundle("m", manifest, &library);
     let ctx = Context::default();
     let catalogue = Catalogue::scan(&ctx, dir.path(), Trust::Anyone, None);
-    let mut window = Window { ctx, time: 0.0 };
+    let mut window = Window::new(ctx);
     let mut main = vec![catalogue.create_panel("m.main")?];
     for _ in 0..WARM_UP {
         window.frame(&mut main, Vec::new())?;
@@ -359,9 +449,19 @@ fn bundle_copies(bundles: &Path, modules: usize, panels: usize) -> Result<Module
 struct Window {
     ctx: Context,
     time: f64,
+    /// Stands for what was drawn last. It is the same number if that looks the same.
+    picture: u64,
 }
 
 impl Window {
+    fn new(ctx: Context) -> Self {
+        Self {
+            ctx,
+            time: 0.0,
+            picture: 0,
+        }
+    }
+
     /// Draws the panels in a grid. Returns the time for the panels, and for the whole frame up to and
     /// including the triangles.
     fn frame(&mut self, panels: &mut [Panel], events: Vec<Event>) -> Result<(Duration, Duration)> {
@@ -394,6 +494,16 @@ impl Window {
         output.textures_delta.clear();
         let triangles = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         let whole = start.elapsed();
+        let mut picture = DefaultHasher::new();
+        for primitive in &triangles {
+            if let Primitive::Mesh(mesh) = &primitive.primitive {
+                for vertex in &mesh.vertices {
+                    let place = [vertex.pos.x, vertex.pos.y].map(f32::to_bits);
+                    (place, vertex.color).hash(&mut picture);
+                }
+            }
+        }
+        self.picture = picture.finish();
         // An empty frame would make the numbers meaningless.
         if triangles.is_empty() && !panels.is_empty() {
             return Err("nothing was drawn".into());
