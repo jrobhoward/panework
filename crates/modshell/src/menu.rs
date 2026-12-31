@@ -9,6 +9,8 @@ use crate::standard::Standard;
 
 /// The menu that lists all panels that exist once, along with what modules add to it.
 pub(crate) const VIEW: &str = "View";
+/// The item for the window with options, and its menu.
+pub(crate) const OPTIONS: [&str; 2] = ["Tools", "Options…"];
 /// Width of the list of problems, in points.
 const PROBLEMS_WIDTH: f32 = 420.0;
 
@@ -23,6 +25,8 @@ pub(crate) enum Action {
     OpenMenus,
     /// Lets the user find a command by its name.
     FindCommand,
+    /// Opens the window with options.
+    ShowOptions,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -85,13 +89,8 @@ impl Menus {
             insert(&mut items, &standard.path(), Action::Standard(standard));
         }
         insert(&mut items, &["Help", "Find command…"], Action::FindCommand);
-        for item in &mut items {
-            if let Content::Menu(items) = &mut item.content {
-                items.push(Item {
-                    title: String::new(),
-                    content: Content::Separator,
-                });
-            }
+        for menu in ["File", "Edit", "Help"] {
+            separate(&mut items, menu);
         }
         for manifest in catalogue.manifests() {
             for menu in &manifest.contributes.menus {
@@ -107,6 +106,9 @@ impl Menus {
                 insert(&mut items, &[VIEW, &panel.title], action);
             }
         }
+        let [tools, _] = OPTIONS;
+        separate(&mut items, tools);
+        insert(&mut items, &OPTIONS, Action::ShowOptions);
         // The usual order. The others go between, in the order the modules were found.
         items.sort_by_key(|item| match item.title.as_str() {
             "File" => 0,
@@ -280,6 +282,20 @@ fn insert(items: &mut Vec<Item>, path: &[&str], action: Action) {
         insert(&mut submenu, rest, action);
         let content = Content::Menu(submenu);
         items.push(Item { title, content });
+    }
+}
+
+/// Adds a line at the end of a menu, if there is such a menu.
+fn separate(items: &mut [Item], menu: &str) {
+    for item in items {
+        if let Content::Menu(items) = &mut item.content
+            && item.title == menu
+        {
+            items.push(Item {
+                title: String::new(),
+                content: Content::Separator,
+            });
+        }
     }
 }
 

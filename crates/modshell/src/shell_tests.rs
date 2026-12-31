@@ -2659,6 +2659,98 @@ impl Window {
     }
 }
 
+/// The options that are saved, as they are in the file.
+fn saved_appearance(window: &Window) -> String {
+    let state = window.shell.state.as_ref().unwrap();
+    let saved = state.read(APPEARANCE_FILE).unwrap().unwrap();
+    String::from_utf8(saved).unwrap()
+}
+
+#[test]
+fn options____changed____count_at_once_and_after_a_restart() {
+    let state = TempDir::new().unwrap();
+    let modules = ModulesDir::new().with_module("notes");
+    let mut window = Window::with_state(modules, Some(StateDir::new(state.path())));
+    window.click(EDITOR);
+    window.key(Key::Comma, Modifiers::COMMAND);
+    window.wait();
+    let frames = |window: &Window| {
+        let panel = window.shell.panels.created["notes.main"].as_ref();
+        panel.unwrap().frames()
+    };
+    let before = frames(&window);
+
+    window.click_text("Light");
+    window.click_text("Larger");
+    window.click_text("Larger");
+    window.wait();
+
+    // The panel has other colors now.
+    assert!(frames(&window) > before);
+    assert_eq!(window.ctx.theme(), egui::Theme::Light);
+    assert!(window.shows("120 %"));
+    let mut window = window.restart();
+    window.frame(vec![]);
+    assert_eq!(window.ctx.theme(), egui::Theme::Light);
+    assert_eq!(window.ctx.zoom_factor(), 1.2);
+    assert!(!window.shows("Larger"), "the window should be closed");
+    assert!(saved_appearance(&window).contains("light"));
+}
+
+#[test]
+fn start____options_unusable____uses_the_default_and_keeps_the_file() {
+    let state = TempDir::new().unwrap();
+    fs::write(state.path().join(APPEARANCE_FILE), "damaged").unwrap();
+
+    let mut window = Window::with_state(ModulesDir::new(), Some(StateDir::new(state.path())));
+    window.frame(vec![]);
+    let window = window.restart();
+
+    assert!(saved_appearance(&window).contains("system"));
+    let files = fs::read_dir(state.path()).unwrap();
+    let mut names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+    assert!(names.any(|name| name.starts_with("appearance.json.unusable-")));
+}
+
+#[test]
+fn options____closed_with_escape____typing_goes_on_in_the_panel() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click(EDITOR);
+    window.type_text("a");
+
+    window.key(Key::Comma, Modifiers::COMMAND);
+    window.wait();
+    assert!(window.shows("Appearance"));
+    assert!(window.focused().is_empty());
+    window.key(Key::Escape, Modifiers::NONE);
+    window.wait();
+    window.type_text("b");
+
+    assert!(!window.shows("Appearance"));
+    assert_eq!(window.text().as_deref(), Some("ab"));
+}
+
+#[test]
+fn options____user_works_elsewhere____stay_open_and_get_no_keys() {
+    let mut window = Window::new(ModulesDir::new().with_module("notes"));
+    window.click_text("Tools");
+    window.click_text("Options…");
+    window.wait();
+
+    // Beside the window with options.
+    window.click(pos2(400.0, 60.0));
+    window.type_text("a");
+    window.key(Key::Escape, Modifiers::NONE);
+    window.wait();
+
+    assert_eq!(window.focused(), ["notes.main"]);
+    assert!(window.shows("Appearance"));
+    window.frame(vec![]);
+    let output = window.frame(vec![]);
+    let repaint_delay = output.viewport_output[&ViewportId::ROOT].repaint_delay;
+    assert_eq!(repaint_delay, Duration::MAX, "the shell should go idle");
+}
+
 /// What a person does for the gate of phase 13, except for looking at it.
 #[test]
 fn historian____tags_to_csv____charts_are_back_after_a_restart() {

@@ -55,6 +55,8 @@ Notable changes to modshell. The format follows
   `Edit/Search notes`. `notes`, `search` and `crashy` need this service.
 - F10 opens the menus from the keyboard. Ctrl+Shift+P (Command on macOS), or `Help/Find command…`, finds a command or a
   panel by its name and runs it. No module can have these keys. A note that is opened in a tab can be typed into at once.
+- `Tools/Options…`, or Ctrl+Comma (Command on macOS), opens a window with options: light, dark or as the system, and the
+  size of the interface. Both are saved.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.
 - `trend`: a module that shows the values of tags as charts, with a time axis in local time. A chart takes tags that are

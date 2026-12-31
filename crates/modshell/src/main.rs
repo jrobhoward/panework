@@ -3,6 +3,7 @@
 //! The modules are bundles in a directory. Their manifests say what the menus and panels are.
 #![forbid(unsafe_code)]
 
+mod appearance;
 mod command_search;
 mod dialogs;
 mod file_dialog;
@@ -10,6 +11,7 @@ mod fonts;
 mod layout;
 mod menu;
 mod notices;
+mod options;
 mod pointer;
 mod question;
 mod shell;

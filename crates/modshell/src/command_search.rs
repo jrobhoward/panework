@@ -6,7 +6,7 @@ use egui::{
 };
 use modshell_host::Catalogue;
 
-use crate::menu::{Action, VIEW};
+use crate::menu::{Action, OPTIONS, VIEW};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 
@@ -85,6 +85,8 @@ impl CommandSearch {
                 add(&panel.title, VIEW.to_owned(), action);
             }
         }
+        let [menu, title] = OPTIONS;
+        add(title, menu.to_owned(), Action::ShowOptions);
         Self {
             entries,
             query: String::new(),

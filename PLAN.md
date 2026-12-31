@@ -749,7 +749,7 @@ A module that has settings adds a page to one Options window. One that has none 
 - [ ] Changes count at once, and the module keeps them in its saved state. A page that needs a confirmation, such as a
       connection, has a button for it. OK, Apply and Cancel for all pages, as in NetBeans, would need more messages.
 - [ ] A module can ask the shell to open its page. In phase 15, `source` does so if it has no connection yet.
-- [ ] The shell's own page: light, dark or as the system, and the size of the interface.
+- [x] The shell's own page: light, dark or as the system, and the size of the interface.
 - [ ] Name, icon and the About window come from a file, so that a program built on the shell needs no change in its
       code.
 - [ ] A menu item that resets the layout.

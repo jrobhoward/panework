@@ -24,6 +24,8 @@ const MENUS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F10)
 /// Finds a command by its name.
 const FIND_COMMAND: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P);
+/// Opens the options. No module can want these keys, since a manifest can't name the comma.
+const OPTIONS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
 
 /// The shortcuts of commands, built once from the manifests.
 #[derive(Debug, Default)]
@@ -122,6 +124,8 @@ impl Shortcuts {
                 Action::OpenMenus
             } else if is_pressed(&FIND_COMMAND) {
                 Action::FindCommand
+            } else if is_pressed(&OPTIONS) {
+                Action::ShowOptions
             } else if let Some(entry) = entries.find(|entry| is_pressed(&entry.keys)) {
                 Action::RunCommand(entry.command.id.clone())
             } else {
@@ -145,6 +149,7 @@ impl Shortcuts {
             Action::Standard(standard) => standard.keys().first()?,
             Action::OpenMenus => &MENUS,
             Action::FindCommand => &FIND_COMMAND,
+            Action::ShowOptions => &OPTIONS,
             Action::ShowPanel(_) => return None,
         };
         Some(ctx.format_shortcut(keys))

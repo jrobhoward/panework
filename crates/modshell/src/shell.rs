@@ -17,6 +17,7 @@ use modshell_host::{
 use modshell_manifest::Dock;
 use tracing::error;
 
+use crate::appearance::Appearance;
 use crate::command_search::{CommandSearch, Outcome};
 use crate::dialogs::Asked;
 use crate::file_dialog::{self, FileDialog};
@@ -24,6 +25,7 @@ use crate::fonts;
 use crate::layout::{Layout, Positions};
 use crate::menu::{Action, Menus};
 use crate::notices::Notices;
+use crate::options::Options;
 use crate::pointer;
 use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
@@ -39,6 +41,8 @@ const SIDE: f32 = 0.25;
 const SAVE_DELAY: f64 = 30.0;
 /// Name of the file with the layout.
 const LAYOUT_FILE: &str = "layout.json";
+/// Name of the file with the shell's own options.
+const APPEARANCE_FILE: &str = "appearance.json";
 
 /// The shell's state.
 pub(crate) struct Shell {
@@ -59,6 +63,8 @@ pub(crate) struct Shell {
     state: Option<StateDir>,
     /// When to save, in egui's time. `None` if nothing has changed.
     save_at: Option<f64>,
+    appearance: Appearance,
+    options: Options,
     /// Space that a floating window has around its content.
     window_frame: MarginF32,
     /// What the user is asked before something closes.
@@ -150,7 +156,12 @@ impl Shell {
     /// The layout comes from `state`. The modules' state does not: that is up to the catalogue.
     pub(crate) fn new(ctx: &Context, catalogue: Catalogue, state: Option<StateDir>) -> Self {
         ctx.set_fonts(fonts::definitions());
-        let layout = state.as_ref().and_then(read_layout);
+        let saved = state.as_ref();
+        let appearance = saved.and_then(|state| read(state, APPEARANCE_FILE, Appearance::decode));
+        if let Some(appearance) = appearance {
+            appearance.apply(ctx);
+        }
+        let layout = saved.and_then(|state| read(state, LAYOUT_FILE, Layout::decode));
         let panels = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         // Only new panels, since the user may have closed the others.
         let is_new = |id: &str| layout.as_ref().is_none_or(|layout| !layout.knows(id));
@@ -180,6 +191,8 @@ impl Shell {
             files_held: false,
             state,
             save_at: None,
+            appearance: appearance.unwrap_or_else(|| Appearance::of(ctx)),
+            options: Options::default(),
             window_frame: MarginF32::ZERO,
             question: None,
             search: None,
@@ -201,7 +214,7 @@ impl Shell {
         shell
     }
 
-    /// Saves the layout and the state of all loaded modules.
+    /// Saves the layout, the shell's own options and the state of all loaded modules.
     pub(crate) fn save(&mut self) {
         self.save_at = None;
         let Some(state) = &self.state else {
@@ -213,12 +226,17 @@ impl Shell {
         let known = known.map(|panel| panel.id.clone()).collect();
         let title = |id: &str| catalogue.own_title(id);
         let layout = Layout::of(&self.dock, self.window_frame, known, title).encode();
-        let result = layout.and_then(|layout| {
-            let written = state.write(LAYOUT_FILE, &layout);
-            written.map_err(|error| error.to_string())
-        });
-        if let Err(error) = result {
-            error!("could not save the layout: {error}");
+        for (file, contents) in [
+            (LAYOUT_FILE, layout),
+            (APPEARANCE_FILE, self.appearance.encode()),
+        ] {
+            let result = contents.and_then(|contents| {
+                let written = state.write(file, &contents);
+                written.map_err(|error| error.to_string())
+            });
+            if let Err(error) = result {
+                error!("could not save {file}: {error}");
+            }
         }
     }
 
@@ -295,6 +313,11 @@ impl Shell {
         self.show_status(ui);
         self.panels.catalogue.find_dragged_files();
         self.draw_panels(ui);
+        if self.options.show(ui.ctx()) {
+            self.return_to = self.current();
+            ui.ctx().request_repaint();
+        }
+        self.appearance = Appearance::of(ui.ctx());
         self.panels.catalogue.show_drag();
         // All of this comes last because egui takes the focus from a panel that is drawn in the same
         // frame as a click elsewhere, such as one on the menu. A panel also has to see first what was typed before a
@@ -377,6 +400,10 @@ impl Shell {
             Action::ShowPanel(panel_id) => self.show_panel(ctx, panel_id),
             Action::OpenMenus => {
                 self.menus.open();
+                ctx.request_repaint();
+            }
+            Action::ShowOptions => {
+                self.options.open();
                 ctx.request_repaint();
             }
             Action::FindCommand => {
@@ -799,7 +826,9 @@ fn can_run(catalogue: &Catalogue, offered: &[Standard], action: &Action) -> bool
     match action {
         Action::RunCommand(command_id) => catalogue.can_run_command(command_id),
         Action::Standard(standard) => offered.contains(standard),
-        Action::ShowPanel(_) | Action::OpenMenus | Action::FindCommand => true,
+        Action::ShowPanel(_) | Action::OpenMenus | Action::FindCommand | Action::ShowOptions => {
+            true
+        }
     }
 }
 
@@ -836,15 +865,15 @@ impl App for Shell {
     }
 }
 
-/// The saved layout. One that can't be used is moved away, since saving would replace it.
-fn read_layout(state: &StateDir) -> Option<Layout> {
-    let result = state.read(LAYOUT_FILE).map_err(|error| error.to_string());
-    match result.and_then(|json| json.as_deref().map(Layout::decode).transpose()) {
-        Ok(layout) => layout,
+/// Something that was saved. A file that can't be used is moved away, since saving would replace it.
+fn read<T>(state: &StateDir, file: &str, decode: impl Fn(&[u8]) -> Result<T, String>) -> Option<T> {
+    let result = state.read(file).map_err(|error| error.to_string());
+    match result.and_then(|contents| contents.as_deref().map(decode).transpose()) {
+        Ok(saved) => saved,
         Err(error) => {
-            error!("the saved layout can't be used: {error}");
-            if let Err(error) = state.set_aside(LAYOUT_FILE) {
-                error!("the saved layout can't be moved away: {error}");
+            error!("the saved {file} can't be used: {error}");
+            if let Err(error) = state.set_aside(file) {
+                error!("the saved {file} can't be moved away: {error}");
             }
             None
         }
