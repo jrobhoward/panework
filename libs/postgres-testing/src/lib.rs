@@ -112,7 +112,12 @@ impl Server {
     /// Starts it again on the same port.
     pub fn go_on(&self) {
         let log = self.dir.path().join("log");
-        run(self.control("start").arg("--log").arg(log));
+        let mut start = self.control("start");
+        let has_started = has_worked(start.arg("--log").arg(&log));
+        if !has_started {
+            let log = fs::read_to_string(log).unwrap_or_default();
+            panic!("the server on port {} has not started:\n{log}", self.port);
+        }
     }
 
     /// Runs SQL in a database.
@@ -169,8 +174,12 @@ fn free_port() -> u16 {
 }
 
 fn run(command: &mut Command) {
+    let has_worked = has_worked(command);
+    assert!(has_worked || thread::panicking(), "{command:?} has failed");
+}
+
+fn has_worked(command: &mut Command) -> bool {
     // The server inherits what `pg_ctl` has. A pipe would never be closed.
     let status = command.stdin(Stdio::null()).stdout(Stdio::null()).status();
-    let has_worked = status.unwrap().success();
-    assert!(has_worked || thread::panicking(), "{command:?} has failed");
+    status.unwrap().success()
 }
