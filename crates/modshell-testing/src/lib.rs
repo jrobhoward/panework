@@ -12,15 +12,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 use egui::mutex::RwLock;
 use egui::{
     DroppedFile, DroppedFileHandle, Event, FullOutput, HoveredFile, Key, Modifiers,
     MouseWheelSource, MouseWheelUnit, OutputCommand, PointerButton, Pos2, Shape, TouchPhase, vec2,
 };
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 use egui_wgpu::{RenderState, Renderer, RendererOptions, wgpu};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 use pollster::block_on;
 use rustbridge_bundle::{BundleBuilder, Manifest, Platform};
 #[cfg(unix)]
@@ -302,16 +302,23 @@ impl DroppedFile for TestFile {
     }
 }
 
+/// What canvases work with on this system.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const GPU_BACKENDS: wgpu::Backends = wgpu::Backends::METAL.union(wgpu::Backends::VULKAN);
+#[cfg(windows)]
+const GPU_BACKENDS: wgpu::Backends = wgpu::Backends::DX12;
+
 /// What the shell has when it draws with wgpu, but without a window. Every Mac has a GPU. On Linux, Mesa's
 /// llvmpipe is enough, which draws with the processor.
 ///
 /// Each call opens a device of its own, but they share one instance, as in the shell. With several, Vulkan's loader
-/// sometimes crashed: it can unload a driver for one instance while another thread uses a second one.
+/// sometimes crashed: it can unload a driver for one instance while another thread uses a second one. On Windows, a
+/// second one would turn on Direct3D's debug layer again, which removes the devices that are there.
 ///
 /// # Panics
 ///
 /// If there is nothing to draw with.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[must_use]
 pub fn gpu() -> RenderState {
     use std::sync::OnceLock;
@@ -319,11 +326,11 @@ pub fn gpu() -> RenderState {
     static SHARED: OnceLock<(wgpu::Instance, wgpu::Adapter)> = OnceLock::new();
     let shared = SHARED.get_or_init(|| {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN,
+            backends: GPU_BACKENDS,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
         let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()));
-        let adapter = adapter.expect("this test needs a driver for Metal or Vulkan");
+        let adapter = adapter.expect("this test needs a driver for Metal, Vulkan or Direct3D 12");
         (instance, adapter)
     });
     let (instance, adapter) = shared.clone();

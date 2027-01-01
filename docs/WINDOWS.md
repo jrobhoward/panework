@@ -3,7 +3,8 @@
 **This file is temporary.** It is for the first trial on Windows, and goes away when modshell is confirmed to run there.
 The last section says what to do then.
 
-As of 2026-12-31, modshell was never built or run on Windows. On Linux, the compiler has checked the Rust code of the
+On 2026-12-31, the project owner built modshell on Windows 11 and opened its window. Nobody has gone through the
+checks below yet. Before that, on Linux, the compiler has checked the Rust code of the
 shell, the modules and `libs/` for Windows, with clippy and with the tests. The C code was left out, and nothing was
 linked. Everything below is for a computer with an x86-64 processor.
 
@@ -45,8 +46,13 @@ cargo install --locked cargo-deny
 cargo xtask check
 ```
 
-- Tests that draw with the GPU are left out on Windows, since modules can't do that there yet.
+- Tests that draw with the GPU need Direct3D 12. One of them reads what its debug layer reports, and needs the optional
+  feature "Graphics Tools" of Windows.
 - Tests that need Postgres are skipped.
+- On the first computer, 13 of the 18 tests in `historian_tests.rs` failed, and so did the tests
+  `historian____no_database____charts_say_so_until_there_are_other_settings` of the shell and
+  `page____both_connections_are_missing____status_line_has_both` of `source`. The reasons are not known yet.
+- With other builds running, some tests of `source` also failed because something took too long.
 
 ## With a window
 
@@ -54,7 +60,7 @@ cargo xtask check
 cargo xtask run                                                  # bundles the modules and opens the shell
 target\release\modshell.exe target\modules                       # the same, without building
 target\release\modshell.exe --renderer opengl target\modules     # without wgpu
-$env:WGPU_BACKEND = "vulkan"                                     # or "dx12", until the next line
+$env:WGPU_BACKEND = "vulkan"                                     # instead of Direct3D 12, until the next line
 Remove-Item Env:WGPU_BACKEND
 ```
 
@@ -84,6 +90,7 @@ The charts have calculated values at first, so the trial needs no server.
 | 18 | Two monitors with different scaling: the window looks right after it moves from one to the other. After a restart, it is on a monitor that exists, and no larger than it | |
 | 19 | Japanese input, if it is installed: the list of suggestions opens near the cursor. The characters show as boxes, since the font does not have them, but a note saved as a text file has the right ones | |
 | 20 | While nothing changes, the Task Manager shows no work of modshell | |
+| 20a | `Tools/3D scene`: the cubes show and turn, also while the tab is dragged, docked elsewhere and resized. Nothing flickers | |
 | 21 | 1, 2 and 4 again with `--renderer opengl` | |
 | 22 | `target\release\modshell.exe --program programs\historian\program.json target\modules` has the title Historian, and its icon in the title bar and the taskbar | |
 
@@ -113,7 +120,8 @@ The modules `cluster` and `topology` are not part of this trial.
 
 ## What is known not to work
 
-- `scene` says that it can't draw. Modules can use the GPU only on macOS and Linux so far.
+- `scene` can only draw with Direct3D 12, which is the default. With `--renderer opengl` or another `WGPU_BACKEND`, it
+  says that it can't.
 - The libraries of modules are unpacked to `%TEMP%`, into directories with names that begin with `rustbridge-`. They
   stay there. Without a running modshell, they can be deleted.
 - Started from the Explorer, the program opens a console window too, with the log.

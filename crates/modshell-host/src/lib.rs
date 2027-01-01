@@ -12,6 +12,8 @@ mod bundle;
 mod canvas;
 mod catalogue;
 mod drag;
+#[cfg(windows)]
+mod dx12;
 mod error;
 mod frame_times;
 mod host_api;

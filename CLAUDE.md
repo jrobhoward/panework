@@ -13,11 +13,11 @@ questions. This file holds the rules for working on it.
 
 **Current state:** phases 1 to 4 passed on macOS. Phase 5 is done except for what needs a person or another
 system: Japanese input, several monitors, and trying it on Linux and Windows. On Linux, the tests pass and the
-window opens on one computer, but nobody has gone through `docs/LINUX.md` yet. Windows has not been
-built. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
+window opens on one computer, but nobody has gone through `docs/LINUX.md` yet. On Windows, the
+window opens on one computer, and nobody has gone through `docs/WINDOWS.md` yet. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
 macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window yet. Phase 8
-(GPU canvas) has been started: modules can draw with wgpu on macOS (Metal) and Linux (Vulkan). The other tasks in
-`PLAN.md` are open. From phase 10 on, a data historian drives the roadmap. Phase 10 (several panels of one
+(GPU canvas) has been started: modules can draw with wgpu on macOS (Metal), Linux (Vulkan) and Windows (Direct3D 12,
+in tests so far). The other tasks in `PLAN.md` are open. From phase 10 on, a data historian drives the roadmap. Phase 10 (several panels of one
 kind) passed on Linux. The tasks of phase 11 are done: services can answer later,
 and the shell shows dialogs, progress and notifications for modules. Nobody has gone through its gate yet.
 The tasks of phase 12 are done too: shortcuts, standard commands such as Save and Undo, a search for commands, and menus

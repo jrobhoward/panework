@@ -15,3 +15,7 @@ fn pixels____any_size____is_between_one_and_the_limit() {
 #[cfg(target_os = "linux")]
 #[path = "canvas_vulkan_tests.rs"]
 mod vulkan;
+
+#[cfg(windows)]
+#[path = "canvas_dx12_tests.rs"]
+mod dx12;

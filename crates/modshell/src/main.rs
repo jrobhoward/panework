@@ -37,6 +37,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+use eframe::wgpu::Backends;
 use eframe::{NativeOptions, Renderer};
 use egui::ViewportBuilder;
 use modshell_host::{Catalogue, StateDir, Trust};
@@ -57,8 +59,8 @@ state directory, which is by default the usual place for the user's application 
 The program's name and icon come from the file given with --program, or else from `program.json` beside the
 program, if that is there.
 
-The window is drawn with wgpu by default. Modules can only draw with the GPU if it is, and on macOS, or on
-Linux with Vulkan 1.3.";
+The window is drawn with wgpu by default. Modules can only draw with the GPU if it is, and on macOS, on
+Windows with Direct3D 12, or on Linux with Vulkan 1.3.";
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt().with_max_level(Level::INFO).init();
@@ -79,6 +81,7 @@ fn main() -> Result<()> {
         // It needs eframe's `system_fonts` feature, which is off.
         system_font_fallback: false,
         renderer: args.renderer.unwrap_or(Renderer::Wgpu),
+        wgpu_options: wgpu_options(Backends::from_env()),
         ..NativeOptions::default()
     };
     eframe::run_native(
@@ -98,6 +101,20 @@ fn main() -> Result<()> {
     )
     // Not `?`: eframe's error is not `Send`, which anyhow requires.
     .map_err(|error| anyhow!("could not run the shell window: {error}"))
+}
+
+/// How wgpu is set up. `chosen` comes from the environment variable `WGPU_BACKEND`.
+///
+/// On Windows, wgpu could also choose Vulkan, but modules can only draw with Direct3D 12 there.
+fn wgpu_options(chosen: Option<Backends>) -> WgpuConfiguration {
+    let mut options = WgpuConfiguration::default();
+    if cfg!(windows)
+        && chosen.is_none()
+        && let WgpuSetup::CreateNew(setup) = &mut options.wgpu_setup
+    {
+        setup.instance_descriptor.backends = Backends::DX12;
+    }
+    options
 }
 
 /// What was given on the command line.

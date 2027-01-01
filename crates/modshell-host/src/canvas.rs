@@ -10,6 +10,8 @@ use egui_wgpu::{RenderState, Renderer, wgpu};
 use modshell_abi::VulkanDevice;
 use modshell_abi::{CANVAS_BIT, Canvas, status};
 
+#[cfg(windows)]
+use crate::dx12;
 #[cfg(target_os = "linux")]
 use crate::vulkan;
 
@@ -253,8 +255,14 @@ impl Gpu {
         })
     }
 
+    /// `None` if the renderer does not use Direct3D 12.
+    #[cfg(windows)]
+    fn handles(&self, texture: &wgpu::Texture) -> Option<Canvas> {
+        dx12::canvas(&self.device, &self.queue, texture)
+    }
+
     /// Not built for this system.
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     #[allow(clippy::unused_self, reason = "needed on other systems")]
     fn handles(&self, _texture: &wgpu::Texture) -> Option<Canvas> {
         None

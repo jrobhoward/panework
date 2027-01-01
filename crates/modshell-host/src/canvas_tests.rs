@@ -13,8 +13,8 @@ fn get____no_renderer____is_unavailable() {
     assert_eq!(result.unwrap_err(), status::UNAVAILABLE);
 }
 
-/// These need a GPU. Canvases don't work on other systems yet.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// These need a GPU.
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod with_gpu {
     use modshell_testing::gpu;
     use rstest::rstest;
@@ -92,6 +92,20 @@ mod with_gpu {
             (device.get_instance_proc_addr)(device.instance, c"vkGetDeviceProcAddr".as_ptr())
         };
         assert!(function.is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn get____direct3d____has_the_shells_handles() {
+        use modshell_abi::backend;
+
+        let (canvases, _) = canvases();
+
+        let canvas = canvases.get(0, "a", 1, SIZE).unwrap();
+
+        assert_eq!(canvas.backend, backend::DX12);
+        assert_eq!(canvas.size as usize, size_of::<Canvas>());
+        assert!(!canvas.device.is_null() && !canvas.queue.is_null() && !canvas.texture.is_null());
     }
 
     #[rstest]

@@ -46,6 +46,18 @@ pub mod backend {
     /// Only one thread at a time may use the queue, so the module submits to it only on the UI thread, while
     /// it handles a message of the host.
     pub const VULKAN: u32 = 2;
+    /// The handles are an `ID3D12Device`, an `ID3D12CommandQueue` for all kinds of work, and an `ID3D12Resource`.
+    /// To use the first two for longer than the call, the module adds references to them.
+    ///
+    /// A reference to the texture does not keep its memory, which the host may use for something else later. Work
+    /// that was submitted before the module returned may still use it.
+    ///
+    /// The texture is in the states `D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE` and
+    /// `D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE`, and the module has to leave it in both. If the module
+    /// fails, the host does not use the texture again.
+    ///
+    /// The module must not turn on the debug layer of Direct3D, since that removes the host's device.
+    pub const DX12: u32 = 3;
 }
 
 /// A texture of the host that a module draws into, and what it needs for that.

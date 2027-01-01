@@ -72,7 +72,7 @@ fn constants____abi_version_1____keep_their_values() {
         ],
         [0, 1, 2, 3, 4, 5, 6, 7]
     );
-    assert_eq!([backend::METAL, backend::VULKAN], [1, 2]);
+    assert_eq!([backend::METAL, backend::VULKAN, backend::DX12], [1, 2, 3]);
     assert_eq!(
         [
             modifier::ALT,

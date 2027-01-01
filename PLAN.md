@@ -662,7 +662,7 @@ handles, which are C pointers or numbers, so no Rust type crosses the boundary a
 |---|---|---|---|
 | wgpu on Metal | device, queue, texture | **Works**, wgpu 31 in a shell on 30 | No |
 | wgpu on Vulkan | instance, device, queue, image, enabled extensions | **Works** from Vulkan 1.3 on, wgpu 31 in a shell on 30 | No |
-| wgpu on DX12 | device, queue, texture | Needs wgpu 31 or later in the module; not tried | No |
+| wgpu on DX12 | device, queue, texture | **Works in tests**, wgpu 31 in a shell on 30. Needs wgpu 31 or later in the module | No |
 | OpenGL | function loader, texture | wgpu has the functions, except perhaps on macOS; not tried | **Works in a test**, but drawing directly to the window |
 
 - [x] The shell can run on wgpu or OpenGL, chosen when it starts (`--renderer`). wgpu is the default, as in eframe.
@@ -673,14 +673,19 @@ handles, which are C pointers or numbers, so no Rust type crosses the boundary a
       panel is, and `abi` stays 1. The format is always the one that egui's renderer needs.
 - [x] An SDK feature, off by default, that turns the handles into a `wgpu::Device`, `Queue` and `Texture`. Only
       this part and the one that reads the handles differ by platform. Module authors write ordinary wgpu
-      code. Done for Metal and Vulkan.
+      code. Done for Metal, Vulkan and DX12.
 - [ ] A canvas drawn by the CPU, which works everywhere and in tests.
 - [ ] Keep OpenGL state apart: save and restore what egui relies on.
 - [ ] A lost device, resizing, a change of scaling, and a module that panics while drawing.
 - [x] A test module `scene`.
 - [ ] Frame times with it in `cargo xtask measure`.
 
-Metal came first, then Vulkan on Linux. DX12 needs a Windows machine.
+Metal came first, then Vulkan on Linux, then DX12 on Windows.
+
+**DX12** has the rules of Vulkan for states and for the memory of a texture, in `backend::DX12` of `modshell-abi`. The
+device and the queue can be retained. Nobody may turn on the debug layer after the shell made its device, since that
+removes the device. So the SDK opens its instance without wgpu's debug flags. On Windows, a test reads what the debug
+layer reports. With a wrong state at the end of a frame, it failed while the tests of the pixels passed.
 
 **What Vulkan needs beyond Metal.** The rules are part of the contract, in `backend::VULKAN` of `modshell-abi`:
 - *Layouts.* Each wgpu keeps track of an image's layout by itself. So the image is always in the layout for reading in

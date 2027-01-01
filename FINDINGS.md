@@ -5,7 +5,8 @@ What the prototype showed, as of 2026-12-30, against the success criteria in `PL
 ## Verdict
 
 **Go on macOS. Promising on Linux**, where the tests pass, but only a little was tried by hand.
-**Open for Windows**, where nothing has been built or run.
+**Open for Windows**, where it was built and its window opened on one computer on 2026-12-31, but nobody went through
+the checks.
 
 The main idea holds: separately compiled modules, each with its own egui version, can share one window at
 a small cost per frame, and one that fails does not take the others along. No change to rustbridge or egui

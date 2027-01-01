@@ -27,6 +27,10 @@ wgpu = { workspace = true, features = ["metal"] }
 ash.workspace = true
 wgpu = { workspace = true, features = ["vulkan"] }
 
+[target.'cfg(windows)'.dependencies]
+wgpu = { workspace = true, features = ["dx12"] }
+windows.workspace = true
+
 [dev-dependencies]
 modshell-fonts.workspace = true
 modshell-testing.workspace = true

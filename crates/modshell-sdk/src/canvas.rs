@@ -133,7 +133,7 @@ pub(crate) fn finish() {
 }
 
 /// What the contract says about the texture.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn descriptor(raw: &RawCanvas) -> wgpu::TextureDescriptor<'static> {
     wgpu::TextureDescriptor {
         label: Some("the shell's canvas"),
@@ -278,7 +278,11 @@ mod native {
 #[path = "canvas_vulkan.rs"]
 mod native;
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(windows)]
+#[path = "canvas_dx12.rs"]
+mod native;
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod native {
     use modshell_abi::Canvas as RawCanvas;
 

@@ -2296,6 +2296,7 @@ dependencies = [
  "thiserror 2.0.27",
  "tracing",
  "wgpu 30.0.2",
+ "windows",
 ]
 
 [[package]]
@@ -2340,6 +2341,7 @@ dependencies = [
  "rustbridge",
  "thiserror 2.0.27",
  "wgpu 31.0.1",
+ "windows",
 ]
 
 [[package]]
@@ -4936,6 +4938,7 @@ dependencies = [
  "android_system_properties",
  "arrayvec",
  "ash",
+ "bit-set 0.11.1",
  "bitflags 2.13.3",
  "block2 0.6.2",
  "bytemuck",
@@ -4956,6 +4959,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "ordered-float",
  "profiling",
+ "range-alloc",
  "raw-window-handle",
  "raw-window-metal",
  "renderdoc-sys",

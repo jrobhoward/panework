@@ -12,11 +12,14 @@
   dragged to other programs.
 - Files can be dropped only on macOS. On other systems the shell does not find out which panel they are
   dropped on, and ignores them. Files whose path is not Unicode are ignored too.
-- Modules can draw with the GPU only on macOS, and on Linux if the graphics driver has Vulkan 1.3 or later. The
-  shell has to run on wgpu. There is no replacement drawn
+- Modules can draw with the GPU on macOS, on Windows with Direct3D 12, and on Linux if the graphics driver has
+  Vulkan 1.3 or later. The shell has to run on wgpu. On Windows it uses Direct3D 12 unless `WGPU_BACKEND` names
+  something else, and then modules can't draw. There is no replacement drawn
   by the CPU, and the manifest can't say that a module needs it. The panel says so itself.
 - The GPU has no walls between modules. One that hangs it, or changes a texture that is not its own, affects
   the whole shell. What happens if the GPU is lost was not tried.
+- On Windows, a module that turns on Direct3D's debug layer removes the shell's device. `Canvas` does not do that, but
+  a module with a wgpu instance of its own can, in a debug build. Nothing checks this.
 - On Linux, a module must use the shell's GPU queue only while its panel is drawn, and only on that thread. Nothing
   checks this. A canvas that is kept for longer can't be drawn into: wgpu reports an error.
 - On Linux, modules should not use `DepthBiasState::clamp`. wgpu 31 offers it, but the shell's wgpu 30 does not turn
@@ -73,8 +76,8 @@
   can run about 60 modules at once. More of them fail to load, and are listed as problems.
 - Libraries are unpacked to a temporary directory. On Windows, or if the shell is killed, it stays there.
 - Only macOS on Apple Silicon has been tried by a person phase by phase. On Linux, the tests pass on one computer, and
-  a few things were tried by hand there. `LINUX.md` lists what is left to try. Windows has not been built, only
-  checked by the compiler.
+  a few things were tried by hand there. `LINUX.md` lists what is left to try. On Windows, the shell was built
+  and opened on one computer. `WINDOWS.md` lists what is left to try.
 - `source` was never built for Windows or macOS. Its encryption needs the C library `aws-lc`, for which the Linux
   computer has no compiler for those systems. Only the Rust code was checked for them, without that library.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and

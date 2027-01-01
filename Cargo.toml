@@ -81,6 +81,8 @@ ash = { version = "0.38", default-features = false, features = ["std"] }
 # For canvases on macOS, at the version that wgpu uses.
 objc2 = "0.6"
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandQueue", "MTLTexture", "MTLResource", "MTLAllocation"] }
+# For canvases on Windows, at the version that wgpu uses.
+windows = { version = "0.62", default-features = false, features = ["std", "Win32_Foundation", "Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi_Common"] }
 pollster = "1"
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 rustbridge = "3.2"

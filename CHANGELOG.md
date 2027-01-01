@@ -34,8 +34,9 @@ Notable changes to modshell. The format follows
 - Items can be dragged from one panel to another, also between modules. A note dragged from `search` to the
   editor of `notes` adds its text there.
 - On macOS, files can be dragged from the desktop to panels. `notes` adds the contents of text files.
-- On macOS and Linux, modules can draw with the GPU in a part of their panel, with a wgpu version of their own.
-  This is the feature `wgpu` of `modshell-sdk`. On Linux it needs Vulkan 1.3. `scene` is a module that draws in 3D.
+- On macOS, Linux and Windows, modules can draw with the GPU in a part of their panel, with a wgpu version of their own.
+  This is the feature `wgpu` of `modshell-sdk`. On Linux it needs Vulkan 1.3, and on Windows Direct3D 12,
+  which the shell uses there by default. `scene` is a module that draws in 3D.
 - A panel can be open several times, if its manifest says so with `many`. Modules open the copies, and set the title of a
   tab and a mark for changes that are not saved. The shell asks before it closes such a tab, or itself: save, discard or
   cancel. Copies are open again after a restart. Modules are told when a copy or the shell closes.

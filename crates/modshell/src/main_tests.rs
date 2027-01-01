@@ -56,6 +56,22 @@ fn parse____renderer____is_returned(#[case] name: &str, #[case] expected: Render
 }
 
 #[test]
+fn wgpu_options____windows____are_for_direct3d_unless_chosen() {
+    let backends = |chosen| match wgpu_options(chosen).wgpu_setup {
+        WgpuSetup::CreateNew(setup) => setup.instance_descriptor.backends,
+        WgpuSetup::Existing(_) => panic!("there is no setup yet"),
+    };
+
+    assert_eq!(backends(None) == Backends::DX12, cfg!(windows));
+    // What `WgpuConfiguration` read from the environment stays.
+    let unchanged = match WgpuConfiguration::default().wgpu_setup {
+        WgpuSetup::CreateNew(setup) => setup.instance_descriptor.backends,
+        WgpuSetup::Existing(_) => panic!("there is no setup yet"),
+    };
+    assert_eq!(backends(Some(Backends::VULKAN)), unchanged);
+}
+
+#[test]
 fn trust____unusable_key_file____is_an_error() {
     let dir = TempDir::new().unwrap();
     let empty = dir.path().join("empty.pub");

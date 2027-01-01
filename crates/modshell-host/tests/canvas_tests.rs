@@ -25,9 +25,11 @@ fn canvas____no_renderer____the_panel_says_so_and_works() {
     assert!(panel.frames() > 0);
 }
 
-/// Needs a GPU, or on Linux at least Mesa's llvmpipe. Canvases don't work on other systems yet.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// Needs a GPU, or on Linux at least Mesa's llvmpipe.
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod with_gpu {
+    #[cfg(all(windows, debug_assertions))]
+    use std::ffi::CStr;
     use std::sync::mpsc;
 
     use egui::epaint::ClippedPrimitive;
@@ -35,6 +37,19 @@ mod with_gpu {
     use egui_wgpu::{RenderState, ScreenDescriptor, wgpu};
     use modshell_host::Panel;
     use modshell_testing::{click, gpu};
+    #[cfg(all(windows, debug_assertions))]
+    use wgpu::hal::dx12::Api as Dx12;
+    #[cfg(all(windows, debug_assertions))]
+    use windows::{
+        Win32::Graphics::Direct3D12::{
+            D3D12_MESSAGE, D3D12_MESSAGE_ID,
+            D3D12_MESSAGE_ID_CLEARDEPTHSTENCILVIEW_MISMATCHINGCLEARVALUE,
+            D3D12_MESSAGE_ID_CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE,
+            D3D12_MESSAGE_ID_CREATE_SAMPLER_COMPARISON_FUNC_IGNORED,
+            D3D12_MESSAGE_SEVERITY_WARNING, ID3D12InfoQueue,
+        },
+        core::Interface as _,
+    };
 
     use super::*;
 
@@ -273,6 +288,75 @@ mod with_gpu {
         }
 
         assert!(window.panel.error().is_none());
+    }
+
+    /// Pixels can look right even if a texture is in the wrong state. Needs "Graphics Tools", an optional feature of
+    /// Windows. wgpu turns the debug layer on in debug builds.
+    #[cfg(all(windows, debug_assertions))]
+    #[test]
+    fn canvas____turning_and_resized____debug_layer_reports_nothing() {
+        let mut window = Window::new();
+        // Otherwise it drops messages once there are 1024.
+        // SAFETY: the queue is valid.
+        unsafe { debug_queue(&window.gpu.device).SetMessageCountLimit(u64::MAX) }.unwrap();
+        window.click(TURN);
+
+        for step in 0..20 {
+            window.size = [400 - step * 3, 300 - step * 2];
+            window.frame(vec![]);
+            window.frame(vec![]);
+        }
+
+        let messages = debug_messages(&window.gpu.device);
+        assert!(messages.is_empty(), "{messages:#?}");
+    }
+
+    #[cfg(all(windows, debug_assertions))]
+    fn debug_queue(device: &wgpu::Device) -> ID3D12InfoQueue {
+        // SAFETY: the device is only looked at.
+        let device = unsafe { device.as_hal::<Dx12>() }.unwrap();
+        let Ok(queue) = device.raw_device().cast() else {
+            panic!("this test needs the optional feature \"Graphics Tools\" of Windows");
+        };
+        queue
+    }
+
+    /// The warnings and errors of Direct3D's debug layer. Tests that run at the same time share the device of the
+    /// system, and so the messages.
+    #[cfg(all(windows, debug_assertions))]
+    fn debug_messages(device: &wgpu::Device) -> Vec<String> {
+        // wgpu does not say with which color a texture will be cleared, which is only slower. It also sets a
+        // function in samplers that do not use one.
+        const HARMLESS: [D3D12_MESSAGE_ID; 3] = [
+            D3D12_MESSAGE_ID_CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE,
+            D3D12_MESSAGE_ID_CLEARDEPTHSTENCILVIEW_MISMATCHINGCLEARVALUE,
+            D3D12_MESSAGE_ID_CREATE_SAMPLER_COMPARISON_FUNC_IGNORED,
+        ];
+
+        let queue = debug_queue(device);
+        // SAFETY: the queue is valid.
+        let count = unsafe { queue.GetNumStoredMessages() };
+        let messages = (0..count).filter_map(|index| {
+            let mut size = 0;
+            // SAFETY: without a message, this only returns its size.
+            unsafe { queue.GetMessage(index, None, &raw mut size) }.unwrap();
+            // `u64` for the alignment.
+            let mut buffer = vec![0_u64; size.div_ceil(size_of::<u64>())];
+            let message = buffer.as_mut_ptr().cast::<D3D12_MESSAGE>();
+            // SAFETY: the buffer is large enough and aligned. The text is in it, and ends with a zero byte.
+            unsafe {
+                queue
+                    .GetMessage(index, Some(message), &raw mut size)
+                    .unwrap();
+                let message = &*message;
+                let text = CStr::from_ptr(message.pDescription.cast()).to_string_lossy();
+                // Lower is worse.
+                let matters = message.Severity.0 <= D3D12_MESSAGE_SEVERITY_WARNING.0
+                    && !HARMLESS.contains(&message.ID);
+                matters.then(|| text.into_owned())
+            }
+        });
+        messages.collect()
     }
 
     #[test]
