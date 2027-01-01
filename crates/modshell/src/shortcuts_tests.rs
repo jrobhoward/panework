@@ -122,6 +122,8 @@ fn take____standard_command____only_if_the_panel_offers_it(
 
 #[rstest]
 #[case::menus(Key::F10, Modifiers::NONE, Action::OpenMenus)]
+#[case::selection_menu(Key::F10, Modifiers::SHIFT, Action::OpenSelectionMenu)]
+#[case::menu_key(Key::Menu, Modifiers::NONE, Action::OpenSelectionMenu)]
 #[case::find_command(Key::P, Modifiers::COMMAND | Modifiers::SHIFT, Action::FindCommand)]
 fn take____key_of_the_shell____is_taken_once(
     #[case] pressed: Key,

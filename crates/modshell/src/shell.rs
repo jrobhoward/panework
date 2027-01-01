@@ -7,7 +7,7 @@ use eframe::{App, Frame};
 use egui::epaint::MarginF32;
 use egui::{
     CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Popup, Pos2, RawInput, Ui, Vec2,
-    ViewportCommand, WidgetText,
+    ViewportCommand, WidgetText, vec2,
 };
 use egui_dock::tab_viewer::OnCloseResponse;
 use egui_dock::{DockArea, DockState, LeafNode, NodeIndex, NodePath, Split, Style, TabViewer};
@@ -20,6 +20,7 @@ use tracing::error;
 use crate::about::About;
 use crate::appearance::Appearance;
 use crate::command_search::{CommandSearch, Outcome};
+use crate::context_menu::SelectionMenu;
 use crate::dialogs::Asked;
 use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
@@ -27,7 +28,7 @@ use crate::layout::{Layout, Positions, Restored};
 use crate::layouts::Layouts;
 use crate::layouts_window::{self, LayoutsWindow};
 use crate::main_window::{MainWindow, Monitors, WindowSize};
-use crate::menu::{Action, MINIMIZE, Menus};
+use crate::menu::{Action, Commands, MINIMIZE, MenuOutput, Menus};
 use crate::notices::Notices;
 use crate::options::{self, Options};
 use crate::pointer;
@@ -44,6 +45,9 @@ use crate::system_theme::SystemTheme;
 const ABOVE_BOTTOM: f32 = 0.65;
 /// Share of the width for a panel at the side.
 const SIDE: f32 = 0.25;
+
+/// The place of a menu that was opened with the keyboard, from the corner of the panel.
+const MENU_OFFSET: Vec2 = vec2(24.0, 24.0);
 
 /// Seconds between a change and the next time that everything is saved.
 const SAVE_DELAY: f64 = 30.0;
@@ -93,6 +97,8 @@ pub(crate) struct Shell {
     window_frame: MarginF32,
     /// What the user is asked before something closes.
     question: Option<Question>,
+    /// The menu for what is selected, while it is shown.
+    selection_menu: Option<SelectionMenu>,
     /// The search for commands, while it is shown.
     search: Option<CommandSearch>,
     /// What the program is, while that is shown.
@@ -266,6 +272,7 @@ impl Shell {
             options: Options::default(),
             window_frame: MarginF32::ZERO,
             question: None,
+            selection_menu: None,
             search: None,
             about: None,
             layouts_window: None,
@@ -410,6 +417,12 @@ impl Shell {
             // The same key closes them.
             pressed.retain(|action| *action != Action::OpenMenus);
         }
+        if let Some(menu) = &self.selection_menu
+            && (!pressed.is_empty() || !is_free)
+        {
+            menu.close(ui.ctx());
+            pressed.retain(|a| !matches!(a, Action::OpenMenus | Action::OpenSelectionMenu));
+        }
         let to_close = mem::take(&mut self.panels.to_close);
         self.close_tabs(ui.ctx(), to_close);
         self.finish_tabs();
@@ -434,14 +447,18 @@ impl Shell {
         }
         self.appearance = Appearance::of(ui.ctx());
         self.panels.catalogue.show_drag();
+        if let Some(place) = ui.ctx().pointer_interact_pos() {
+            self.take_selection_menu(place);
+        }
         // All of this comes last because egui takes the focus from a panel that is drawn in the same
         // frame as a click elsewhere, such as one on the menu. A panel also has to see first what was typed before a
         // shortcut.
         for action in pressed {
             self.run(ui.ctx(), &action, focused.as_deref());
         }
+        let menu = self.show_selection_menu(ui.ctx());
         let found = self.found.take();
-        if (menus.left || found.is_some())
+        if (menus.left || menu.left || found.is_some())
             && is_free
             && focused.is_none()
             && let Some(panel_id) = &current
@@ -452,7 +469,7 @@ impl Shell {
         if let Some(panel_id) = wanted {
             self.show_panel(ui.ctx(), &panel_id);
         }
-        for action in menus.chosen.into_iter().chain(found) {
+        for action in menus.chosen.into_iter().chain(menu.chosen).chain(found) {
             self.run(ui.ctx(), &action, current.as_deref());
         }
         self.panels.catalogue.deliver_changes();
@@ -560,6 +577,14 @@ impl Shell {
                 self.menus.open();
                 ctx.request_repaint();
             }
+            Action::OpenSelectionMenu => {
+                if let Some(panel_id) = current
+                    && let Some(corner) = self.panel_corner(panel_id)
+                    && catalogue.open_context_menu(panel_id)
+                {
+                    self.take_selection_menu(corner + MENU_OFFSET);
+                }
+            }
             Action::ShowOptions => {
                 self.options.open();
                 ctx.request_repaint();
@@ -607,6 +632,47 @@ impl Shell {
                 self.show_panel(ctx, panel_id);
             }
         }
+    }
+
+    /// The corner of a panel or settings page in the window. `None` if it does not work.
+    fn panel_corner(&self, panel_id: &str) -> Option<Pos2> {
+        let mut panels = self.panels.created.iter().chain(self.options.created());
+        let (_, panel) = panels.find(|(id, _)| *id == panel_id)?;
+        Some(panel.as_ref().ok()?.rect()?.min)
+    }
+
+    /// Takes over the menu for what is selected, if the modules have a new one.
+    fn take_selection_menu(&mut self, place: Pos2) {
+        let Some(menu) = self.panels.catalogue.context_menu() else {
+            return;
+        };
+        let shown = self.selection_menu.as_ref().map(SelectionMenu::id);
+        if shown != Some(menu.id) {
+            self.selection_menu = Some(SelectionMenu::new(&menu, place));
+        }
+    }
+
+    /// Shows the menu for what is selected, if there is one. Returns what was done in it.
+    fn show_selection_menu(&mut self, ctx: &Context) -> MenuOutput {
+        let Some(menu) = &mut self.selection_menu else {
+            return MenuOutput::default();
+        };
+        let catalogue = &self.panels.catalogue;
+        if catalogue.context_menu().map(|menu| menu.id) != Some(menu.id()) {
+            // Something else is selected now, or its module has failed.
+            menu.close(ctx);
+        }
+        let commands = Commands {
+            shortcuts: &self.shortcuts,
+            can_run: &|action| can_run(catalogue, &[], false, action),
+        };
+        let Some(output) = menu.show(ctx, &commands) else {
+            return MenuOutput::default();
+        };
+        self.selection_menu = None;
+        catalogue.close_context_menu();
+        ctx.request_repaint();
+        output
     }
 
     /// Shows the status bar, and what modules want to tell the user. Call it before the panels are drawn: a click
@@ -1269,6 +1335,7 @@ fn can_run(catalogue: &Catalogue, offered: &[Standard], in_tab: bool, action: &A
         Action::Minimize => in_tab,
         Action::ShowPanel(_)
         | Action::OpenMenus
+        | Action::OpenSelectionMenu
         | Action::FindCommand
         | Action::ShowOptions
         | Action::UseLayout(_)

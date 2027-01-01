@@ -17,7 +17,7 @@ use egui_dock::{NodePath, TabInsert, TabPath};
 use modshell_host::{DialogChoice, Trust};
 use modshell_testing::{
     ModuleLibrary, ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
-    wheel,
+    secondary_button, wheel,
 };
 
 use rstest::rstest;
@@ -41,6 +41,9 @@ fn split_height() -> f32 {
 /// Layouts with names.
 #[path = "shell_layouts_tests.rs"]
 mod layouts_tests;
+/// Menus for what is selected.
+#[path = "shell_menu_tests.rs"]
+mod menu_tests;
 /// Panels that are minimized.
 #[path = "shell_strip_tests.rs"]
 mod strip_tests;
@@ -137,6 +140,19 @@ impl Window {
 
     fn click(&mut self, pos: Pos2) {
         for event in click(pos) {
+            self.frame(vec![event]);
+        }
+        self.frame(vec![]);
+    }
+
+    /// Clicks with the other button.
+    fn right_click(&mut self, pos: Pos2) {
+        for event in [
+            Event::PointerMoved(pos),
+            Event::PointerMoved(pos),
+            secondary_button(pos, true),
+            secondary_button(pos, false),
+        ] {
             self.frame(vec![event]);
         }
         self.frame(vec![]);

@@ -21,6 +21,11 @@ const TEXT_KEYS: [Key; 10] = [
 
 /// Opens the menus, or closes them.
 const MENUS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F10);
+/// Open the menu for what is selected, or close it. No manifest can name the second key.
+const SELECTION_MENU: [KeyboardShortcut; 2] = [
+    KeyboardShortcut::new(Modifiers::SHIFT, Key::F10),
+    KeyboardShortcut::new(Modifiers::NONE, Key::Menu),
+];
 /// Finds a command by its name.
 const FIND_COMMAND: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P);
@@ -122,6 +127,8 @@ impl Shortcuts {
             let mut entries = self.entries.iter();
             let action = if is_pressed(&MENUS) {
                 Action::OpenMenus
+            } else if SELECTION_MENU.iter().any(is_pressed) {
+                Action::OpenSelectionMenu
             } else if is_pressed(&FIND_COMMAND) {
                 Action::FindCommand
             } else if is_pressed(&OPTIONS) {
@@ -148,6 +155,7 @@ impl Shortcuts {
             }
             Action::Standard(standard) => standard.keys().first()?,
             Action::OpenMenus => &MENUS,
+            Action::OpenSelectionMenu => SELECTION_MENU.first()?,
             Action::FindCommand => &FIND_COMMAND,
             Action::ShowOptions => &OPTIONS,
             Action::ShowPanel(_)
@@ -199,7 +207,6 @@ fn reserved(keys: KeyboardShortcut) -> Option<Reason> {
     match (modifiers.command, logical_key) {
         (true, key) if TEXT_KEYS.contains(&key) => Some(Reason::Text),
         // Quits on macOS, without asking the shell. With 0, egui resets the size of everything.
-        // Shift+F10 opens context menus on some systems.
         (true, Key::Q | Key::Num0) | (false, Key::F6 | Key::F10) => Some(Reason::Shell),
         _ if keys == FIND_COMMAND => Some(Reason::Shell),
         _ => {

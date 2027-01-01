@@ -32,6 +32,8 @@ pub(crate) enum Action {
     Standard(Standard),
     /// Opens the first menu, for use with the keyboard.
     OpenMenus,
+    /// Opens the menu for what is selected in the panel that the user works in.
+    OpenSelectionMenu,
     /// Lets the user find a command by its name.
     FindCommand,
     /// Opens the window with options.
@@ -49,13 +51,13 @@ pub(crate) enum Action {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Item {
-    title: String,
-    content: Content,
+pub(crate) struct Item {
+    pub(crate) title: String,
+    pub(crate) content: Content,
 }
 
 impl Item {
-    fn separator() -> Self {
+    pub(crate) fn separator() -> Self {
         Self {
             title: String::new(),
             content: Content::Separator,
@@ -64,7 +66,7 @@ impl Item {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Content {
+pub(crate) enum Content {
     Menu(Vec<Item>),
     Action(Action),
     /// A line between the items around it.
@@ -95,8 +97,8 @@ struct Bar {
 }
 
 #[derive(Debug)]
-struct Stop {
-    id: Id,
+pub(crate) struct Stop {
+    pub(crate) id: Id,
     in_submenu: bool,
     opens_submenu: bool,
 }
@@ -211,7 +213,7 @@ impl Menus {
             for (place, item) in items.iter().enumerate() {
                 if let Content::Menu(items) = &item.content {
                     bar.menu(ui, place, &item.title, &mut stops, |ui, stops| {
-                        show(ui, items, false, &commands, stops, &mut chosen);
+                        show_items(ui, items, false, &commands, stops, &mut chosen);
                     });
                 }
             }
@@ -309,9 +311,9 @@ impl Bar {
 }
 
 /// What the menus have to know about commands.
-struct Commands<'a> {
-    shortcuts: &'a Shortcuts,
-    can_run: &'a dyn Fn(&Action) -> bool,
+pub(crate) struct Commands<'a> {
+    pub(crate) shortcuts: &'a Shortcuts,
+    pub(crate) can_run: &'a dyn Fn(&Action) -> bool,
 }
 
 /// Adds an item, and the menus on the way to it if they are not there yet.
@@ -358,7 +360,7 @@ fn separate(items: &mut [Item], menu: &str) {
 }
 
 /// Adds the items of a menu.
-fn show(
+pub(crate) fn show_items(
     ui: &mut Ui,
     items: &[Item],
     in_submenu: bool,
@@ -395,8 +397,9 @@ fn show(
                 // egui's own arrow is not in the font.
                 let button = Button::new(&item.title).right_text("›");
                 let mut inner = Vec::new();
-                let (button, _) = SubMenuButton::from_button(button)
-                    .ui(ui, |ui| show(ui, items, true, commands, &mut inner, chosen));
+                let (button, _) = SubMenuButton::from_button(button).ui(ui, |ui| {
+                    show_items(ui, items, true, commands, &mut inner, chosen)
+                });
                 stops.push(Stop {
                     id: button.id,
                     in_submenu,

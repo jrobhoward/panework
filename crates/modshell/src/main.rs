@@ -7,6 +7,7 @@ mod about;
 mod appearance;
 mod area;
 mod command_search;
+mod context_menu;
 mod dialogs;
 mod file_dialog;
 mod fonts;

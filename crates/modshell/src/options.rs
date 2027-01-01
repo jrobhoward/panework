@@ -79,7 +79,6 @@ impl Options {
     }
 
     /// The pages of modules that were shown so far, by ID.
-    #[cfg(test)]
     pub(crate) fn created(&self) -> &HashMap<String, Result<Panel, HostError>> {
         &self.created
     }

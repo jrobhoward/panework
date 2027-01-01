@@ -12,16 +12,7 @@ impl Window {
     /// Clicks with the right button on a text.
     fn open_menu_of(&mut self, text: &str) {
         let pos = self.place(text);
-        let secondary = |pressed| Event::PointerButton {
-            pos,
-            button: PointerButton::Secondary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
-        for event in [Event::PointerMoved(pos), secondary(true), secondary(false)] {
-            self.frame(vec![event]);
-        }
-        self.frame(vec![]);
+        self.right_click(pos);
     }
 
     /// IDs of the panels in the strip.
