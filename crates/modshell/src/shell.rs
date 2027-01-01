@@ -34,7 +34,7 @@ use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 use crate::status_bar;
-use crate::strip::Strip;
+use crate::strip::{Strip, Wanted};
 #[cfg(target_os = "linux")]
 use crate::system_theme::SystemTheme;
 
@@ -879,8 +879,17 @@ impl Shell {
 
     /// Shows the minimized panels, and returns the ID of the one that the user wants back. Call it before the panels are
     /// drawn, since it takes room from them.
-    fn show_strip(&self, ui: &mut Ui) -> Option<String> {
-        self.strip.show(ui, |id| self.panels.title_with_mark(id))
+    fn show_strip(&mut self, ui: &mut Ui) -> Option<String> {
+        let wanted = self.strip.show(ui, |id| self.panels.title_with_mark(id));
+        match wanted? {
+            Wanted::Back(panel_id) => Some(panel_id),
+            Wanted::Closed(panel_id) => {
+                // Like a tab, in the next frame.
+                self.panels.to_close.push(panel_id);
+                ui.ctx().request_repaint();
+                None
+            }
+        }
     }
 
     /// Puts away what the user has folded in this frame with the triangle beside the tabs, or chosen in the menu of a tab.

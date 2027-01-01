@@ -29,6 +29,13 @@ pub(crate) enum Minimized {
     },
 }
 
+/// What the user wants with a minimized panel, by ID.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    Back(String),
+    Closed(String),
+}
+
 impl Strip {
     #[cfg(test)]
     pub(crate) fn add(&mut self, minimized: Minimized) {
@@ -113,13 +120,12 @@ impl Strip {
             .collect();
     }
 
-    /// Shows a button for each panel at the lower edge of `ui`, if there are any. Returns the ID of the panel that the
-    /// user wants back.
-    pub(crate) fn show(&self, ui: &mut Ui, title: impl Fn(&str) -> String) -> Option<String> {
+    /// Shows a button for each panel at the lower edge of `ui`, if there are any. Returns what the user wants with one.
+    pub(crate) fn show(&self, ui: &mut Ui, title: impl Fn(&str) -> String) -> Option<Wanted> {
         if self.0.is_empty() {
             return None;
         }
-        let mut chosen = None;
+        let mut wanted = None;
         let bar = egui::Panel::bottom("minimized panels").resizable(false);
         bar.show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -131,14 +137,20 @@ impl Strip {
                         let title = title(id);
                         let button = Button::new(shorten(&title)).small();
                         let button = ui.push_id(id, |ui| ui.add(button)).inner;
-                        if button.on_hover_text(title).clicked() {
-                            chosen = Some(id.clone());
+                        let button = button.on_hover_text(title);
+                        // As on a tab.
+                        let mut closed = button.middle_clicked();
+                        button.context_menu(|ui| closed |= ui.button("Close").clicked());
+                        if closed {
+                            wanted = Some(Wanted::Closed(id.clone()));
+                        } else if button.clicked() {
+                            wanted = Some(Wanted::Back(id.clone()));
                         }
                     }
                 }
             });
         });
-        chosen
+        wanted
     }
 }
 

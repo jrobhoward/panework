@@ -9,6 +9,21 @@ impl Window {
         self.frame(vec![]);
     }
 
+    /// Clicks with the right button on a text.
+    fn open_menu_of(&mut self, text: &str) {
+        let pos = self.place(text);
+        let secondary = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        for event in [Event::PointerMoved(pos), secondary(true), secondary(false)] {
+            self.frame(vec![event]);
+        }
+        self.frame(vec![]);
+    }
+
     /// IDs of the panels in the strip.
     fn minimized(&self) -> Vec<&str> {
         self.shell.strip.panels().map(String::as_str).collect()
@@ -323,21 +338,44 @@ fn minimize____no_panel_has_the_keyboard____is_disabled() {
 fn minimize____in_the_menu_of_the_tab____waits_in_the_strip() {
     let dir = TempDir::new().unwrap();
     let mut window = window_with_docked_panels(StateDir::new(dir.path()));
-    let tab = window.place("Notes");
-    let secondary = |pressed| Event::PointerButton {
-        pos: tab,
-        button: PointerButton::Secondary,
-        pressed,
-        modifiers: Modifiers::NONE,
-    };
-
-    window.frame(vec![Event::PointerMoved(tab)]);
-    window.frame(vec![secondary(true)]);
-    window.frame(vec![secondary(false)]);
-    window.frame(vec![]);
+    window.open_menu_of("Notes");
     window.click_text("Minimize");
     window.wait();
 
     assert_eq!(window.minimized(), ["notes.main"]);
     assert_eq!(window.tabs(), ["search.results"]);
+}
+
+#[test]
+fn close____minimized_panel____is_closed_without_coming_back() {
+    let dir = TempDir::new().unwrap();
+    let mut window = window_with_docked_panels(StateDir::new(dir.path()));
+    window.minimize("search.results");
+    window.minimize("notes.main");
+
+    window.open_menu_of("Search");
+    window.click_text("Close");
+    window.close_tab("Notes");
+    window.wait();
+
+    assert!(window.minimized().is_empty());
+    assert!(window.tabs().is_empty());
+}
+
+#[test]
+fn close____minimized_copy_is_modified____comes_back_and_asks() {
+    let dir = TempDir::new().unwrap();
+    let mut window = window_with_minimized_note(StateDir::new(dir.path()));
+    let title = window.shell.panels.title_with_mark("notes.note#1");
+
+    window.open_menu_of(&title);
+    window.click_text("Close");
+    window.wait();
+
+    assert!(window.shows("Save the changes?"));
+    assert_eq!(window.tabs(), ["notes.main", "notes.note#1"]);
+    window.click_text("Discard");
+    window.wait();
+    assert_eq!(window.tabs(), ["notes.main"]);
+    assert!(window.minimized().is_empty());
 }

@@ -67,8 +67,8 @@ Notable changes to modshell. The format follows
   they were. Before, the window always started with the same size, and floating panels outside of it were moved.
 - Panels can be minimized, with the triangle beside their tabs, with `View/Minimize`, or in the menu of a tab. They wait
   in a strip at the bottom of the window. A click on a name there brings a panel back to where it was, also after the
-  program was started again. Tabs that are together are minimized together. So is a floating window with all that is in
-  it. Before, the triangle folded a panel where it was.
+  program was started again. A right click offers to close it. Tabs that are together are minimized together. So is a
+  floating window with all that is in it. Before, the triangle folded a panel where it was.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.
