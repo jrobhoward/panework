@@ -519,7 +519,8 @@ fn ms(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
 }
 
-/// Memory of this process that no other one shares, on macOS. Elsewhere, the resident set.
+/// Memory of this process that no other one shares, on macOS. Elsewhere, the resident set, which Windows calls the
+/// working set.
 fn memory_mb() -> Result<f64> {
     let id = process::id().to_string();
     if cfg!(target_os = "macos") {
@@ -531,6 +532,14 @@ fn memory_mb() -> Result<f64> {
             .split_whitespace()
             .skip_while(|word| *word != "Footprint:");
         let bytes: f64 = words.nth(1).ok_or("footprint printed no number")?.parse()?;
+        return Ok(bytes / 1e6);
+    }
+    if cfg!(windows) {
+        let script = format!("(Get-Process -Id {id}).WorkingSet64");
+        let output = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output()?;
+        let bytes: f64 = String::from_utf8(output.stdout)?.trim().parse()?;
         return Ok(bytes / 1e6);
     }
     let output = Command::new("ps")
