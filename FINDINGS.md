@@ -13,7 +13,8 @@ was needed.
 
 Before building on it, in this order:
 
-1. Go through the checklist in `docs/LINUX.md`, and build and try it on Windows. This is the largest unknown.
+1. Go through the checklist in `docs/LINUX.md`, and build and try it on Windows with the one in `docs/WINDOWS.md`. This
+   is the largest unknown.
 2. Choose a font that covers Japanese, or whatever else is needed, and then test input methods by hand.
 3. Keep unpacked libraries between runs. See "Startup".
 4. Decide whether screen readers must be supported. It is possible, but it changes the module contract.
