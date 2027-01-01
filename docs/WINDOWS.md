@@ -24,8 +24,8 @@ cd C:\src\panework
 cargo install --locked rustbridge-cli
 ```
 
-The repository is private, so Git asks for a login to GitHub. The short path is on purpose: many programs on Windows
-can't use paths of more than 260 characters, and builds of C code have long ones.
+The short path is on purpose: many programs on Windows can't use paths of more than 260 characters, and builds of C code
+have long ones.
 
 ## Without a window
 

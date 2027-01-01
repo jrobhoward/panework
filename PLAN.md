@@ -1256,7 +1256,6 @@ Defaults apply unless changed.
 2. **Where should the project live?** Decided: `~/git/panework`.
 3. **Are the OFL and Ubuntu font licences acceptable?** Default: no; supply a different font. The
    shell uses Roboto 2.138 (Apache-2.0) for now, with no monospace font.
-   allocmap's `deny.toml` already accepts both for egui's bundled fonts, so "yes" would match it.
 4. **Do modules need GPU or OpenGL content?** Decided: not up to phase 5. Phase 8 proposes it, with `wgpu`
    preferred and OpenGL kept as an option.
 5. **Is accessibility required?** Default: investigate only. If it is a hard requirement, move that work

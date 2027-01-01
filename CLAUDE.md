@@ -116,10 +116,10 @@ That is why the host must refuse re-entrant calls with `busy` (see the risks in 
 
 ## Licensing
 
-- The project is `MIT OR Apache-2.0`, like rustbridge, allocmap and anyprobe. Workspace crates use
+- The project is `MIT OR Apache-2.0`, like rustbridge and anyprobe. Workspace crates use
   `license.workspace = true`; each module states it in its own manifest.
-- Phase 0 adds `LICENSE-MIT` ("Copyright (c) 2026 James Howard", as in allocmap) and `LICENSE-APACHE`.
-  Copy the Apache text from rustbridge: allocmap's copy differs from it in a few words.
+- Phase 0 adds `LICENSE-MIT` ("Copyright (c) 2026 James Howard") and `LICENSE-APACHE`.
+  Copy the Apache text from rustbridge.
 - **Dependencies must be permissive only.** `deny.toml` is an allow-list. MPL, LGPL, GPL, CDDL and EPL
   are left out on purpose. Needing one is a decision for the user, never a silent `exceptions` entry.
 - egui's bundled fonts are under OFL-1.1 and Ubuntu-font-1.0. Whether to accept them is open question 3.
@@ -225,7 +225,7 @@ Platform code goes behind `#[cfg(...)]`, and the project must compile on all thr
   mod foo_tests;
   ```
 - Integration tests go in `crates/<crate>/tests/*_tests.rs`.
-- Names are `subject____condition____result`, with **four** underscores, as in allocmap and anyprobe
+- Names are `subject____condition____result`, with **four** underscores, as in anyprobe
   (rustbridge uses three). Test files start with `#![allow(non_snake_case)]`.
 - Arrange, act, assert, separated by blank lines.
 - What a panel shows and does is tested in the module's own `src/panel_tests.rs`, with `panework::testing`. Tests in
@@ -274,6 +274,4 @@ Same author and conventions. Read them for patterns; do not modify them.
 - `~/git/rustbridge`: `docs/ARCHITECTURE.md`, `docs/BUNDLE_FORMAT.md`, `docs/PLUGIN_LIFECYCLE.md`,
   `docs/MEMORY_MODEL.md`, `docs/SKILLS.md`, `docs/TESTING_RUST_CONSUMER.md`, and
   `examples/hello-plugin` for binary message handlers.
-- `~/git/allocmap`: `crates/allocmap-gui` for an egui app with headless frame tests (on egui 0.33, so
-  APIs differ), and `.github/workflows/ci.yml`.
 - anyprobe (<https://github.com/jrobhoward/anyprobe>): lint, CI and documentation conventions.
