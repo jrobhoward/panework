@@ -674,6 +674,10 @@ impl Registry {
         result
     }
 
+    pub(crate) fn has_selection(&self) -> bool {
+        !self.selected.is_empty()
+    }
+
     /// The pages with properties of what is selected.
     pub(crate) fn properties_pages(&self) -> Vec<&PropertiesPage> {
         let manifests = self.entries.iter().map(|entry| &entry.manifest);

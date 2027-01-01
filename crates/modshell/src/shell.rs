@@ -33,6 +33,7 @@ use crate::notices::Notices;
 use crate::options::{self, Options};
 use crate::pointer;
 use crate::program::Program;
+use crate::properties::{self, Properties};
 use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
@@ -134,7 +135,9 @@ pub(crate) struct Shell {
 /// gone for good when it closes.
 struct Panels {
     catalogue: Catalogue,
+    /// Also the pages with properties, which share the tab [`properties::PANEL`].
     created: HashMap<String, Result<Panel, HostError>>,
+    properties: Properties,
     /// The tabs that the user wants to close.
     to_close: Vec<String>,
     /// The panel that the user wants to minimize, from the menu of its tab.
@@ -152,35 +155,68 @@ impl fmt::Debug for Shell {
 }
 
 impl Panels {
-    /// The panel, created now if this is its first use. That can load its module.
+    /// The panel or the page with properties, created now if this is its first use. That can load its module.
     fn get(&mut self, panel_id: &str) -> &mut Result<Panel, HostError> {
         let catalogue = &self.catalogue;
-        self.created
-            .entry(panel_id.to_owned())
-            .or_insert_with(|| catalogue.create_panel(panel_id))
+        self.created.entry(panel_id.to_owned()).or_insert_with(|| {
+            if properties::is_page(catalogue, panel_id) {
+                catalogue.create_page(panel_id)
+            } else {
+                catalogue.create_panel(panel_id)
+            }
+        })
+    }
+
+    /// The ID of what a module draws in this tab. That is the one of the tab, except for the shell's own panel with
+    /// properties. `None` if there is nothing in that.
+    fn content<'a>(&'a self, panel_id: &'a str) -> Option<&'a str> {
+        if panel_id == properties::PANEL {
+            self.properties.page(&self.catalogue)
+        } else {
+            Some(panel_id)
+        }
+    }
+
+    /// What is in a tab, if that was created and works as far as the shell.
+    fn created(&self, panel_id: &str) -> Option<&Panel> {
+        self.created.get(self.content(panel_id)?)?.as_ref().ok()
     }
 
     fn dock(&self, panel_id: &str) -> Dock {
+        if panel_id == properties::PANEL {
+            return Dock::Right;
+        }
         let info = self.catalogue.panel_info(panel_id);
         info.map(|panel| panel.dock).unwrap_or_default()
     }
 
-    /// Whether the panel is known not to work. One that was not used yet is not.
+    /// Whether the panel is known not to work, or has nothing in it. One that was not used yet does not count.
     fn has_failed(&self, panel_id: &str) -> bool {
+        let Some(content) = self.content(panel_id) else {
+            return true;
+        };
         self.created
-            .get(panel_id)
+            .get(content)
             .is_some_and(|panel| panel.as_ref().map_or(true, |panel| panel.error().is_some()))
     }
 
     /// See [`Panel::frame_time`]. `None` also for a panel that does not work.
     fn frame_time(&self, panel_id: &str) -> Option<Duration> {
-        let panel = self.created.get(panel_id)?.as_ref().ok()?;
+        let panel = self.created(panel_id)?;
         panel.frame_time().filter(|_| panel.error().is_none())
+    }
+
+    fn title(&self, panel_id: &str) -> String {
+        if panel_id == properties::PANEL {
+            properties::TITLE.to_owned()
+        } else {
+            self.catalogue.panel_title(panel_id)
+        }
     }
 
     /// The title of its tab, which says whether something is not saved yet.
     fn title_with_mark(&self, panel_id: &str) -> String {
-        let mut title = self.catalogue.panel_title(panel_id);
+        let mut title = self.title(panel_id);
         if self.catalogue.is_modified(panel_id) {
             title.push_str(" *");
         }
@@ -194,9 +230,32 @@ impl Panels {
     }
 
     fn has_focus(&self, panel_id: &str, ctx: &Context) -> bool {
-        let panel = self.created.get(panel_id);
-        panel.is_some_and(|panel| panel.as_ref().is_ok_and(|panel| panel.has_focus(ctx)))
+        self.created(panel_id)
+            .is_some_and(|panel| panel.has_focus(ctx))
     }
+
+    /// Draws the panel with properties.
+    fn show_properties(&mut self, ui: &mut Ui) {
+        self.properties.show_choice(ui, &self.catalogue);
+        if let Some(page_id) = self.content(properties::PANEL).map(str::to_owned) {
+            self.show(ui, &page_id);
+        }
+    }
+
+    fn show(&mut self, ui: &mut Ui, panel_id: &str) {
+        match self.get(panel_id) {
+            Ok(panel) => panel.show(ui),
+            Err(error) => {
+                ui.label(error.to_string());
+            }
+        }
+    }
+}
+
+/// Whether there can be a tab for this panel.
+fn has_tab(catalogue: &Catalogue, panel_id: &str) -> bool {
+    catalogue.panel_info(panel_id).is_some()
+        || (panel_id == properties::PANEL && properties::has_panel(catalogue))
 }
 
 impl Shell {
@@ -224,12 +283,11 @@ impl Shell {
         let is_new = |id: &str| !layout.iter().chain(&start).any(|layout| layout.knows(id));
         let open = panels.filter(|panel| panel.open && is_new(&panel.id));
         let open: Vec<String> = open.map(|panel| panel.id.clone()).collect();
-        let exists = |id: &str| catalogue.panel_info(id).is_some();
         // The last ones come first, since a title can have changed after a layout was saved.
         let titles = layout.iter().chain(layouts.all()).map(Layout::titles);
         let titles: Vec<_> = titles.cloned().collect();
         let main_window = start.as_ref().or(layout.as_ref()).map(Layout::main_window);
-        let restored = layout.map(|layout| layout.restore(exists));
+        let restored = layout.map(|layout| layout.restore(|id| has_tab(&catalogue, id)));
         let Restored {
             dock,
             positions,
@@ -238,7 +296,8 @@ impl Shell {
         let open_before = dock.iter_all_tabs().map(|(_, id)| id).chain(strip.panels());
         let in_layouts = layouts.all().flat_map(Layout::panels);
         let all: BTreeSet<&String> = open_before.chain(in_layouts).collect();
-        for id in all.into_iter().filter(|id| exists(id)) {
+        let is_of_module = |id: &&String| catalogue.panel_info(id).is_some();
+        for id in all.into_iter().filter(is_of_module) {
             let title = titles.iter().find_map(|titles| titles.get(id));
             catalogue.restore_panel(id, title.map_or("", String::as_str));
         }
@@ -257,6 +316,7 @@ impl Shell {
             panels: Panels {
                 catalogue,
                 created: HashMap::new(),
+                properties: Properties::default(),
                 to_close: Vec::new(),
                 to_minimize: None,
             },
@@ -578,7 +638,7 @@ impl Shell {
                 ctx.request_repaint();
             }
             Action::OpenSelectionMenu => {
-                if let Some(panel_id) = current
+                if let Some(panel_id) = current.and_then(|id| self.panels.content(id))
                     && let Some(corner) = self.panel_corner(panel_id)
                     && catalogue.open_context_menu(panel_id)
                 {
@@ -859,13 +919,15 @@ impl Shell {
                 continue;
             };
             // Someone who types into a panel of another module should not click a button by accident.
-            let is_free = focused.as_ref().is_none_or(|id| {
+            let content = focused.as_deref().and_then(|id| self.panels.content(id));
+            let is_free = content.is_none_or(|id| {
                 let mut manifests = self.panels.catalogue.manifests();
                 let module = manifests.find(|manifest| manifest.id == dialog.module);
                 module.is_some_and(|module| {
                     let contributes = &module.contributes;
                     contributes.panels.iter().any(|panel| panel.describes(id))
-                        || contributes.settings.iter().any(|page| page.id == *id)
+                        || contributes.settings.iter().any(|page| page.id == id)
+                        || contributes.properties.iter().any(|page| page.id == id)
                 })
             });
             let asked = self.asked.entry(dialog.id).or_default();
@@ -920,10 +982,11 @@ impl Shell {
         let mut problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
         problems.extend(self.shortcuts.problems(ctx));
         for panel_id in &self.slow {
-            let title = self.panels.catalogue.panel_title(panel_id);
+            let title = self.panels.title(panel_id);
+            let content = self.panels.content(panel_id).unwrap_or(panel_id);
             let time = self.panels.frame_time(panel_id).unwrap_or_default();
             problems.push(format!(
-                "The panel \"{title}\" ({panel_id}) is often slow, which holds up the whole window. One in \
+                "The panel \"{title}\" ({content}) is often slow, which holds up the whole window. One in \
                  four of its last frames took {:.0} ms or more.",
                 time.as_secs_f64() * 1000.0
             ));
@@ -1076,14 +1139,20 @@ impl Shell {
         }
     }
 
-    /// Opens the panel's tab, or brings it to the front, and gives it the keyboard focus. Also for a settings page, which
-    /// is in the window with options.
+    /// Opens the panel's tab, or brings it to the front, and gives it the keyboard focus. Also for the pages of modules:
+    /// in the window with options, or in the panel with properties.
     fn show_panel(&mut self, ctx: &Context, panel_id: &str) {
         if options::pages(&self.panels.catalogue).any(|page| page.id == panel_id) {
             self.options.open_page(panel_id);
             ctx.request_repaint();
             return;
         }
+        let panel_id = if properties::is_page(&self.panels.catalogue, panel_id) {
+            self.panels.properties.choose(panel_id);
+            properties::PANEL
+        } else {
+            panel_id
+        };
         let find = |dock: &DockState<String>| dock.find_tab_from(|id| id == panel_id);
         if find(&self.dock).is_none() && !self.restore(panel_id) {
             self.open_tab(panel_id.to_owned());
@@ -1096,7 +1165,9 @@ impl Shell {
             return;
         }
         self.dock.set_focused_node_and_surface(path.node_path());
-        if let Ok(panel) = self.panels.get(panel_id) {
+        if let Some(content) = self.panels.content(panel_id).map(str::to_owned)
+            && let Ok(panel) = self.panels.get(&content)
+        {
             panel.request_focus(ctx);
         }
         // The panel is drawn, and gets the focus, in the next frame.
@@ -1161,7 +1232,7 @@ impl Shell {
     fn arrange(&mut self, layout: Layout) {
         let before: Vec<String> = self.open_panels().cloned().collect();
         let catalogue = &self.panels.catalogue;
-        let restored = layout.restore(|id| catalogue.panel_info(id).is_some());
+        let restored = layout.restore(|id| has_tab(catalogue, id));
         self.dock = restored.dock;
         self.strip = restored.strip;
         self.positions = Some(restored.positions);
@@ -1451,11 +1522,10 @@ impl TabViewer for Panels {
 
     /// Only called for tabs that can be seen, so a panel in the background loads nothing.
     fn ui(&mut self, ui: &mut Ui, panel_id: &mut String) {
-        match self.get(panel_id) {
-            Ok(panel) => panel.show(ui),
-            Err(error) => {
-                ui.label(error.to_string());
-            }
+        if panel_id == properties::PANEL {
+            self.show_properties(ui);
+        } else {
+            self.show(ui, panel_id);
         }
     }
 

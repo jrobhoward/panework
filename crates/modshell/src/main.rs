@@ -20,6 +20,7 @@ mod notices;
 mod options;
 mod pointer;
 mod program;
+mod properties;
 mod question;
 mod shell;
 mod shortcuts;

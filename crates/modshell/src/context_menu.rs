@@ -5,6 +5,7 @@ use egui::{Align, Context, Id, LayerId, Layout, Popup, PopupAnchor, PopupKind, P
 use modshell_host::ContextMenu;
 
 use crate::menu::{Action, Commands, Content, Item, MenuOutput, show_items};
+use crate::properties;
 
 /// The menu for what is selected, while it is shown. Modules ask for it, and the shell draws it above all panels.
 ///
@@ -32,6 +33,15 @@ impl SelectionMenu {
                 title: command.title.clone(),
                 content: Content::Action(Action::RunCommand(command.id.clone())),
             }));
+        }
+        if menu.has_properties {
+            if !items.is_empty() {
+                items.push(Item::separator());
+            }
+            items.push(Item {
+                title: properties::TITLE.to_owned(),
+                content: Content::Action(Action::ShowPanel(properties::PANEL.to_owned())),
+            });
         }
         Self {
             id: menu.id,

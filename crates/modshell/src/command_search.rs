@@ -8,6 +8,7 @@ use modshell_host::Catalogue;
 
 use crate::menu::{ABOUT, Action, MANAGE_LAYOUTS, MINIMIZE, OPTIONS, RESET_LAYOUT, VIEW};
 use crate::options;
+use crate::properties;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 
@@ -86,6 +87,10 @@ impl CommandSearch {
                 let action = Action::ShowPanel(panel.id.clone());
                 add(&panel.title, VIEW.to_owned(), action);
             }
+        }
+        if properties::has_panel(catalogue) {
+            let action = Action::ShowPanel(properties::PANEL.to_owned());
+            add(properties::TITLE, VIEW.to_owned(), action);
         }
         let [_, menu, manage] = MANAGE_LAYOUTS;
         for name in layouts {

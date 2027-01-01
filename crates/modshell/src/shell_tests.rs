@@ -44,6 +44,9 @@ mod layouts_tests;
 /// Menus for what is selected.
 #[path = "shell_menu_tests.rs"]
 mod menu_tests;
+/// The panel with properties.
+#[path = "shell_properties_tests.rs"]
+mod properties_tests;
 /// Panels that are minimized.
 #[path = "shell_strip_tests.rs"]
 mod strip_tests;

@@ -254,6 +254,12 @@ impl Catalogue {
         self.registry.properties_pages()
     }
 
+    /// Whether anything is selected, in any module.
+    #[must_use]
+    pub fn has_selection(&self) -> bool {
+        self.registry.has_selection()
+    }
+
     /// Whether a command exists, and what it needs is selected. This loads nothing.
     #[must_use]
     pub fn can_run_command(&self, command_id: &str) -> bool {

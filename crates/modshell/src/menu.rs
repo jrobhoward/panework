@@ -4,6 +4,7 @@ use egui::{
 };
 use modshell_host::Catalogue;
 
+use crate::properties;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 
@@ -26,7 +27,7 @@ const PROBLEMS_WIDTH: f32 = 420.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
     RunCommand(String),
-    /// Shows a panel, or a settings page.
+    /// Shows a panel, or a page of a module.
     ShowPanel(String),
     /// For the panel that the user works in.
     Standard(Standard),
@@ -135,6 +136,10 @@ impl Menus {
                 let action = Action::ShowPanel(panel.id.clone());
                 insert(&mut items, &[VIEW, &panel.title], action);
             }
+        }
+        if properties::has_panel(catalogue) {
+            let action = Action::ShowPanel(properties::PANEL.to_owned());
+            insert(&mut items, &[VIEW, properties::TITLE], action);
         }
         for (path, action) in [
             (OPTIONS, Action::ShowOptions),
