@@ -34,9 +34,9 @@ phase 10 on.
 | Reset the layout | built in | No | **Do**, small |
 | Maximize a tab | built in | No, and not in `egui_dock` | **Later** |
 | Undock into a window of the operating system | 2, by code | Floating inside the shell's window | **Later**, phase 9 |
-| Slide a window to the edge of the screen (auto-hide) | built in | No, and not in `egui_dock` | **Later** |
-| Window groups | 0 | No | **Low**, as named layouts |
-| Roles (one layout for each task) | 1 | No | **Low**, as named layouts |
+| Slide a window to the edge of the screen (auto-hide) | built in | No, and not in `egui_dock` | **Do**, phase 19, as a strip for minimized panels |
+| Window groups | 0 | No | **Do**, phase 19, as named layouts |
+| Roles (one layout for each task) | 1 | No | **Do**, phase 19, as named layouts |
 | Several views of one document in one tab (MultiView) | 2 | A module can draw its own tabs | **Module** |
 
 ## Commands, menus and keys
@@ -88,7 +88,7 @@ phase 10 on.
 | Drag and drop between modules | not counted | Yes | **Have** |
 | Work in the background | 7 | A module can use threads and call `request_repaint` | **Module**. An example is missing |
 | Trees and tables (Nodes and Explorer, over 70,000 lines) | 8 | No. `egui_ltreeview` and `egui_table` support egui 0.38 | **Module** |
-| **Properties window** that shows whatever is selected | 7 | No. A service has one provider, and this needs many | **Do**, phase 19, with pages instead of a service |
+| **Properties window** that shows whatever is selected | 7 | No. A service has one provider, and this needs many | **Do**, phase 20, with pages instead of a service |
 | Opening files by type (`File/Open` finds the module) | 5 | No | **Later**, after file dialogs |
 | Undo and redo | 6 | Only inside a text field | **Module**. The shell only routes the command, see above |
 | Virtual file system | 8 | Modules read files themselves | **No**. Large, and nothing here needs it |

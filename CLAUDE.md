@@ -30,7 +30,7 @@ Phase 17 (current values and alarms from bulkhead) passed on Linux. The app that
 bulkhead repository, in the branch `feature/scada-recorder`. The tasks of phase 18 (a client for a cluster of bulkhead)
 are done, with the modules `cluster` and `topology`, and its gate passed on Linux without a window. Nobody has tried it
 in a window yet. `cluster` gets its client crate from the branch `feature/admin-client` of the bulkhead repository on
-GitHub.
+GitHub. Phase 19 (the window and its panels as the operator left them, and context menus) is in progress.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the
 commands below as that changes.
 

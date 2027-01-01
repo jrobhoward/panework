@@ -703,7 +703,8 @@ historian that shows whether the phases before were good enough. `docs/NETBEANS.
 | 16 | A harness, with which a module can be tested without the shell |
 | 17 | Live values and alarms from bulkhead |
 | 18 | A client for a cluster of bulkhead: a view of its nodes, and modules that start with the shell |
-| 19 | A menu and a page of properties for what is selected |
+| 19 | The window and its panels as each operator left them, a place for minimized panels, and context menus |
+| 20 | Properties of what is selected, and alarms that nobody can miss |
 
 What is left of phases 5 and 8 waits, unless the historian needs it. Phase 9 is optional. As before, the designs are
 starting points, and nothing below was tried unless it says so.
@@ -901,7 +902,7 @@ acknowledged. If bulkhead stops for a while, the chart shows a gap and not a lin
 **Later:** a connection that stays open, such as WebSockets, once bulkhead accepts one. Nothing of the kind was found in
 its HTTP server.
 
-**Afterwards,** stop and reassess: what did the historian lack? Phase 19 has the answer. The project owner decided on
+**Afterwards,** stop and reassess: what did the historian lack? Phase 20 has the answer. The project owner decided on
 2026-12-31 that a client for the whole cluster comes first.
 
 ### Phase 18: a client for a cluster of bulkhead
@@ -982,23 +983,68 @@ changes, the shell does not draw. The shell has no word of bulkhead in its code.
 **Not in this phase:** deploying, stopping and upgrading apps, logs, values of apps, and `source` finding the primary
 by itself.
 
-### Phase 19: what is selected, and what must not be missed
+### Phase 19: everything where the operator left it
+**State:** in progress. The project owner asked for it on 2026-12-31.
+
+Operators have an arrangement that they prefer, and expect it when they start the program. Three things are in the way:
+
+- **The window always starts with 1024 × 700 points.** The panels are saved, but the window around them is not. That
+  also damages what is saved: egui keeps floating panels within the window. In a test, one at (1500, 700) was moved to
+  (464, 380) at the next start, and was saved there.
+- **A panel can't be put away.** The triangle beside the tabs folds a panel where it is. It still takes up room there,
+  and is open again after a restart.
+- **No way from an item to what can be done with it**, other than dragging it or finding the right menu. Only tabs have
+  a menu of their own, which comes from `egui_dock`.
+
+**In the contract:** `abi` stays at 1, and `HostApi` does not change. The manifest gets `context_menus`, which an older
+shell ignores. The shell gets one more service, `shell.menus`. A module that requires it is refused by an older shell,
+with the reason, like for any other service. Nothing else here concerns modules.
+
+- [ ] **The window** has the size that it had, and is maximized if it was. The size from before it was maximized is
+      kept too. It is part of the layout, since the places of floating panels make sense only with it. Where the window
+      is stays up to the system: on Wayland, a program can neither know nor choose that.
+- [ ] **A strip for minimized panels**, at the bottom of the window. The triangle sends a floating panel there, and a
+      click on its name brings it back to where it was, in the same size. A panel in the strip is not closed: its module
+      goes on, it keeps its mark if it is modified, and it is still in the strip after a restart. If a command or a
+      module shows it, it comes back too. This works without the mouse.
+- [ ] **Docked panels** go to the strip as well. They are harder, since their neighbours may have been moved or closed
+      in the meantime. Then they go where their manifest wants them. `egui_dock` has nothing for any of this, but says
+      when a panel was folded, so the shell can take it out of the dock and remember its place.
+- [ ] **Named layouts.** The user saves the current one under a name, switches between them, and chooses the one that
+      the program starts with. Without a choice, it starts as it was left. Each has its size of the window. A panel
+      with changes that are not saved stays open when switching, as with "Reset layout". Whether the program has to ask
+      at the start whose layout to take depends on open question 9.
+- [ ] **Context menus.** `"context_menus": [{ "kind": "historian.tag", "command": "trend.new" }]` puts a command into
+      the menu for a kind. A module selects the item under the pointer and asks `shell.menus` for the menu. The shell
+      draws it above all panels, so it is not cut off, with the entries of all modules. Shift+F10, which is already
+      kept free, opens it from the keyboard. `tags` and `notes` use it.
+- [ ] Wrong use, in `modshell-rules` and the steps of `crashy`: a menu without a selection, for a panel that can't be
+      seen, or again in every frame; a command that does not exist. The harness can open menus.
+
+**Gate:** on Linux, in a window that a person looks at. With the window across two monitors, a chart floating on the
+second one and the alarms in the strip, all of it is there again after a restart. The same with the window maximized. A
+click in the strip brings the alarms back to where they were. Two layouts with names can be switched, and the program
+starts with the chosen one. A right click on a tag offers a new chart, and the menu reaches beyond the panel. All
+modules from before still work without being built again.
+
+**Not in this phase:** panels in windows of the system (phase 9), a toolbar, a menu for text fields, and a login of the
+shell's own.
+
+### Phase 20: what is selected, and what must not be missed
 **State:** planned, not started. The design was checked against the code, but nothing of it was tried.
 
-Three things were missing when the historian was used with real values:
+Two things were missing when the historian was used with real values:
 
 - **Tags without units.** What the recorder writes has none, and no module can add them. Tags with the same unit share
   a plot, so a counter in the thousands made a step from 101 to 180 almost invisible.
 - **An alarm nobody hears of.** A module is loaded when it is first used. So nothing tells of an alarm until somebody
   has opened the panel with the alarms.
-- **No way from a tag to what can be done with it**, other than dragging it or finding the right menu.
 
 Of the eight programs in `docs/NETBEANS.md`, seven have a window with the properties of what is selected. The shell
 already has the parts: one selection with kinds, and pages of modules in its options.
 
-**In the contract:** `abi` stays at 1, and `HostApi` does not change. The manifest gets `properties` and
-`context_menus`, which an older shell ignores. The shell gets one more service, `shell.menus`. A module that requires
-it is refused by an older shell, with the reason, like for any other service.
+**In the contract:** `abi` stays at 1, and `HostApi` does not change. The manifest gets `properties`, which an older
+shell ignores.
 
 - [ ] **`alarms` starts with the shell**, as phase 18 makes possible, and sends a notification when an alarm is
       raised. Several at once are one notification, and an alarm that comes and goes does not fill the window with
@@ -1017,26 +1063,20 @@ it is refused by an older shell, with the reason, like for any other service.
 - [ ] **`trend` has a page for charts**, with the start and the end of the time range as text. So far, there are only
       buttons and the wheel. It is also the second module with a page, without which nobody would see whether the
       design fits more than one.
-- [ ] **Context menus.** `"context_menus": [{ "kind": "historian.tag", "command": "trend.new" }]` puts a command into
-      the menu for a kind. A module selects the item under the pointer and asks `shell.menus` for the menu. The shell
-      draws it above all panels, so it is not cut off, with the entries of all modules and "Properties". Shift+F10,
-      which is already kept free, opens it from the keyboard. `tags` and `notes` use it.
-- [ ] Wrong use, in `modshell-rules` and the steps of `crashy`: a menu without a selection, for a panel that can't be
-      seen, or again in every frame; a page that panics; a command that does not exist. The harness can open pages and
-      menus.
+- [ ] The context menus of phase 19 get the entry "Properties".
+- [ ] Wrong use, in `modshell-rules` and the steps of `crashy`: a page that panics. The harness can open pages.
 - [ ] `table` follows the time if its chart does. Now it shows the range from when the chart was last used.
 
 **Gate:** on Linux, with the node and the database of phase 17. After a start with the panel of the alarms closed, a
-value of 200 leads to a notification within three seconds. A right click on `pump-1/holding/1` offers a new chart, and
-the menu reaches beyond the panel. The unit `bar`, typed into the properties, gives the tag a plot of its own in a
-chart that is open, and is still there after a restart. With a user who may only read, the page says why it can't be
-saved. The shell has no word of the historian in its code, and all modules from before still work without being built
-again.
+value of 200 leads to a notification within three seconds. The unit `bar`, typed into the properties, gives the tag a
+plot of its own in a chart that is open, and is still there after a restart. With a user who may only read, the page
+says why it can't be saved. The shell has no word of the historian in its code, and all modules from before still work
+without being built again.
 
 **Not in this phase:** adding or deleting tags, limits of alarms (they are in the configuration of the node), a toolbar,
 and shortcuts that the user can change.
 
-### Candidates after phase 19
+### Candidates after phase 20
 Not decided. The sizes are rough guesses.
 
 | What | Why | Size |
@@ -1106,7 +1146,6 @@ Possible, but not needed by the historian. The sizes are rough guesses.
 | What | What it takes | Size |
 |---|---|---|
 | **Printing** | First a PDF: a module writes it (`krilla`, licence accepted) and saves it with the dialog of phase 11. The user prints it from the system's viewer. A print dialog in the shell would be separate work for each system, see `docs/NETBEANS.md` | PDF small, dialog medium |
-| Named layouts | Instead of NetBeans' window groups and roles. The layout has a format of its own, so several can be saved | Small |
 | A list of modules, to turn them on and off | Takes effect at the next start | Small |
 | Crash reports | Saved as a file. Sending them needs a server | Small |
 | Splash screen | Name and icon while modules load. Useful only if starting is slow | Small |
@@ -1157,3 +1196,6 @@ Defaults apply unless changed.
    should too. Default: decide before people outside the project write modules, since all others can be built again.
 8. **When does the repository become public?** Default: not before it has a `README.md` that calls it a research
    project, and the CI from phase 0.
+9. **Do operators share an account of the operating system?** The shell keeps its data with the account, so operators
+   with accounts of their own have their own layouts already. On a console that is always logged in, somebody has to
+   say at the start who they are. Default: they have accounts of their own, and nothing is asked.
