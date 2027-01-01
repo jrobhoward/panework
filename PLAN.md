@@ -1040,8 +1040,8 @@ with the reason, like for any other service. Nothing else here concerns modules.
       shell can take it out of the dock and remember its place.
 - [x] **Named layouts.** The user saves the current one under a name, switches between them, and chooses the one that
       the program starts with. Without a choice, it starts as it was left. Each has its size of the window. A panel
-      with changes that are not saved goes to the strip when switching, unless the layout has it. Whether the program
-      has to ask at the start whose layout to take depends on open question 9.
+      with changes that are not saved goes to the strip when switching, unless the layout has it. Each operator has an
+      account of their own (open question 9), so the program does not ask whose layout to take.
 - [x] **Copies in layouts.** A layout with charts is of use only if they are still there when it is used again. So a
       copy that is in a saved layout is hidden, and not closed, when its tab closes or another layout is used. It closes
       for good when no layout has it any more. One that is in no layout goes to the strip when switching, since nothing
@@ -1229,6 +1229,5 @@ Defaults apply unless changed.
    should too. Default: decide before people outside the project write modules, since all others can be built again.
 8. **When does the repository become public?** Default: not before it has a `README.md` that calls it a research
    project, and the CI from phase 0.
-9. **Do operators share an account of the operating system?** The shell keeps its data with the account, so operators
-   with accounts of their own have their own layouts already. On a console that is always logged in, somebody has to
-   say at the start who they are. Default: they have accounts of their own, and nothing is asked.
+9. **Do operators share an account of the operating system?** Decided on 2026-12-31: no, each has one of their own. The
+   shell keeps its data with the account, so each has their own layouts already, and nothing is asked at the start.
