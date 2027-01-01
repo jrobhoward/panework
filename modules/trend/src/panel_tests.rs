@@ -284,3 +284,21 @@ fn restore____program_starts_again____has_the_same_charts() {
     test.panel(FIRST).close();
     assert_eq!(test.save(), b"{}");
 }
+
+#[test]
+fn right_click____chart____has_a_menu_for_what_it_shows() {
+    let mut test = with_chart(true);
+    test.panel(FIRST).click("Day");
+    let place = test.panel(FIRST).rect().center();
+    test.select(&[tag("Another tag")]);
+
+    test.panel(FIRST).right_click_at(place);
+
+    assert_eq!(test.menu().unwrap(), ["trend.copy"]);
+    let view = selected(&test);
+    test.choose("trend.copy");
+    test.panel("trend.chart#2").click("+");
+    let copy = selected(&test);
+    assert_eq!(copy.tags, view.tags);
+    assert!(copy.to - copy.from < view.to - view.from);
+}

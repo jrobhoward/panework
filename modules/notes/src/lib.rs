@@ -11,7 +11,8 @@
 //! # Selection
 //!
 //! The selected note is an item of the kind `notes.note`. Its data is the ID of the note, as JSON. If
-//! another module selects such an item, the panel follows. The command `notes.delete` deletes that note.
+//! another module selects such an item, the panel follows. The command `notes.delete` deletes that note. A right click
+//! on a note opens the menu with the commands that all modules have for it.
 //!
 //! # Tabs
 //!
@@ -343,14 +344,16 @@ impl Notes {
         ScrollArea::vertical().show(ui, |ui| {
             let mut chosen = None;
             let mut open = false;
+            let mut wants_menu = false;
             for note in self.store.list() {
                 let selected = Some(note.id) == self.store.selected();
                 // Two notes can have the same title.
                 ui.push_id(note.id, |ui| {
                     let label = ui.selectable_label(selected, note.title);
-                    if label.clicked() {
+                    if label.clicked() || label.secondary_clicked() {
                         chosen = Some(note.id);
                         open = label.double_clicked();
+                        wants_menu = label.secondary_clicked();
                     }
                 });
             }
@@ -360,6 +363,14 @@ impl Notes {
                 self.announced = None;
                 if open {
                     self.open(host);
+                }
+                if wants_menu {
+                    // The menu is for what the shell knows to be selected.
+                    self.announce(host);
+                    let shown = host.show_context_menu();
+                    self.problem = shown
+                        .err()
+                        .map(|error| format!("There is no menu: {error}."));
                 }
             }
         });

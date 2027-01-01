@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, Event, HoveredFile, Pos2, RawInput, Rect, Shape, UiBuilder, pos2, vec2};
 use modshell_host::{Catalogue, DialogChoice, Panel, StandardCommand, StateDir, Trust};
-use modshell_testing::{ModulesDir, button, click, hovered_file, wheel};
+use modshell_testing::{ModulesDir, button, click, hovered_file, secondary_button, wheel};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -388,6 +388,27 @@ fn trend____chart_is_used____is_selected_and_can_be_copied() {
     assert_eq!(window.catalogue.take_panels_to_show(), [copy]);
     assert_eq!(window.chart_tags(copy), window.chart_tags(NEW_CHART));
     assert_eq!(window.chart_range(copy), window.chart_range(NEW_CHART));
+}
+
+#[test]
+fn tags____right_click____has_the_command_of_the_charts() {
+    let mut window = Window::new();
+    window.open("tags.main", TAGS);
+
+    for event in [
+        Event::PointerMoved(PRESSURE),
+        secondary_button(PRESSURE, true),
+        secondary_button(PRESSURE, false),
+    ] {
+        window.frame(vec![event]);
+    }
+
+    let menu = window.catalogue.context_menu().unwrap();
+    let commands = menu.groups.concat();
+    let ids: Vec<&str> = commands.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["trend.new"]);
+    window.open_chart();
+    assert_eq!(window.chart_tags(NEW_CHART), ["Line 1/Boiler/Pressure"]);
 }
 
 #[test]

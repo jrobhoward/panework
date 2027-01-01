@@ -171,3 +171,32 @@ fn select____in_another_module____shows_that_note() {
     test.command("notes.delete");
     assert_eq!(last(&mut test), "Call Ada");
 }
+
+#[test]
+fn right_click____note____selects_it_and_offers_its_commands() {
+    let mut test = with_note("Buy milk");
+    let first = test.selection();
+    test.command("notes.new");
+    test.panel(MAIN).type_text("Call Ada");
+
+    test.panel(MAIN).right_click("Buy milk");
+
+    assert_eq!(test.selection(), first);
+    assert_eq!(test.panel(MAIN).widget("Buy milk").on, Some(true));
+    let commands = ["notes.open", "notes.save-as", "notes.delete"];
+    assert_eq!(test.menu().unwrap(), commands);
+    test.choose("notes.delete");
+    assert!(!texts(&mut test).contains(&"Buy milk".to_owned()));
+    assert_eq!(last(&mut test), "Call Ada");
+}
+
+#[test]
+fn right_click____selected_elsewhere_before____has_a_menu_all_the_same() {
+    let mut test = with_note("Buy milk");
+    let note = test.selection();
+    test.select(&note);
+
+    test.panel(MAIN).right_click("Buy milk");
+
+    assert!(test.menu().is_some());
+}

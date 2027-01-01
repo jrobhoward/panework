@@ -2,12 +2,13 @@
 //!
 //! The tags come from the service `historian.source`. The selected ones are the shell's selection, as items of the kind
 //! `historian.tag`, and can be dragged to a chart. A folder stands for all tags in it. A drag also holds the names as
-//! text. A double click on a tag runs the command `trend.new`, which opens a chart with it.
+//! text. A double click on a tag runs the command `trend.new`, which opens a chart with it. A right click opens the
+//! menu with the commands that other modules have for tags.
 #![forbid(unsafe_code)]
 
 mod tree;
 
-use egui_ltreeview::{Action, NodeBuilder, TreeView, TreeViewBuilder};
+use egui_ltreeview::{Action, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
 use historian_data::{MAX_TAGS, Message, SERVICE, TAG, TAGS, Tag, TagList};
 use modshell_sdk::egui::{CentralPanel, Panel, ScrollArea, TextEdit, Ui};
 use modshell_sdk::{
@@ -115,11 +116,30 @@ impl Tags {
         // While the user searches, it is another tree, in which every folder is open at first.
         let id = ui.make_persistent_id(("tags", !self.query.trim().is_empty()));
         let area = ScrollArea::both().auto_shrink(false);
+        let mut right_clicked = None;
         let actions = area.show(ui, |ui| {
             let view = TreeView::new(id).fill_available_width(true);
+            // The tree would show a menu in the panel. It closes before it can be seen, and only tells what it is for:
+            // the node under the pointer, or all selected ones if that is one of them.
+            let view = view.fallback_context_menu(|ui, nodes| {
+                right_clicked = Some(nodes.clone());
+                ui.close();
+            });
             view.show(ui, |builder| add(builder, &branches)).1
         });
-        for action in actions.inner {
+        let mut actions = actions.inner;
+        let wants_menu = right_clicked
+            .as_ref()
+            .is_some_and(|nodes| !nodes.is_empty());
+        if let Some(nodes) = right_clicked.filter(|_| wants_menu) {
+            let mut state = TreeViewState::load(ui, id).unwrap_or_default();
+            state.set_selected(nodes.clone());
+            state.store(ui, id);
+            // It was drawn with what was selected before.
+            ui.ctx().request_repaint();
+            actions.push(Action::SetSelected(nodes));
+        }
+        for action in actions {
             let result = match action {
                 Action::SetSelected(nodes) => {
                     let names = tree::names(&found, &nodes);
@@ -146,6 +166,10 @@ impl Tags {
                 _ => continue,
             };
             self.problem = result.err().map(|error| error.to_string());
+        }
+        if wants_menu && self.problem.is_none() {
+            let shown = host.show_context_menu();
+            self.problem = shown.err().map(|error| error.to_string());
         }
     }
 

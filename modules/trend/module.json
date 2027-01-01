@@ -5,7 +5,8 @@
   "abi": 1,
   "requires": [
     { "service": "historian.source", "version": "^1.0" },
-    { "service": "shell.status", "version": "^1.0" }
+    { "service": "shell.status", "version": "^1.0" },
+    { "service": "shell.menus", "version": "^1.0" }
   ],
   "contributes": {
     "commands": [
@@ -15,6 +16,10 @@
     "menus": [
       { "path": "File/New chart", "command": "trend.new" },
       { "path": "File/Duplicate chart", "command": "trend.copy" }
+    ],
+    "context_menus": [
+      { "kind": "historian.tag", "command": "trend.new" },
+      { "kind": "historian.view", "command": "trend.copy" }
     ],
     "panels": [{ "id": "trend.chart", "title": "Chart", "dock": "center", "many": true }]
   }

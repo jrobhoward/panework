@@ -1,7 +1,7 @@
 //! The panel, without the shell and without a source.
 #![allow(non_snake_case)]
 
-use modshell_sdk::egui::pos2;
+use modshell_sdk::egui::{Key, Modifiers, pos2};
 use modshell_sdk::testing::{Harness, TestPanel};
 
 use super::*;
@@ -147,4 +147,48 @@ fn find____part_of_a_name____leaves_what_matches() {
 
     find(&mut panel, "x");
     assert!(panel.shows("No tag has this name."));
+}
+
+#[test]
+fn right_click____tag_or_folder____selects_it_for_the_menu() {
+    let mut test = with_tags();
+    test.panel(PANEL).click("Speed");
+
+    test.panel(PANEL).right_click("Pressure");
+    assert_eq!(selected(&test), ["Line 1/Boiler/Pressure"]);
+    assert!(test.panel(PANEL).shows("Pressure in the boiler, bar"));
+    assert!(!test.panel(PANEL).shows("That did not work"));
+
+    test.panel(PANEL).right_click("Boiler");
+    let boiler = ["Line 1/Boiler/Pressure", "Line 1/Boiler/Temperature"];
+    assert_eq!(selected(&test), boiler);
+
+    // The tree goes on from there.
+    test.panel(PANEL).press_key(Key::ArrowDown, Modifiers::NONE);
+    assert_eq!(selected(&test), ["Line 1/Boiler/Pressure"]);
+}
+
+#[test]
+fn right_click____one_of_several_selected____keeps_all() {
+    let mut test = with_tags();
+    let mut panel = test.panel(PANEL);
+    panel.click("Boiler");
+
+    panel.right_click("Boiler");
+    assert_eq!(selected(&test).len(), 2);
+
+    // This one is not selected by itself.
+    test.panel(PANEL).right_click("Temperature");
+    assert_eq!(selected(&test), ["Line 1/Boiler/Temperature"]);
+}
+
+#[test]
+fn right_click____beside_the_tags____leaves_the_selection() {
+    let mut test = with_tags();
+    test.panel(PANEL).click("Speed");
+
+    test.panel(PANEL).right_click_at(pos2(400.0, 400.0));
+
+    assert_eq!(selected(&test), ["Line 1/Speed"]);
+    assert!(!test.panel(PANEL).shows("That did not work"));
 }

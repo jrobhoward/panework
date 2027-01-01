@@ -5,6 +5,7 @@
 //!
 //! When the user works with a chart, what it shows becomes the shell's selection, as an item of the kind
 //! `historian.view`. Other modules can follow it, and the command `trend.copy` opens another chart that shows the same.
+//! A right click opens the menu with the commands that all modules have for it.
 //!
 //! Tags with different units are in plots of their own, one above the other. That is easier to read than several scales
 //! in one plot.
@@ -70,8 +71,8 @@ impl UiModule for Trend {
             }
             _ => {}
         }
-        let is_clicked = ui.rect_contains_pointer(ui.max_rect())
-            && ui.input(|input| input.pointer.any_pressed());
+        let is_hovered = ui.rect_contains_pointer(ui.max_rect());
+        let is_clicked = is_hovered && ui.input(|input| input.pointer.any_pressed());
         if chart.setup().tags != before.tags {
             // Fails only if the shell has closed the panel.
             let _ = host.set_panel(panel_id, &chart.title(), false);
@@ -86,6 +87,10 @@ impl UiModule for Trend {
             let _ = host.set_selection(&[item]);
             self.selected.clear();
             self.selected_view = Some(view);
+        }
+        if is_hovered && ui.input(|input| input.pointer.secondary_clicked()) {
+            // It was selected when the button went down. If something else was selected since, there is no menu for it.
+            let _ = host.show_context_menu();
         }
         if let Some(request) = chart.wanted(points)
             && chart.fetch.needs(&request)

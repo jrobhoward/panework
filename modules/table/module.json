@@ -13,6 +13,7 @@
       { "id": "table.save", "title": "Save values as CSV", "panel": "table.main", "needs": "historian.view" }
     ],
     "menus": [{ "path": "File/Save values as CSV…", "command": "table.save" }],
+    "context_menus": [{ "kind": "historian.view", "command": "table.save" }],
     "panels": [{ "id": "table.main", "title": "Values", "dock": "bottom" }]
   }
 }
