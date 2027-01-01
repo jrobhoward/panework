@@ -1,0 +1,43 @@
+[package]
+name = "pw-shell"
+description = "A modular desktop shell that gains its features from separately compiled modules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui_dock.workspace = true
+pollster.workspace = true
+pw-fonts.workspace = true
+pw-host.workspace = true
+pw-manifest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-graphics.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd.workspace = true
+futures-util.workspace = true
+raw-window-handle.workspace = true
+url.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rfd.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+pw-testing.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

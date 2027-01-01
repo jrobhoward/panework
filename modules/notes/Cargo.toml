@@ -3,7 +3,7 @@
 
 [package]
 name = "notes"
-description = "A modshell module: a list of notes and an editor"
+description = "A panework module: a list of notes and an editor"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
@@ -14,13 +14,13 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
+panework = { path = "../../crates/panework", version = "0.1.0" }
 rustbridge = "3.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["testing"] }
 tempfile = "3"
 
 # The same as in the shell's workspace.

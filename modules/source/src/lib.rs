@@ -32,9 +32,9 @@ use std::sync::Arc;
 use historian_data::{
     ACKNOWLEDGE, ALARM_SERVICE, ALARMS, AlarmList, Message, SERVICE, TAGS, VALUES, ValuesRequest,
 };
-use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
-use modshell_sdk::status_line::NoticeLevel;
-use modshell_sdk::{Host, Reply, SelectionItem, ServiceError, StateError, UiModule, export_module};
+use panework::egui::{CentralPanel, ScrollArea, Ui};
+use panework::status_line::NoticeLevel;
+use panework::{Host, Reply, SelectionItem, ServiceError, StateError, UiModule, export_module};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 

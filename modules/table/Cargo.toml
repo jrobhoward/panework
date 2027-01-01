@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
-description = "A modshell module: the values of the data historian as numbers"
+description = "A panework module: the values of the data historian as numbers"
 publish = false
 
 [lib]
@@ -22,12 +22,12 @@ jiff = { version = "1.1", default-features = false, features = [
     "tzdb-bundle-platform",
     "tzdb-zoneinfo",
 ] }
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
+panework = { path = "../../crates/panework", version = "0.1.0" }
 rustbridge = "3.2"
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["testing"] }
 proptest = "1"
 rstest = "0.26"
 tempfile = "3"

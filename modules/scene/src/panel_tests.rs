@@ -1,7 +1,7 @@
-//! The panel without a GPU. `crates/modshell-host/tests/canvas_tests.rs` has a test that draws the cubes.
+//! The panel without a GPU. `crates/pw-host/tests/canvas_tests.rs` has a test that draws the cubes.
 #![allow(non_snake_case)]
 
-use modshell_sdk::testing::Harness;
+use panework::testing::Harness;
 
 use super::*;
 

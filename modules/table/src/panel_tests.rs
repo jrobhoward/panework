@@ -4,8 +4,8 @@
 use std::{fs, thread};
 
 use historian_data::{SECOND, Series};
-use modshell_sdk::egui::{pos2, vec2};
-use modshell_sdk::testing::{DialogChoice, DialogContent, Harness};
+use panework::egui::{pos2, vec2};
+use panework::testing::{DialogChoice, DialogContent, Harness};
 use tempfile::TempDir;
 
 use super::*;

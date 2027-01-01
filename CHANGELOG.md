@@ -1,25 +1,32 @@
 # Changelog
 
-Notable changes to modshell. The format follows
+Notable changes to panework. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Changed
+
+- The project is called panework. It was modshell before. The SDK is the crate `panework`, the program is `pw-shell`, and
+  the other crates have the prefix `pw-`. The IDs of the modules start with `pw.` instead of `modshell.`.
+  The shell does not look for data that was saved under the old name, and the password of the historian's database has
+  to be entered again.
+
 ### Added
 
-- `modshell`: the shell. It finds module bundles in a directory and builds its menus and tabs from
+- `pw-shell`: the shell. It finds module bundles in a directory and builds its menus and tabs from
   their manifests. A module is loaded when it is first used. Tabs can be dragged, resized, closed and
   opened again. F6 and Shift+F6 move the keyboard focus between panels. A Problems menu says which
   modules can't be used, and why. With `--trusted-key`, only bundles signed with that key are used.
   The layout and the data of modules are saved, in the usual place for application data or in the
   directory given with `--state`.
-- `modshell-abi`: the message IDs, frame types and host function table shared by the shell and its
+- `pw-abi`: the message IDs, frame types and host function table shared by the shell and its
   modules.
-- `modshell-manifest`: the `module.json` format, with validation and dependency order.
-- `modshell-rules`: what the shell allows its modules, such as how many dialogs and tasks. Tests of modules use it too.
-- `modshell-host`: finds and loads modules, and shows their panels.
-- `modshell-sdk`: what modules are built with, on egui 0.38 or 0.35.
-- `modshell-fonts`: Roboto (Apache-2.0), for the shell and the SDK.
+- `pw-manifest`: the `module.json` format, with validation and dependency order.
+- `pw-rules`: what the shell allows its modules, such as how many dialogs and tasks. Tests of modules use it too.
+- `pw-host`: finds and loads modules, and shows their panels.
+- `panework`: what modules are built with, on egui 0.38 or 0.35.
+- `pw-fonts`: Roboto (Apache-2.0), for the shell and the SDK.
 - `notes`: a module with a list of notes and an editor. Other modules can read and select notes through
   its service `notes.store`.
 - `search`: a module on egui 0.35 that searches the notes and opens them.
@@ -35,7 +42,7 @@ Notable changes to modshell. The format follows
   editor of `notes` adds its text there.
 - On macOS, files can be dragged from the desktop to panels. `notes` adds the contents of text files.
 - On macOS, Linux and Windows, modules can draw with the GPU in a part of their panel, with a wgpu version of their own.
-  This is the feature `wgpu` of `modshell-sdk`. On Linux it needs Vulkan 1.3, and on Windows Direct3D 12,
+  This is the feature `wgpu` of `panework`. On Linux it needs Vulkan 1.3, and on Windows Direct3D 12,
   which the shell uses there by default. `scene` is a module that draws in 3D.
 - A panel can be open several times, if its manifest says so with `many`. Modules open the copies, and set the title of a
   tab and a mark for changes that are not saved. The shell asks before it closes such a tab, or itself: save, discard or
@@ -112,7 +119,7 @@ Notable changes to modshell. The format follows
   a question.
 - `cluster-data`: what the modules for a cluster say to each other, as a library for them.
 - After `Host::request_repaint`, a module is called even if none of its panels can be seen.
-- `modshell_sdk::testing`, with the feature `testing`: a harness with which a module tests its panels in its own
+- `panework::testing`, with the feature `testing`: a harness with which a module tests its panels in its own
   directory, without the shell, a library or a window. Widgets are found by their text. The test answers for other
   modules and dialogs, waits for threads, and finds panels that show something old. `docs/TESTING.md` has more.
 - The shell draws with wgpu. `--renderer opengl` goes back to OpenGL, where modules can't use the GPU.

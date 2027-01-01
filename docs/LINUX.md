@@ -1,6 +1,6 @@
 # First run on Linux
 
-A guide for the first trial on Linux, with a checklist. As of 2026-12-30, modshell builds on one computer with
+A guide for the first trial on Linux, with a checklist. As of 2026-12-30, panework builds on one computer with
 Ubuntu 26.04, the tests pass there, and the window opens. `FINDINGS.md` has the details. **Nobody has gone through the
 checklist below yet.** The package names come from reading the dependencies, for Debian and Ubuntu.
 
@@ -56,7 +56,7 @@ sudo apt-get install -y vulkan-validationlayers
 export VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_VALIDATE_SYNC=1
 export VK_KHRONOS_VALIDATION_DEBUG_ACTION=VK_DBG_LAYER_ACTION_LOG_MSG
 export VK_KHRONOS_VALIDATION_LOG_FILENAME=/tmp/vulkan.txt
-cargo test -p modshell-host --locked canvas
+cargo test -p pw-host --locked canvas
 cargo xtask run                                           # and open Tools/3D scene
 ```
 
@@ -67,10 +67,10 @@ modules too. `VK_LOADER_DRIVERS_SELECT='*lvp*'` picks `llvmpipe` instead of the 
 
 ```bash
 cargo xtask run                                                           # what the desktop uses
-target/release/modshell target/modules                                    # the same, without building
-env -u WAYLAND_DISPLAY target/release/modshell target/modules             # X11, also on a Wayland desktop
-target/release/modshell --renderer opengl target/modules                  # without wgpu
-WGPU_BACKEND=vulkan target/release/modshell target/modules                # wgpu, only with Vulkan
+target/release/pw-shell target/modules                                    # the same, without building
+env -u WAYLAND_DISPLAY target/release/pw-shell target/modules             # X11, also on a Wayland desktop
+target/release/pw-shell --renderer opengl target/modules                  # without wgpu
+WGPU_BACKEND=vulkan target/release/pw-shell target/modules                # wgpu, only with Vulkan
 ```
 
 `echo $XDG_SESSION_TYPE` tells whether the desktop runs on Wayland or X11. `--state <directory>` keeps a trial
@@ -126,23 +126,23 @@ apart from saved notes.
 | 46 | `Tools/Let the test module open its settings`, and then "Crash" in the page: the page says so. The other pages, the notes and the menus go on | | |
 | 47 | The options can be moved and resized, and the panels used while they are open. Escape closes them, and typing goes on in the panel from before. F6 leads there and into a page | | |
 | 48 | Panels dragged around, then `View/Reset layout`: they are where they were at the first start. A note in a tab of its own stays open | | |
-| 49 | `target/release/modshell --program programs/historian/program.json target/modules` has the title Historian, an icon in `Help/About`, and none of the notes from before. On X11, the desktop shows the icon too | | |
+| 49 | `target/release/pw-shell --program programs/historian/program.json target/modules` has the title Historian, an icon in `Help/About`, and none of the notes from before. On X11, the desktop shows the icon too | | |
 | 50 | The gate of phase 14: after a restart, the colors, the size and the settings on both pages are as they were | | |
 | 51 | A database filled as in `POSTGRES.md`, with `follow` in another terminal. In the options, the page "Historian" with "A Postgres database", the server `/var/run/postgresql` and "Connect" says "Connected.", and `View/Tags` lists ten tags below `Trial` | | |
 | 52 | The first half of the gate of phase 15: charts of these tags follow the wheel and the buttons in under a second, also with 30 days | | |
 | 53 | The second half: `sudo systemctl stop postgresql` while a chart is open. The chart keeps its lines, the status line says why there are no new ones, and the window reacts as before. After `sudo systemctl start postgresql`, both go on without help within 30 seconds | | |
-| 54 | A user with a password (`createuser --pwprompt reader`, the rights as in `POSTGRES.md`) and the server `localhost`: without the password, the page says that it is missing. With it, there is a connection, and after a restart too. The keychain of the desktop has an entry "modshell historian" | | |
+| 54 | A user with a password (`createuser --pwprompt reader`, the rights as in `POSTGRES.md`) and the server `localhost`: without the password, the page says that it is missing. With it, there is a connection, and after a restart too. The keychain of the desktop has an entry "panework historian" | | |
 | 55 | A wrong name of the server, a wrong port and a wrong database: the page says what is wrong, and nothing else is disturbed. Back on "A made-up plant", the charts show the calculated values again | | |
 | 56 | A node of bulkhead as in `BULKHEAD.md`. In the options, on the page "Historian", its address and "Connect to bulkhead" lead to "Connected.", and `View/Tags` has a folder `pump-1` | | |
 | 57 | A chart with `pump-1/holding/0`, and "Now" turned on: the line grows to the right without flickering. "+" and the wheel keep its end at the edge. Dragging the chart turns "Now" off, and the chart stands still | | |
 | 58 | The node is stopped for a while: the status line says so, and the line ends. When the node is back, the line goes on after a gap | | |
 | 59 | `View/Alarms` lists the alarms. A value of 200 in the second register raises `pump-1-pressure` within about a second, and the status line counts it. "Acknowledge" changes its state, and nothing moves while the pointer is there | | |
-| 60 | The gate of phase 17, with the app `recorder` and "A Postgres database" turned on too: a new value of the second register is a step in an open chart. After a restart of modshell, the chart still has it, and a gap for the time without the node | | |
+| 60 | The gate of phase 17, with the app `recorder` and "A Postgres database" turned on too: a new value of the second register is a step in an open chart. After a restart of panework, the chart still has it, and a gap for the time without the node | | |
 | 61 | Three nodes as in `CLUSTER.md`. In the options, on the page "Cluster", their contacts file and "Connect" lead to three times "Connected". `View/Topology` shows a primary, a standby and a witness, with solid lines between them, light and dark | | |
 | 62 | The first node is killed while the view is closed: within about four seconds, notifications say that `alpha` is gone and that `beta` is the primary. The view shows the same, and `counter` runs on `beta` | | |
 | 63 | The first node is started again: a notification says that it is back, and within about ten seconds the view shows it as the standby | | |
 | 64 | "Switch over…" asks first. "Cancel" changes nothing. "Hand over" makes `alpha` the primary within a second | | |
-| 65 | The gate of phase 18: after a restart of modshell with the view closed, killing a node still leads to a notification. While nothing changes, `top` shows no work of modshell | | |
+| 65 | The gate of phase 18: after a restart of panework with the view closed, killing a node still leads to a notification. While nothing changes, `top` shows no work of panework | | |
 | 66 | The window resized, then closed and started again: it has the same size. The same with the window stretched across two monitors, and with a floating panel on the second one | | |
 | 67 | The window maximized, closed and started again: it is maximized. "Restore" in the title bar gives the size from before | | |
 | 68 | The window as wide as two monitors, closed, one monitor turned off, started again: it fits on the one that is left | | |

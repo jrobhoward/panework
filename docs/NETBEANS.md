@@ -1,4 +1,4 @@
-# What the NetBeans Platform offers, and what modshell could take from it
+# What the NetBeans Platform offers, and what panework could take from it
 
 Research from 2026-12-30, as a basis for choosing what to build next. What was chosen from it is in `PLAN.md`, from
 phase 10 on.
@@ -16,7 +16,7 @@ phase 10 on.
 
 | Verdict | Meaning |
 |---|---|
-| **Have** | modshell does this |
+| **Have** | panework does this |
 | **Do** | Useful for most applications, and fits the design |
 | **Later** | Useful, but costs more or can wait |
 | **Module** | Possible today inside a module, with an existing crate. The shell needs no change |
@@ -25,7 +25,7 @@ phase 10 on.
 
 ## Windows and layout
 
-| Capability | Apps | modshell today | Verdict |
+| Capability | Apps | panework today | Verdict |
 |---|---|---|---|
 | Docked, tabbed windows that the user can rearrange | 8 | Yes, with `egui_dock` | **Have** |
 | Layout is saved and restored | 8 | Yes | **Have** |
@@ -41,7 +41,7 @@ phase 10 on.
 
 ## Commands, menus and keys
 
-| Capability | Apps | modshell today | Verdict |
+| Capability | Apps | panework today | Verdict |
 |---|---|---|---|
 | Menu bar put together from modules | 8 | Yes, from the manifests | **Have** |
 | Commands that are enabled by the selection | 7 | Yes, `needs` in the manifest | **Have** |
@@ -55,7 +55,7 @@ phase 10 on.
 
 ## Talking to the user
 
-| Capability | Apps | modshell today | Verdict |
+| Capability | Apps | panework today | Verdict |
 |---|---|---|---|
 | **File open and save dialogs** | 8 | No | **Do**, with the crate `rfd`, and `ashpd` on Linux |
 | **Messages and questions** | 8 | No. A module can only draw inside its panel | **Do** |
@@ -69,19 +69,19 @@ phase 10 on.
 
 ## Settings and appearance
 
-| Capability | Apps | modshell today | Verdict |
+| Capability | Apps | panework today | Verdict |
 |---|---|---|---|
 | Stored settings | 8 | Yes, each module saves its own state | **Have** |
 | **Options window** with pages from modules | 7 | No | **Do**, see below |
 | Themes, light and dark | built in | egui's own. Modules only hear "dark" or "light" | **Do** light, dark and size. Own colours: **Later** |
-| Branding: name, icon, About window | built in | The name `modshell` is fixed in the code | **Do**, small, from a file |
+| Branding: name, icon, About window | built in | The name `panework` is fixed in the code | **Do**, small, from a file |
 | Splash screen | built in | No | **Low**. It makes sense only if starting is slow |
 | Localization | 8 | No. Titles in the manifest are fixed | **Later**. Text outside Latin, Greek and Cyrillic needs a font first (open question 3) |
 | Passwords in the system's keychain | 1 | No | **Module**, with the crate `keyring` |
 
 ## Data
 
-| Capability | Apps | modshell today | Verdict |
+| Capability | Apps | panework today | Verdict |
 |---|---|---|---|
 | Services between modules (Lookup) | 8 | Yes, with versions | **Have** |
 | Shared selection | 7 | Yes, one for the whole shell | **Have** |
@@ -100,7 +100,7 @@ phase 10 on.
 
 ## Running modules
 
-| Capability | Apps | modshell today | Verdict |
+| Capability | Apps | panework today | Verdict |
 |---|---|---|---|
 | Modules with versions and dependencies | 8 | Yes | **Have** |
 | Signed modules | built in | Yes | **Have** |
@@ -129,7 +129,7 @@ search for. The page appears in the Options window, at the top level or as a tab
 OK, Apply and Cancel. So each page has to say whether it was changed and is valid, and has to apply or cancel its
 changes.
 
-**For modshell**, a module would list its pages in the manifest, and draw them like panels. That needs little that is
+**For panework**, a module would list its pages in the manifest, and draw them like panels. That needs little that is
 new: the messages for panels exist, and each module already saves its own state. Two things would differ:
 
 - Changes count at once, without OK and Cancel. That saves several messages, and is common in newer programs. A page
@@ -145,7 +145,7 @@ module, but covers only simple cases, so it can come later.
 that wants to be printed supplies its pages (`PrintProvider`), and draws each one with Java's graphics. Of the eight
 applications, one uses printing in its own code. A second has it only inside a copy of JFreeChart.
 
-**For modshell**, there are two steps:
+**For panework**, there are two steps:
 
 1. **A PDF.** A module writes it, for example with `krilla`, and the user saves and prints it with the system's
    viewer. Once there is a dialog for saving files, the shell needs no change. The module has to draw its content for
@@ -175,7 +175,7 @@ its own. A similar existing program is the
 which is not built on NetBeans. It shows live and archived values in one chart, and asks the archive for reduced data
 unless raw data is wanted. Both ideas are worth taking.
 
-**It looks possible on modshell**, as separate modules:
+**It looks possible on panework**, as separate modules:
 
 | Module | What it does | Built from |
 |---|---|---|
@@ -189,7 +189,7 @@ unless raw data is wanted. Both ideas are worth taking.
 hold a request until something changes. It also has alarms. Apps can use Postgres. **What it lacks:** nothing was
 found that stores old values. An app that writes changes to Postgres is needed.
 
-**What modshell lacks for this:**
+**What panework lacks for this:**
 
 1. Several trends at once, so several windows of one kind. This is the largest gap.
 2. A dialog for saving files, and one for connection settings.

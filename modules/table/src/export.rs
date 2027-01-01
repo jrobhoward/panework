@@ -8,8 +8,8 @@ use std::thread;
 
 use historian_data::{MAX_POINTS, Message, SERVICE, VALUES, Values, ValuesRequest, View};
 use jiff::tz::TimeZone;
-use modshell_sdk::status_line::NoticeLevel;
-use modshell_sdk::{CallError, Host, RequestId, ServiceError, dialogs};
+use panework::status_line::NoticeLevel;
+use panework::{CallError, Host, RequestId, ServiceError, dialogs};
 
 use crate::rows::Rows;
 

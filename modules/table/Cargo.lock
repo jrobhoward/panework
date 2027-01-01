@@ -703,53 +703,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "modshell-abi"
-version = "0.1.0"
-dependencies = [
- "postcard",
- "serde",
- "serde_bytes",
- "thiserror",
-]
-
-[[package]]
-name = "modshell-fonts"
-version = "0.1.0"
-
-[[package]]
-name = "modshell-manifest"
-version = "0.1.0"
-dependencies = [
- "semver",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "modshell-rules"
-version = "0.1.0"
-dependencies = [
- "modshell-abi",
- "modshell-manifest",
- "semver",
- "serde",
-]
-
-[[package]]
-name = "modshell-sdk"
-version = "0.1.0"
-dependencies = [
- "egui",
- "modshell-abi",
- "modshell-fonts",
- "modshell-manifest",
- "modshell-rules",
- "rustbridge",
- "thiserror",
-]
-
-[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -778,6 +731,19 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "panework"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "pw-abi",
+ "pw-fonts",
+ "pw-manifest",
+ "pw-rules",
+ "rustbridge",
+ "thiserror",
+]
 
 [[package]]
 name = "parking_lot"
@@ -921,6 +887,40 @@ dependencies = [
  "rusty-fork",
  "tempfile",
  "unarray",
+]
+
+[[package]]
+name = "pw-abi"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_bytes",
+ "thiserror",
+]
+
+[[package]]
+name = "pw-fonts"
+version = "0.1.0"
+
+[[package]]
+name = "pw-manifest"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "pw-rules"
+version = "0.1.0"
+dependencies = [
+ "pw-abi",
+ "pw-manifest",
+ "semver",
+ "serde",
 ]
 
 [[package]]
@@ -1382,7 +1382,7 @@ dependencies = [
  "egui_table",
  "historian-data",
  "jiff",
- "modshell-sdk",
+ "panework",
  "proptest",
  "rstest",
  "rustbridge",

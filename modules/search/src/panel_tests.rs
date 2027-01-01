@@ -4,9 +4,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use modshell_sdk::ServiceError;
-use modshell_sdk::egui::pos2;
-use modshell_sdk::testing::Harness;
+use panework::ServiceError;
+use panework::egui::pos2;
+use panework::testing::Harness;
 
 use super::*;
 

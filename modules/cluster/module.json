@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "modshell.cluster",
+  "id": "pw.cluster",
   "version": "0.1.0",
   "abi": 1,
   "start": true,

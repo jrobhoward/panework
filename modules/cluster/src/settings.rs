@@ -1,7 +1,7 @@
 //! Which cluster it is, and the page on which the user sets it.
 
 use cluster_data::{Cluster, Link, Node};
-use modshell_sdk::egui::{Button, Grid, TextEdit, Ui};
+use panework::egui::{Button, Grid, TextEdit, Ui};
 use serde::{Deserialize, Serialize};
 
 use crate::contacts;

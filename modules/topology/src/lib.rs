@@ -14,9 +14,9 @@ use std::collections::BTreeSet;
 
 use cluster_data::{App, Cluster, Node, SERVICE, STATE, SWITCHOVER};
 use jiff::tz::TimeZone;
-use modshell_sdk::dialogs::chosen_button;
-use modshell_sdk::egui::{Button, CentralPanel, Grid, Panel, ScrollArea, Ui};
-use modshell_sdk::{Host, RequestId, ServiceError, UiModule, export_module};
+use panework::dialogs::chosen_button;
+use panework::egui::{Button, CentralPanel, Grid, Panel, ScrollArea, Ui};
+use panework::{Host, RequestId, ServiceError, UiModule, export_module};
 
 use crate::handover::{Handover, Plan};
 use crate::text::time_text;

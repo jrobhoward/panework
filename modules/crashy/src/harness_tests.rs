@@ -1,8 +1,8 @@
-//! The steps with the harness. `crates/modshell-host/tests/agreement_tests.rs` runs them with the real shell.
+//! The steps with the harness. `crates/pw-host/tests/agreement_tests.rs` runs them with the real shell.
 #![allow(non_snake_case)]
 
-use modshell_sdk::egui::pos2;
-use modshell_sdk::testing::{DialogChoice, DialogContent, Harness};
+use panework::egui::pos2;
+use panework::testing::{DialogChoice, DialogContent, Harness};
 
 use super::*;
 use crate::steps::{MODULE, See, Stage, Step, play};

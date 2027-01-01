@@ -2,7 +2,7 @@
 
 use egui_plot::{GridMark, Line as PlotLine, Plot, PlotPoint, PlotPoints};
 use historian_data::{MAX_POINTS, SECOND, Time, number};
-use modshell_sdk::egui::{
+use panework::egui::{
     Align, Button, Color32, Label, Layout, PointerButton, Rect, Response, RichText, Sense, Stroke,
     TextStyle, Ui, Vec2, pos2, vec2,
 };

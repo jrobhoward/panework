@@ -2230,134 +2230,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "modshell"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "ashpd",
- "eframe",
- "egui 0.38.1",
- "egui_dock",
- "futures-util",
- "modshell-fonts",
- "modshell-host",
- "modshell-manifest",
- "modshell-testing",
- "objc2-core-graphics",
- "pollster",
- "proptest",
- "raw-window-handle",
- "rfd",
- "rstest",
- "serde",
- "serde_json",
- "tempfile",
- "tracing",
- "tracing-subscriber",
- "url",
-]
-
-[[package]]
-name = "modshell-abi"
-version = "0.1.0"
-dependencies = [
- "postcard",
- "proptest",
- "rstest",
- "serde",
- "serde_bytes",
- "thiserror 2.0.27",
-]
-
-[[package]]
-name = "modshell-fonts"
-version = "0.1.0"
-
-[[package]]
-name = "modshell-host"
-version = "0.1.0"
-dependencies = [
- "ash",
- "egui 0.38.1",
- "egui-wgpu",
- "minisign",
- "modshell-abi",
- "modshell-fonts",
- "modshell-manifest",
- "modshell-rules",
- "modshell-testing",
- "proptest",
- "rstest",
- "rustbridge-bundle",
- "rustbridge-consumer",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.27",
- "tracing",
- "wgpu 30.0.2",
- "windows",
-]
-
-[[package]]
-name = "modshell-manifest"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "rstest",
- "semver",
- "serde",
- "serde_json",
- "thiserror 2.0.27",
-]
-
-[[package]]
-name = "modshell-rules"
-version = "0.1.0"
-dependencies = [
- "modshell-abi",
- "modshell-manifest",
- "proptest",
- "rstest",
- "semver",
- "serde",
-]
-
-[[package]]
-name = "modshell-sdk"
-version = "0.1.0"
-dependencies = [
- "ash",
- "egui 0.35.0",
- "egui 0.38.1",
- "modshell-abi",
- "modshell-fonts",
- "modshell-manifest",
- "modshell-rules",
- "objc2 0.6.5",
- "objc2-metal 0.3.2",
- "pollster",
- "rstest",
- "rustbridge",
- "thiserror 2.0.27",
- "wgpu 31.0.1",
- "windows",
-]
-
-[[package]]
-name = "modshell-testing"
-version = "0.1.0"
-dependencies = [
- "egui 0.38.1",
- "egui-wgpu",
- "pollster",
- "rustbridge-bundle",
- "rustix 1.1.7",
- "tempfile",
- "wgpu 30.0.2",
-]
-
-[[package]]
 name = "moxcms"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2909,6 +2781,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "panework"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "egui 0.35.0",
+ "egui 0.38.1",
+ "objc2 0.6.5",
+ "objc2-metal 0.3.2",
+ "pollster",
+ "pw-abi",
+ "pw-fonts",
+ "pw-manifest",
+ "pw-rules",
+ "rstest",
+ "rustbridge",
+ "thiserror 2.0.27",
+ "wgpu 31.0.1",
+ "windows",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3237,6 +3130,113 @@ dependencies = [
  "rand_xorshift",
  "regex-syntax",
  "unarray",
+]
+
+[[package]]
+name = "pw-abi"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "proptest",
+ "rstest",
+ "serde",
+ "serde_bytes",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "pw-fonts"
+version = "0.1.0"
+
+[[package]]
+name = "pw-host"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "egui 0.38.1",
+ "egui-wgpu",
+ "minisign",
+ "proptest",
+ "pw-abi",
+ "pw-fonts",
+ "pw-manifest",
+ "pw-rules",
+ "pw-testing",
+ "rstest",
+ "rustbridge-bundle",
+ "rustbridge-consumer",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+ "tracing",
+ "wgpu 30.0.2",
+ "windows",
+]
+
+[[package]]
+name = "pw-manifest"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "rstest",
+ "semver",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "pw-rules"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "pw-abi",
+ "pw-manifest",
+ "rstest",
+ "semver",
+ "serde",
+]
+
+[[package]]
+name = "pw-shell"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ashpd",
+ "eframe",
+ "egui 0.38.1",
+ "egui_dock",
+ "futures-util",
+ "objc2-core-graphics",
+ "pollster",
+ "proptest",
+ "pw-fonts",
+ "pw-host",
+ "pw-manifest",
+ "pw-testing",
+ "raw-window-handle",
+ "rfd",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
+name = "pw-testing"
+version = "0.1.0"
+dependencies = [
+ "egui 0.38.1",
+ "egui-wgpu",
+ "pollster",
+ "rustbridge-bundle",
+ "rustix 1.1.7",
+ "tempfile",
+ "wgpu 30.0.2",
 ]
 
 [[package]]
@@ -5424,7 +5424,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "modshell-manifest",
+ "pw-manifest",
 ]
 
 [[package]]

@@ -2,8 +2,8 @@
 #![allow(non_snake_case)]
 
 use historian_data::{SECOND, Series, ValuesRequest};
-use modshell_sdk::egui::{Key, Modifiers, vec2};
-use modshell_sdk::testing::{Harness, PendingRequest};
+use panework::egui::{Key, Modifiers, vec2};
+use panework::testing::{Harness, PendingRequest};
 
 use super::*;
 

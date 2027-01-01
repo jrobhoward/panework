@@ -1,6 +1,6 @@
 //! What the user can set for all notes, and the page for it.
 
-use modshell_sdk::egui::{FontId, Slider, Ui};
+use panework::egui::{FontId, Slider, Ui};
 use serde::{Deserialize, Serialize};
 
 /// Smallest and largest size of the text, in points.

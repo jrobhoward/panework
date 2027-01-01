@@ -1246,53 +1246,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "modshell-abi"
-version = "0.1.0"
-dependencies = [
- "postcard",
- "serde",
- "serde_bytes",
- "thiserror",
-]
-
-[[package]]
-name = "modshell-fonts"
-version = "0.1.0"
-
-[[package]]
-name = "modshell-manifest"
-version = "0.1.0"
-dependencies = [
- "semver",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "modshell-rules"
-version = "0.1.0"
-dependencies = [
- "modshell-abi",
- "modshell-manifest",
- "semver",
- "serde",
-]
-
-[[package]]
-name = "modshell-sdk"
-version = "0.1.0"
-dependencies = [
- "egui",
- "modshell-abi",
- "modshell-fonts",
- "modshell-manifest",
- "modshell-rules",
- "rustbridge",
- "thiserror",
-]
-
-[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1417,6 +1370,19 @@ checksum = "7e27344bab6bd370563c941d3bc338c1af8c6b93245abbe4a9a75f7c03a8c41f"
 dependencies = [
  "futures-core",
  "pin-project-lite",
+]
+
+[[package]]
+name = "panework"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "pw-abi",
+ "pw-fonts",
+ "pw-manifest",
+ "pw-rules",
+ "rustbridge",
+ "thiserror",
 ]
 
 [[package]]
@@ -1644,6 +1610,40 @@ dependencies = [
  "rusty-fork",
  "tempfile",
  "unarray",
+]
+
+[[package]]
+name = "pw-abi"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_bytes",
+ "thiserror",
+]
+
+[[package]]
+name = "pw-fonts"
+version = "0.1.0"
+
+[[package]]
+name = "pw-manifest"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "pw-rules"
+version = "0.1.0"
+dependencies = [
+ "pw-abi",
+ "pw-manifest",
+ "semver",
+ "serde",
 ]
 
 [[package]]
@@ -2201,7 +2201,7 @@ dependencies = [
  "historian-data",
  "historian-postgres",
  "keyring",
- "modshell-sdk",
+ "panework",
  "parking_lot 0.12.5",
  "postgres-testing",
  "proptest",

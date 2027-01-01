@@ -19,11 +19,11 @@ use historian_data::{
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use modshell_sdk::egui::{
+use panework::egui::{
     Align, Button, CentralPanel, Color32, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2,
 };
-use modshell_sdk::status_line::NoticeLevel;
-use modshell_sdk::{Host, RequestId, ServiceError, UiModule, export_module};
+use panework::status_line::NoticeLevel;
+use panework::{Host, RequestId, ServiceError, UiModule, export_module};
 
 use crate::raised::{Due, Raised};
 

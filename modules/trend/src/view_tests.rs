@@ -1,8 +1,8 @@
 #![allow(non_snake_case)]
 
 use historian_data::{Series, Values};
-use modshell_sdk::egui::epaint::{Mesh, Primitive, Vertex};
-use modshell_sdk::egui::{Context, Pos2, RawInput};
+use panework::egui::epaint::{Mesh, Primitive, Vertex};
+use panework::egui::{Context, Pos2, RawInput};
 use proptest::prelude::*;
 use rstest::rstest;
 

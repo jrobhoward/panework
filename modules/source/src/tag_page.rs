@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::mem;
 
 use historian_data::{TAG, Tag, TagList};
-use modshell_sdk::SelectionItem;
-use modshell_sdk::egui::{Id, Key, TextEdit, Ui};
+use panework::SelectionItem;
+use panework::egui::{Id, Key, TextEdit, Ui};
 
 /// Characters that a unit and a description can have when they are typed.
 const UNIT_LENGTH: usize = 40;

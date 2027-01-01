@@ -1,9 +1,9 @@
 # First run on Windows
 
-**This file is temporary.** It is for the first trial on Windows, and goes away when modshell is confirmed to run there.
+**This file is temporary.** It is for the first trial on Windows, and goes away when panework is confirmed to run there.
 The last section says what to do then.
 
-On 2026-12-31, the project owner built modshell on Windows 11 and opened its window. Nobody has gone through the
+On 2026-12-31, the project owner built panework on Windows 11 and opened its window. Nobody has gone through the
 checks below yet. Before that, on Linux, the compiler has checked the Rust code of the
 shell, the modules and `libs/` for Windows, with clippy and with the tests. The C code was left out, and nothing was
 linked. Everything below is for a computer with an x86-64 processor.
@@ -19,8 +19,8 @@ linked. Everything below is for a computer with an x86-64 processor.
 Then, in PowerShell:
 
 ```powershell
-git clone -c core.autocrlf=false https://github.com/jrobhoward/modshell.git C:\src\modshell
-cd C:\src\modshell
+git clone -c core.autocrlf=false https://github.com/jrobhoward/panework.git C:\src\panework
+cd C:\src\panework
 cargo install --locked rustbridge-cli
 ```
 
@@ -58,13 +58,13 @@ cargo xtask check
 
 ```powershell
 cargo xtask run                                                  # bundles the modules and opens the shell
-target\release\modshell.exe target\modules                       # the same, without building
-target\release\modshell.exe --renderer opengl target\modules     # without wgpu
+target\release\pw-shell.exe target\modules                       # the same, without building
+target\release\pw-shell.exe --renderer opengl target\modules     # without wgpu
 $env:WGPU_BACKEND = "vulkan"                                     # instead of Direct3D 12, until the next line
 Remove-Item Env:WGPU_BACKEND
 ```
 
-Notes and the layout are in `%LOCALAPPDATA%\modshell`. `--state <directory>` keeps a trial apart from them.
+Notes and the layout are in `%LOCALAPPDATA%\panework`. `--state <directory>` keeps a trial apart from them.
 
 The charts have calculated values at first, so the trial needs no server.
 
@@ -89,10 +89,10 @@ The charts have calculated values at first, so the trial needs no server.
 | 17 | With a scaling of 150% in the settings of Windows, everything has the right size and stays sharp | |
 | 18 | Two monitors with different scaling: the window looks right after it moves from one to the other. After a restart, it is on a monitor that exists, and no larger than it | |
 | 19 | Japanese input, if it is installed: the list of suggestions opens near the cursor. The characters show as boxes, since the font does not have them, but a note saved as a text file has the right ones | |
-| 20 | While nothing changes, the Task Manager shows no work of modshell | |
+| 20 | While nothing changes, the Task Manager shows no work of panework | |
 | 20a | `Tools/3D scene`: the cubes show and turn, also while the tab is dragged, docked elsewhere and resized. Nothing flickers | |
 | 21 | 1, 2 and 4 again with `--renderer opengl` | |
-| 22 | `target\release\modshell.exe --program programs\historian\program.json target\modules` has the title Historian, and its icon in the title bar and the taskbar | |
+| 22 | `target\release\pw-shell.exe --program programs\historian\program.json target\modules` has the title Historian, and its icon in the title bar and the taskbar | |
 
 Most of what is left does not depend on the system. `LINUX.md` has it, in the rows 14 to 50 and 66 to 82.
 
@@ -112,7 +112,7 @@ Postgres needs a user with a password for this, as in row 54 of `LINUX.md`, with
 | # | Check | Result |
 |---|---|---|
 | 23 | In the options, on the page "Historian", "A Postgres database" with the server `localhost`, the user and the password, and "Connect": the page says "Connected.", and `View/Tags` lists the tags of the database | |
-| 24 | After a restart, there is a connection without entering the password again. The Credential Manager of Windows has an entry for "modshell historian" | |
+| 24 | After a restart, there is a connection without entering the password again. The Credential Manager of Windows has an entry for "panework historian" | |
 | 25 | The address `127.0.0.1:18080` and "Connect to bulkhead": a chart with "Now" turned on goes on with new values | |
 | 26 | `ssh` ended with Ctrl+C: the status line says that there is no connection, and the window reacts as before. With `ssh` started again, both go on without help | |
 
@@ -123,7 +123,7 @@ The modules `cluster` and `topology` are not part of this trial.
 - `scene` can only draw with Direct3D 12, which is the default. With `--renderer opengl` or another `WGPU_BACKEND`, it
   says that it can't.
 - The libraries of modules are unpacked to `%TEMP%`, into directories with names that begin with `rustbridge-`. They
-  stay there. Without a running modshell, they can be deleted.
+  stay there. Without a running panework, they can be deleted.
 - Started from the Explorer, the program opens a console window too, with the log.
 - A dialog for files stays open if its module fails.
 - The window is at most as large as one monitor.
@@ -135,7 +135,7 @@ The modules `cluster` and `topology` are not part of this trial.
 
 - **`link.exe` is not found:** the C++ part of the Build Tools is missing. After it was installed, a new terminal is
   needed.
-- **"Access is denied" while building:** modshell is still running. Windows does not replace a program that runs.
+- **"Access is denied" while building:** panework is still running. Windows does not replace a program that runs.
 - **A module can't be loaded:** the menu bar has "Problems" then, which says why. Antivirus programs and rules of a company can block
   new libraries in `%TEMP%`.
 - **The window does not open or stays black:** `--renderer opengl`, or another `WGPU_BACKEND`.
@@ -146,7 +146,7 @@ This keeps the log in a file:
 
 ```powershell
 $env:NO_COLOR = "1"
-target\release\modshell.exe target\modules | Tee-Object modshell.log
+target\release\pw-shell.exe target\modules | Tee-Object panework.log
 ```
 
 ## When it works

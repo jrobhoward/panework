@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "modshell.topology",
+  "id": "pw.topology",
   "version": "0.1.0",
   "abi": 1,
   "requires": [

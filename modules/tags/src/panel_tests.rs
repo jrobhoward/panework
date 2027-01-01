@@ -1,8 +1,8 @@
 //! The panel, without the shell and without a source.
 #![allow(non_snake_case)]
 
-use modshell_sdk::egui::{Key, Modifiers, pos2};
-use modshell_sdk::testing::{Harness, TestPanel};
+use panework::egui::{Key, Modifiers, pos2};
+use panework::testing::{Harness, TestPanel};
 
 use super::*;
 

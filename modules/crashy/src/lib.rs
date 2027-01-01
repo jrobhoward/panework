@@ -1,4 +1,4 @@
-//! A modshell module that fails on purpose, to try out how the shell copes. It panics by design, unlike
+//! A panework module that fails on purpose, to try out how the shell copes. It panics by design, unlike
 //! any other code in this project.
 //!
 //! Tests bundle it several times under different IDs. So it only looks at the last part of a command ID:
@@ -53,9 +53,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 use std::{mem, thread};
 
-use modshell_sdk::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
-use modshell_sdk::status_line::{self, NoticeLevel};
-use modshell_sdk::{
+use panework::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
+use panework::status_line::{self, NoticeLevel};
+use panework::{
     CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
     StandardCommand, StateError, UiModule, dialogs, export_module, kind,
 };

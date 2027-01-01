@@ -3,7 +3,7 @@
 
 [package]
 name = "scene"
-description = "A modshell module that draws in 3D, with wgpu"
+description = "A panework module that draws in 3D, with wgpu"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
@@ -14,11 +14,11 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["wgpu"] }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["wgpu"] }
 rustbridge = "3.2"
 
 [dev-dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["testing"] }
 
 # The same as in the shell's workspace.
 [lints.rust]

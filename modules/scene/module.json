@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "id": "modshell.scene",
+  "id": "pw.scene",
   "version": "0.1.0",
   "abi": 1,
   "contributes": {

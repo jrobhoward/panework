@@ -1,4 +1,4 @@
-//! A modshell module: a list of notes and an editor. It provides the service `notes.store`.
+//! A panework module: a list of notes and an editor. It provides the service `notes.store`.
 //!
 //! # `notes.store` 1.1
 //!
@@ -41,8 +41,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-use modshell_sdk::egui::{Button, CentralPanel, Id, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
-use modshell_sdk::{
+use panework::egui::{Button, CentralPanel, Id, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
+use panework::{
     DropZone, Host, RequestId, SaveError, SelectionItem, ServiceError, StandardCommand, StateError,
     UiModule, commands, dialogs, export_module, kind,
 };

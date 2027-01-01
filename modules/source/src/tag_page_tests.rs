@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use historian_data::Message as _;
-use modshell_sdk::egui::Modifiers;
-use modshell_sdk::testing::{Harness, TestPanel};
-use modshell_sdk::{Host, UiModule};
+use panework::egui::Modifiers;
+use panework::testing::{Harness, TestPanel};
+use panework::{Host, UiModule};
 use parking_lot::Mutex;
 
 use super::*;

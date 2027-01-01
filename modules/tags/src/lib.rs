@@ -10,8 +10,8 @@ mod tree;
 
 use egui_ltreeview::{Action, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
 use historian_data::{MAX_TAGS, Message, SERVICE, TAG, TAGS, Tag, TagList};
-use modshell_sdk::egui::{CentralPanel, Panel, ScrollArea, TextEdit, Ui};
-use modshell_sdk::{
+use panework::egui::{CentralPanel, Panel, ScrollArea, TextEdit, Ui};
+use panework::{
     CallError, Host, RequestId, SelectionItem, ServiceError, StandardCommand, UiModule,
     export_module, kind,
 };

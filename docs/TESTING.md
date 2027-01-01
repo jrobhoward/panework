@@ -1,25 +1,25 @@
 # Tests of modules
 
-A module can be built and tested without the shell. It depends on `modshell-sdk` only, and its tests run with
+A module can be built and tested without the shell. It depends on `panework` only, and its tests run with
 `cargo test` in its own directory. Four kinds of test are in use. Each finds something that the others can't.
 
 | Kind | What it runs | What it finds | Where |
 |---|---|---|---|
 | Unit | Functions of the module | Mistakes in what it calculates, reads and writes | `modules/<name>/src/*_tests.rs` |
 | Panel | One module in the harness of the SDK | Mistakes in what the user sees and does, in the manifest, and in how the module deals with the shell and with other modules | `modules/<name>/src/panel_tests.rs` |
-| Several modules | The real shell without a window, with built libraries | Modules that don't fit together, and libraries that don't load | `crates/modshell-host/tests` |
+| Several modules | The real shell without a window, with built libraries | Modules that don't fit together, and libraries that don't load | `crates/pw-host/tests` |
 | By hand | The shell in a window | How it looks, input methods, several monitors | The list in `LINUX.md` |
 
 Most tests of a module should be of the first two kinds. They need no built library and take well under a second.
 
 ## Tests of panels
 
-The harness is `modshell_sdk::testing`. It comes with a feature that is only turned on for tests, so nothing of it is in
+The harness is `panework::testing`. It comes with a feature that is only turned on for tests, so nothing of it is in
 the library:
 
 ```toml
 [dev-dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["testing"] }
 ```
 
 ```rust
@@ -53,13 +53,13 @@ fn search____part_of_a_text____finds_the_note() {
 - **Old content.** A panel is drawn only for a reason, as in the shell. `check_current` draws it once more without one,
   and fails if the panel shows something else then.
 
-The rustdoc of `modshell_sdk::testing` has all functions.
+The rustdoc of `panework::testing` has all functions.
 
 ### Why the harness can be trusted
 
-What modules may do is decided in the crate `modshell-rules`, which the shell and the harness both use. For the rest,
+What modules may do is decided in the crate `pw-rules`, which the shell and the harness both use. For the rest,
 such as the reasons to draw a panel, `modules/crashy/src/steps.rs` has a list of steps with what should come of each. A
-test of `crashy` runs it with the harness, and a test of `modshell-host` runs it with the shell. A new rule for modules
+test of `crashy` runs it with the harness, and a test of `pw-host` runs it with the shell. A new rule for modules
 needs a step there.
 
 ### What it can't tell
@@ -79,5 +79,5 @@ not have to do that. In a trial, `tags` and `table` were members of one workspac
 All modules in a workspace have to use the same egui version. The features `egui-035` and `egui-038` exclude each other,
 and Cargo turns on both if members need different ones. A module on another version needs a workspace of its own.
 
-`modshell-testing`, which loads built modules into the shell without a window, finds them by their place in this
+`pw-testing`, which loads built modules into the shell without a window, finds them by their place in this
 repository. So other repositories can't use it yet.

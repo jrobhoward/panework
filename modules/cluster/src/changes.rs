@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use cluster_data::{Cluster, Link, Presence};
-use modshell_sdk::status_line::NoticeLevel;
+use panework::status_line::NoticeLevel;
 
 /// Compares what is known now with what was known before. Several nodes tell of the same failure, but the user hears of
 /// it once.

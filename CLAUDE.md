@@ -4,9 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-modshell (working name) is a prototype of a modular desktop shell, in the spirit of the NetBeans
-Platform. The shell gains its features from separately compiled native modules, loaded through the
-`rustbridge` crate, with a UI built on egui. Targets: macOS, Linux (X11 and Wayland) and Windows.
+panework is a prototype of a modular desktop shell, in the spirit of the NetBeans Platform. The shell
+gains its features from separately compiled native modules, loaded through the `rustbridge` crate, with
+a UI built on egui. Targets: macOS, Linux (X11 and Wayland) and Windows.
+
+**Names:** the crate `panework` is the SDK, the only one that modules use. The others have the prefix
+`pw-`, such as `pw-shell` for the program, and the IDs of modules start with `pw.`. Until 2027-01-01,
+the project was called modshell.
 
 **Read `PLAN.md` first.** It holds the goal, architecture, module contract, risks, phases and open
 questions. This file holds the rules for working on it.
@@ -70,7 +74,7 @@ module `Failed` and the other `Active`. A `repaint_ms` of 18446744073709551615 m
 These hold the design together. Do not break one without asking.
 
 - **No egui type crosses the module boundary.** Only the bytes and `#[repr(C)]` types in
-  `modshell-abi` do. That crate must not depend on egui.
+  `pw-abi` do. That crate must not depend on egui.
 - **No Rust ABI across the boundary.** No trait objects, `String`, `Vec` or Rust references.
 - **Memory is freed by the side that allocated it.** Host functions return data through the caller's
   sink callback.
@@ -159,7 +163,7 @@ cast_ptr_alignment = "warn"
 ```bash
 cargo xtask run                                           # bundle the modules, open them in the shell
 cargo xtask bundle                                        # only bundle them, into target/modules
-cargo run --release -p modshell -- target/modules         # open the bundles that are there
+cargo run --release -p pw-shell -- target/modules         # open the bundles that are there
 cargo xtask measure                                       # frame times, memory, startup; about a minute
 cargo xtask measure <database>                            # how long charts wait for Postgres (docs/POSTGRES.md)
 cargo xtask check                                         # all the checks below, in modules too
@@ -167,7 +171,7 @@ scripts/cluster.sh start                                  # three nodes of bulkh
 cargo build --workspace
 cargo test --workspace --locked
 cargo test --locked -- --include-ignored --skip system_keychain   # with Postgres, in modules/source and libs/historian-postgres
-cargo test -p modshell-host some____test____name          # one test
+cargo test -p pw-host some____test____name                # one test
 cargo fmt --all
 cargo clippy --workspace --all-targets --locked -- -Dwarnings
 cargo deny check
@@ -179,14 +183,14 @@ RUSTDOCFLAGS="-Dwarnings" cargo doc --workspace --no-deps --locked
 is added; the shell checks signatures only with `--trusted-key <public key file>`.
 
 The shell saves the notes and layout in the user's application data (on macOS
-`~/Library/Application Support/modshell`). For trials, use `--state <directory>` to leave those alone. With
+`~/Library/Application Support/panework`). For trials, use `--state <directory>` to leave those alone. With
 `--program programs/historian/program.json`, the shell has another name and icon, and a directory for data of its own.
 
-`modshell-sdk` supports two egui versions through Cargo features that exclude each other, so
+The crate `panework` supports two egui versions through Cargo features that exclude each other, so
 `--all-features` can't be used. The default is `egui-038`. The other one needs its own runs of clippy and
-the tests: `-p modshell-sdk --no-default-features --features egui-035,testing`. `crashy` has the same two features, for tests
+the tests: `-p panework --no-default-features --features egui-035,testing`. `crashy` has the same two features, for tests
 that need a module on each version. The features `wgpu` and `testing` are off by default, and
-need their own runs too: `-p modshell-sdk --features wgpu,testing`. `testing` has the harness for tests of modules, and is
+need their own runs too: `-p panework --features wgpu,testing`. `testing` has the harness for tests of modules, and is
 only for `dev-dependencies`.
 
 `docs/LINUX.md` has the packages and a checklist for the first run on Linux. It also says how to run Vulkan's
@@ -202,7 +206,7 @@ dependencies too. Pass `-Dwarnings` to clippy. Multi-line `run:` steps need `she
 exception. Do not expose a dependency's error type in a public API.
 
 **Public API.** Default to `pub(crate)`. New public enums and public-field structs are
-`#[non_exhaustive]`, except `#[repr(C)]` types and the serialized types in `modshell-abi`. No stubs for
+`#[non_exhaustive]`, except `#[repr(C)]` types and the serialized types in `pw-abi`. No stubs for
 later. The SDK is the one place that exposes egui to module authors, on purpose.
 
 **Serialized types.** `postcard` is not self-describing: adding, removing or reordering a field or enum
@@ -225,9 +229,9 @@ Platform code goes behind `#[cfg(...)]`, and the project must compile on all thr
 - Names are `subject____condition____result`, with **four** underscores, as in allocmap and anyprobe
   (rustbridge uses three). Test files start with `#![allow(non_snake_case)]`.
 - Arrange, act, assert, separated by blank lines.
-- What a panel shows and does is tested in the module's own `src/panel_tests.rs`, with `modshell_sdk::testing`. Tests in
-  `crates/modshell-host/tests` are for the shell, and for several modules together.
-- A new rule for what modules may do goes into `modshell-rules` if it can, and needs a step in
+- What a panel shows and does is tested in the module's own `src/panel_tests.rs`, with `panework::testing`. Tests in
+  `crates/pw-host/tests` are for the shell, and for several modules together.
+- A new rule for what modules may do goes into `pw-rules` if it can, and needs a step in
   `modules/crashy/src/steps.rs`. The harness and the real shell both run that list.
 - `rstest` for parameterized tests, `proptest` for properties, `tempfile` for files.
 - Anything decoded from a module or a bundle gets a test with arbitrary input: it must never crash or

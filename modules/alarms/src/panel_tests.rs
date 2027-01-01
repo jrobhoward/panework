@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use modshell_sdk::testing::Harness;
+use panework::testing::Harness;
 use rstest::rstest;
 
 use super::*;

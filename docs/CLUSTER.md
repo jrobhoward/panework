@@ -1,7 +1,7 @@
 # A cluster of bulkhead
 
 The modules `cluster` and `topology` show the state of a cluster of [bulkhead](https://github.com/jrobhoward/bulkhead).
-Such a cluster typically has three nodes: a primary, a standby, and a witness that decides between the two. modshell
+Such a cluster typically has three nodes: a primary, a standby, and a witness that decides between the two. panework
 keeps a connection to each of them.
 
 `BULKHEAD.md` is about something else: the values that an app on one node offers to the historian.
@@ -29,7 +29,7 @@ A relative path of the key begins at the file with the contacts.
 it if so.
 
 **The key can do more than watch.** bulkhead has no operators who may only read. Whoever has the key can also deploy,
-stop and remove apps. modshell only reads, except for the one command below. It reads the key from its file, and does
+stop and remove apps. panework only reads, except for the one command below. It reads the key from its file, and does
 not store or show it.
 
 ## The view

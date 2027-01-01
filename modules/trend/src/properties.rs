@@ -1,7 +1,7 @@
 //! The page with the properties of the chart that was used last.
 
 use historian_data::Time;
-use modshell_sdk::egui::{Id, Key, TextEdit, Ui};
+use panework::egui::{Id, Key, TextEdit, Ui};
 
 use crate::chart::{Chart, LATEST};
 use crate::time::Clock;

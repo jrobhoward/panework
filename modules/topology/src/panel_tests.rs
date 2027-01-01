@@ -5,11 +5,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use cluster_data::{Event, Link, Member, Role, Standing};
-use modshell_sdk::testing::{DialogChoice, DialogContent, Harness, TestPanel};
+use panework::testing::{DialogChoice, DialogContent, Harness, TestPanel};
 use rstest::rstest;
 
 use super::*;
-use modshell_sdk::egui;
+use panework::egui;
 
 const PANEL: &str = "topology.main";
 

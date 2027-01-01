@@ -6,8 +6,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use historian_data::{AlarmState, SECOND, TagList, Time, Values};
-use modshell_sdk::egui::{Key, Modifiers};
-use modshell_sdk::testing::{Harness, TestPanel};
+use panework::egui::{Key, Modifiers};
+use panework::testing::{Harness, TestPanel};
 use postgres_testing::{Server, USER};
 
 use super::*;

@@ -68,7 +68,7 @@ If the server wants a password, it has to be entered once. After it has worked, 
 system: Keychain on macOS, Credential Manager on Windows, and what provides the Secret Service on Linux, such as
 KWallet or GNOME Keyring. The system may ask to unlock it. Without a keychain, the password is needed again after each
 start. It belongs to that user, server, port and database, and is not used for others. To remove it, use the program of
-the system for its keychain. The entry is called "modshell historian". Charts do not wait until a new password is in
+the system for its keychain. The entry is called "panework historian". Charts do not wait until a new password is in
 the keychain.
 
 "Encrypted" is for servers on other computers. Then there is only a connection if the server has a valid certificate

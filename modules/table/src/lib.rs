@@ -19,11 +19,9 @@ use historian_data::{
     follow, number,
 };
 use jiff::tz::TimeZone;
-use modshell_sdk::egui::style::ScrollAnimation;
-use modshell_sdk::egui::{Align, CentralPanel, Id, Label, Layout, Margin, Panel, RichText, Ui};
-use modshell_sdk::{
-    Host, RequestId, SelectionItem, ServiceError, StateError, UiModule, export_module,
-};
+use panework::egui::style::ScrollAnimation;
+use panework::egui::{Align, CentralPanel, Id, Label, Layout, Margin, Panel, RichText, Ui};
+use panework::{Host, RequestId, SelectionItem, ServiceError, StateError, UiModule, export_module};
 
 use egui_table::{CellInfo, Column, HeaderCellInfo, HeaderRow, PrefetchInfo, TableDelegate};
 use serde::{Deserialize, Serialize};
@@ -120,7 +118,7 @@ impl UiModule for Table {
                 }
             }
         }
-        let frame = modshell_sdk::egui::Frame::new();
+        let frame = panework::egui::Frame::new();
         CentralPanel::default().frame(frame).show(ui, |ui| {
             let columns = self.rows.columns.iter().map(|column| {
                 let width = VALUE_WIDTH..=MAX_WIDTH;
@@ -350,7 +348,7 @@ fn now() -> Time {
 }
 
 fn margin(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
-    let frame = modshell_sdk::egui::Frame::new().inner_margin(Margin::symmetric(6, 0));
+    let frame = panework::egui::Frame::new().inner_margin(Margin::symmetric(6, 0));
     frame.show(ui, add_contents);
 }
 

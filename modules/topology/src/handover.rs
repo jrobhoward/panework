@@ -1,7 +1,7 @@
 //! A planned switchover, from the question to the new primary.
 
 use cluster_data::{Cluster, Role};
-use modshell_sdk::RequestId;
+use panework::RequestId;
 
 /// How far it is.
 #[derive(Debug, Default, PartialEq, Eq)]

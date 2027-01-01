@@ -3,7 +3,7 @@
 
 [package]
 name = "tags"
-description = "A modshell module: the tags of the data historian, as a tree"
+description = "A panework module: the tags of the data historian, as a tree"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
@@ -16,11 +16,11 @@ crate-type = ["cdylib"]
 [dependencies]
 egui_ltreeview = "0.11"
 historian-data = { path = "../../libs/historian-data", version = "0.1.0" }
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
+panework = { path = "../../crates/panework", version = "0.1.0" }
 rustbridge = "3.2"
 
 [dev-dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["testing"] }
 proptest = "1"
 rstest = "0.26"
 

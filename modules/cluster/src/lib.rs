@@ -21,8 +21,8 @@ use std::collections::HashMap;
 
 use bulkhead_admin_client::Event;
 use cluster_data::{Cluster, MAX_EVENTS, SERVICE, STATE, SWITCHOVER};
-use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
-use modshell_sdk::{Host, Reply, ServiceError, StateError, UiModule, export_module};
+use panework::egui::{CentralPanel, ScrollArea, Ui};
+use panework::{Host, Reply, ServiceError, StateError, UiModule, export_module};
 use serde::{Deserialize, Serialize};
 
 use crate::changes::Changes;

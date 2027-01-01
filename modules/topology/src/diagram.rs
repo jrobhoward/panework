@@ -2,7 +2,7 @@
 
 use cluster_data::{Cluster, Link, Node, Role};
 use jiff::tz::TimeZone;
-use modshell_sdk::egui::{
+use panework::egui::{
     CornerRadius, Label, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2,
     vec2,
 };

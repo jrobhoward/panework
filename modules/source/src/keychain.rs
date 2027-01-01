@@ -37,7 +37,7 @@ fn entry(settings: &Settings) -> Result<Entry, String> {
     // Where there is no keychain, this says more than the error of `new`.
     let status = Entry::store_status().as_ref();
     status.map_err(ToString::to_string)?;
-    Entry::new("modshell historian", &account(settings)).map_err(|error| error.to_string())
+    Entry::new("panework historian", &account(settings)).map_err(|error| error.to_string())
 }
 
 /// What the password is for. It is not sent to another server or user than the one that it was entered for.

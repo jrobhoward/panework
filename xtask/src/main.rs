@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
-use modshell_manifest::ModuleManifest;
+use pw_manifest::ModuleManifest;
 
 const USAGE: &str = "usage: cargo xtask <task>
 
@@ -48,7 +48,7 @@ const SDK_CHECKS: &[&[&str]] = &[
     &[
         "clippy",
         "-p",
-        "modshell-sdk",
+        "panework",
         "--no-default-features",
         "--features=egui-035,testing",
         "--all-targets",
@@ -59,7 +59,7 @@ const SDK_CHECKS: &[&[&str]] = &[
     &[
         "test",
         "-p",
-        "modshell-sdk",
+        "panework",
         "--no-default-features",
         "--features=egui-035,testing",
         "--locked",
@@ -67,7 +67,7 @@ const SDK_CHECKS: &[&[&str]] = &[
     &[
         "clippy",
         "-p",
-        "modshell-sdk",
+        "panework",
         "--features=wgpu,testing",
         "--all-targets",
         "--locked",
@@ -77,14 +77,14 @@ const SDK_CHECKS: &[&[&str]] = &[
     &[
         "test",
         "-p",
-        "modshell-sdk",
+        "panework",
         "--features=wgpu,testing",
         "--locked",
     ],
     &[
         "doc",
         "-p",
-        "modshell-sdk",
+        "panework",
         "--features=wgpu,testing",
         "--no-deps",
         "--locked",
@@ -158,7 +158,7 @@ fn platform() -> String {
 
 fn run() -> Result<()> {
     let modules = bundle(&[])?;
-    let shell = ["run", "--release", "--locked", "-p", "modshell", "--"];
+    let shell = ["run", "--release", "--locked", "-p", "pw-shell", "--"];
     let args = shell
         .map(OsStr::new)
         .into_iter()
@@ -174,7 +174,7 @@ fn measure(options: &[&str]) -> Result<()> {
         "--release",
         "--locked",
         "-p",
-        "modshell-host",
+        "pw-host",
         "--example",
         "measure",
         "--",

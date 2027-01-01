@@ -57,7 +57,7 @@ fn account____other_server_or_user____is_another_one() {
 #[ignore = "changes the keychain, see docs/POSTGRES.md"]
 fn write____system_keychain____can_be_read_again() {
     let mut settings = Settings::default();
-    settings.database = "modshell_test".to_owned();
+    settings.database = "panework_test".to_owned();
     assert_eq!(SystemKeychain.read(&settings), Ok(None));
 
     SystemKeychain.write(&settings, "first").unwrap();

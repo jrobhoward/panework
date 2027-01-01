@@ -672,59 +672,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "modshell-abi"
-version = "0.1.0"
-dependencies = [
- "postcard",
- "serde",
- "serde_bytes",
- "thiserror",
-]
-
-[[package]]
-name = "modshell-fonts"
-version = "0.1.0"
-
-[[package]]
-name = "modshell-manifest"
-version = "0.1.0"
-dependencies = [
- "semver",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "modshell-rules"
-version = "0.1.0"
-dependencies = [
- "modshell-abi",
- "modshell-manifest",
- "semver",
- "serde",
-]
-
-[[package]]
-name = "modshell-sdk"
-version = "0.1.0"
-dependencies = [
- "ash",
- "egui",
- "modshell-abi",
- "modshell-fonts",
- "modshell-manifest",
- "modshell-rules",
- "objc2",
- "objc2-metal",
- "pollster",
- "rustbridge",
- "thiserror",
- "wgpu",
- "windows",
-]
-
-[[package]]
 name = "naga"
 version = "31.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -889,6 +836,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "panework"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "egui",
+ "objc2",
+ "objc2-metal",
+ "pollster",
+ "pw-abi",
+ "pw-fonts",
+ "pw-manifest",
+ "pw-rules",
+ "rustbridge",
+ "thiserror",
+ "wgpu",
+ "windows",
+]
+
+[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1020,6 +986,40 @@ name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+
+[[package]]
+name = "pw-abi"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_bytes",
+ "thiserror",
+]
+
+[[package]]
+name = "pw-fonts"
+version = "0.1.0"
+
+[[package]]
+name = "pw-manifest"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "pw-rules"
+version = "0.1.0"
+dependencies = [
+ "pw-abi",
+ "pw-manifest",
+ "semver",
+ "serde",
+]
 
 [[package]]
 name = "quote"
@@ -1224,7 +1224,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 name = "scene"
 version = "0.1.0"
 dependencies = [
- "modshell-sdk",
+ "panework",
  "rustbridge",
 ]
 

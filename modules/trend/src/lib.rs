@@ -21,9 +21,9 @@ use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use historian_data::{FOLLOWS, Message, SERVICE, TAG, Time, VALUES, VIEW, Values, View};
-use modshell_sdk::egui::{CentralPanel, Label, StrokeKind, Ui};
-use modshell_sdk::status_line::NoticeLevel;
-use modshell_sdk::{
+use panework::egui::{CentralPanel, Label, StrokeKind, Ui};
+use panework::status_line::NoticeLevel;
+use panework::{
     DropZone, Host, RequestId, SelectionItem, ServiceError, StateError, UiModule, export_module,
 };
 

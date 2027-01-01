@@ -3,7 +3,7 @@
 
 [package]
 name = "cluster"
-description = "A modshell module: the connections to the nodes of a cluster of bulkhead"
+description = "A panework module: the connections to the nodes of a cluster of bulkhead"
 version = "0.1.0"
 edition = "2024"
 # Newer than that of the shell, since the client for bulkhead needs it. Nothing of Rust crosses the boundary to the shell.
@@ -16,7 +16,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 cluster-data = { path = "../../libs/cluster-data", version = "0.1.0" }
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0" }
+panework = { path = "../../crates/panework", version = "0.1.0" }
 rustbridge = "3.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -31,7 +31,7 @@ version = "0.3.0"
 features = ["tls"]
 
 [dev-dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", features = ["testing"] }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["testing"] }
 rstest = "0.26"
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "net"] }

@@ -24,7 +24,7 @@ END
 NAMES=(none alpha beta gamma)
 DIR=${CLUSTER_DIR:-/tmp/cluster}
 # Says that this script made the directory, so that it can be deleted.
-MARK="$DIR/made-by-modshell"
+MARK="$DIR/made-by-panework"
 
 fail() {
   echo "$*" >&2
@@ -214,7 +214,7 @@ start_all() {
   status
   cat <<END
 
-In modshell, "Tools/Options…" has the page "Cluster". The file with the contacts is
+In panework, "Tools/Options…" has the page "Cluster". The file with the contacts is
   $DIR/contacts.toml
 END
 }

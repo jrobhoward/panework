@@ -1,0 +1,45 @@
+[package]
+name = "pw-host"
+description = "Loads panework modules and shows their panels"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+egui-wgpu.workspace = true
+pw-abi.workspace = true
+pw-manifest.workspace = true
+pw-rules.workspace = true
+rustbridge-bundle.workspace = true
+rustbridge-consumer.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+# Only for the feature. The code uses the one that egui-wgpu exports.
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { workspace = true, features = ["metal"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ash.workspace = true
+wgpu = { workspace = true, features = ["vulkan"] }
+
+[target.'cfg(windows)'.dependencies]
+wgpu = { workspace = true, features = ["dx12"] }
+windows.workspace = true
+
+[dev-dependencies]
+minisign.workspace = true
+proptest.workspace = true
+pw-fonts.workspace = true
+pw-testing.workspace = true
+rstest.workspace = true
+rustbridge-bundle = { workspace = true, features = ["sign"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -44,12 +44,12 @@ cast_ptr_alignment = "warn"
 
 [workspace.dependencies]
 # Internal crates
-modshell-abi = { path = "crates/modshell-abi", version = "0.1.0" }
-modshell-fonts = { path = "crates/modshell-fonts", version = "0.1.0" }
-modshell-host = { path = "crates/modshell-host", version = "0.1.0" }
-modshell-manifest = { path = "crates/modshell-manifest", version = "0.1.0" }
-modshell-rules = { path = "crates/modshell-rules", version = "0.1.0" }
-modshell-testing = { path = "crates/modshell-testing", version = "0.1.0" }
+pw-abi = { path = "crates/pw-abi", version = "0.1.0" }
+pw-fonts = { path = "crates/pw-fonts", version = "0.1.0" }
+pw-host = { path = "crates/pw-host", version = "0.1.0" }
+pw-manifest = { path = "crates/pw-manifest", version = "0.1.0" }
+pw-rules = { path = "crates/pw-rules", version = "0.1.0" }
+pw-testing = { path = "crates/pw-testing", version = "0.1.0" }
 
 anyhow = "1"
 # No `default_fonts`: see question 3 in PLAN.md.

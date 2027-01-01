@@ -1,5 +1,5 @@
 //! What a module does with the shell, step by step, and what comes of it. The same list is run twice: by a test of this
-//! module with the harness of `modshell-sdk`, and by a test of `modshell-host` with the real shell and this module as a
+//! module with the harness of `panework`, and by a test of `pw-host` with the real shell and this module as a
 //! library. So the harness can't allow something that the shell refuses.
 
 /// The module that is tested.

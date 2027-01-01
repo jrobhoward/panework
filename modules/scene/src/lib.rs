@@ -4,8 +4,8 @@
 
 mod cubes;
 
-use modshell_sdk::egui::{Align2, CentralPanel, Color32, FontId, Sense, Ui, UiBuilder, Vec2, vec2};
-use modshell_sdk::{CallError, Host, UiModule, export_module};
+use panework::egui::{Align2, CentralPanel, Color32, FontId, Sense, Ui, UiBuilder, Vec2, vec2};
+use panework::{CallError, Host, UiModule, export_module};
 
 use crate::cubes::Cubes;
 

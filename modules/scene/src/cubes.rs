@@ -1,5 +1,5 @@
-use modshell_sdk::Canvas;
-use modshell_sdk::wgpu::{self, util::DeviceExt as _};
+use panework::Canvas;
+use panework::wgpu::{self, util::DeviceExt as _};
 
 const SAMPLES: u32 = 4;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;

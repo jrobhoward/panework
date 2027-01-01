@@ -3,7 +3,7 @@
 use std::mem;
 
 use historian_postgres::Settings as Postgres;
-use modshell_sdk::egui::{Button, DragValue, Grid, TextEdit, Ui};
+use panework::egui::{Button, DragValue, Grid, TextEdit, Ui};
 use serde::{Deserialize, Serialize};
 
 use crate::bulkhead;

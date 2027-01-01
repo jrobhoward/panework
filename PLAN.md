@@ -1,6 +1,6 @@
 # Prototype plan: a modular Rust GUI shell (rustbridge + egui)
 
-Working name: **modshell**. Written 2026-12-29.
+Name: **panework**. Until 2027-01-01 it was modshell. Written 2026-12-29.
 
 ## 1. Goal
 
@@ -85,7 +85,7 @@ loading through a `.rbp` bundle. Phases 1 to 5 cover these.
   provides "notes.store/v1"                     requires "notes.store/v1"
 ```
 
-**Rule: no egui type crosses the boundary.** Only bytes defined in `modshell-abi` do.
+**Rule: no egui type crosses the boundary.** Only bytes defined in `pw-abi` do.
 
 ### Decisions
 
@@ -103,17 +103,17 @@ loading through a `.rbp` bundle. Phases 1 to 5 cover these.
 ## 4. Workspace
 
 ```
-modshell/
+panework/
   Cargo.toml                  workspace
   crates/
-    modshell-abi/             wire types, HostApi, message IDs; no egui dependency
-    modshell-fonts/           the bundled font, as bytes; no egui dependency
-    modshell-manifest/        module.json types, validation, dependency resolution
-    modshell-rules/           what the shell allows its modules, also for tests of modules; no egui dependency
-    modshell-sdk/             what module authors use; wraps ABI, rustbridge and egui
-    modshell-host/            catalogue, loader, services, UI bridge (library)
-    modshell-testing/         helpers for tests that load real modules
-    modshell/                 the eframe binary; thin
+    pw-abi/                   wire types, HostApi, message IDs; no egui dependency
+    pw-fonts/                 the bundled font, as bytes; no egui dependency
+    pw-manifest/              module.json types, validation, dependency resolution
+    pw-rules/                 what the shell allows its modules, also for tests of modules; no egui dependency
+    panework/                 what module authors use; wraps ABI, rustbridge and egui
+    pw-host/                  catalogue, loader, services, UI bridge (library)
+    pw-testing/               helpers for tests that load real modules
+    pw-shell/                 the eframe binary; thin
   libs/                       for modules only; the shell knows nothing of them. Excluded like the modules
     cluster-data/             what the modules for a cluster of bulkhead say to each other, as bytes
     historian-data/           what the modules of the historian say to each other, as bytes
@@ -137,7 +137,7 @@ modshell/
 Modules sit outside the workspace on purpose. This proves they build independently and stops Cargo
 from unifying their dependencies with the shell's.
 
-`modshell-sdk` must support two egui versions. For the prototype, use Cargo features (`egui-035`,
+`panework` must support two egui versions. For the prototype, use Cargo features (`egui-035`,
 `egui-038`) with renamed dependencies, and keep the version-specific code in one small file each.
 
 ## 5. The contract
@@ -488,7 +488,7 @@ closed the dialog without a choice.
 ### 5.10 The program file
 
 A program built on the shell consists of the shell, modules and a file `program.json` beside the shell. Another place
-can be given with `--program`. `programs/historian` has an example. Without the file, the program is called modshell.
+can be given with `--program`. `programs/historian` has an example. Without the file, the program is called panework.
 
 ```json
 {
@@ -532,7 +532,7 @@ can be given with `--program`. `programs/historian` has an example. Without the 
 Each phase ends with something runnable. Stop and reassess if a gate fails.
 
 ### Phase 0: scaffold
-- [x] Create the workspace, `modshell-abi` and `xtask`.
+- [x] Create the workspace, `pw-abi` and `xtask`.
 - [ ] (Deferred until the prototype works locally) CI on macOS, Linux and Windows: build, test, `clippy`, `cargo deny check licenses`.
 - [x] Open an empty shell window.
 - [x] Turn off egui's `default_fonts` in the shell, and supply a font under an accepted licence:
@@ -541,7 +541,7 @@ Each phase ends with something runnable. Stop and reassess if a gate fails.
 **Done when** CI is green on all three systems with an empty shell window.
 
 ### Phase 1: one module in a real window (main risk)
-- [x] `modshell-sdk`: `ATTACH`, `FRAME`, the thread-local state and an author-facing trait. It began with
+- [x] `panework`: `ATTACH`, `FRAME`, the thread-local state and an author-facing trait. It began with
       `ui`. `command` came with phase 3, the rest with phase 4:
       ```rust
       pub trait UiModule: Default + 'static {
@@ -553,7 +553,7 @@ Each phase ends with something runnable. Stop and reassess if a gate fails.
           fn restore_state(&mut self, _state: &[u8]) -> Result<(), StateError> { Ok(()) }
       }
       ```
-- [x] `modshell-host`: load a library by path, convert input, paint meshes, manage textures.
+- [x] `pw-host`: load a library by path, convert input, paint meshes, manage textures.
 - [x] Focus, keyboard, scrolling, clipboard, cursor icon and repaint requests.
 - [x] `notes` module: a list and a multi-line text field.
 - [x] A person tries the gate below on macOS: the project owner, 2026-12-29, one machine.
@@ -573,7 +573,7 @@ sharp at 1x and 2x, and an idle window doesn't repaint continuously.
 **Gate:** both panels work together, and only the focused one receives keys.
 
 ### Phase 3: manifests and lazy loading
-- [x] `modshell-manifest`: parsing, validation, dependency ordering, clear errors.
+- [x] `pw-manifest`: parsing, validation, dependency ordering, clear errors.
 - [x] `xtask bundle`: build a module and run `rustbridge bundle create` with
       `--schema module.json:module.json`.
 - [x] Scan a `modules/` directory and read `schema/module.json` with `BundleLoader::read_file`,
@@ -682,12 +682,12 @@ handles, which are C pointers or numbers, so no Rust type crosses the boundary a
 
 Metal came first, then Vulkan on Linux, then DX12 on Windows.
 
-**DX12** has the rules of Vulkan for states and for the memory of a texture, in `backend::DX12` of `modshell-abi`. The
+**DX12** has the rules of Vulkan for states and for the memory of a texture, in `backend::DX12` of `pw-abi`. The
 device and the queue can be retained. Nobody may turn on the debug layer after the shell made its device, since that
 removes the device. So the SDK opens its instance without wgpu's debug flags. On Windows, a test reads what the debug
 layer reports. With a wrong state at the end of a frame, it failed while the tests of the pixels passed.
 
-**What Vulkan needs beyond Metal.** The rules are part of the contract, in `backend::VULKAN` of `modshell-abi`:
+**What Vulkan needs beyond Metal.** The rules are part of the contract, in `backend::VULKAN` of `pw-abi`:
 - *Layouts.* Each wgpu keeps track of an image's layout by itself. So the image is always in the layout for reading in
   shaders when it changes hands. The SDK puts it back after each frame of a panel.
 - *Lifetime.* Nothing can be retained. The shell never destroys its device, and drops a canvas only when the GPU has
@@ -898,10 +898,10 @@ and Windows were not run.
 only without a GPU, since the harness has none. `FINDINGS.md` has the times and the mistakes that were tried.
 
 A module can be built without the shell, and its own tests check its logic. They can't check its panels, since only the
-shell can make a `Host`. Such tests are in `crates/modshell-host/tests` today. They need the built library, and click at
+shell can make a `Host`. Such tests are in `crates/pw-host/tests` today. They need the built library, and click at
 fixed pixels. Whoever writes a module in another repository has nothing of the kind.
 
-- [x] `modshell_sdk::testing`, behind the feature `testing`. A `Harness` runs a module in the process of the test,
+- [x] `panework::testing`, behind the feature `testing`. A `Harness` runs a module in the process of the test,
       without a library, a window or the shell. It gets the manifest and a saved state. Input and output take the same
       way as in the shell, so events that don't get through there don't get through here. A panel is only drawn for the
       same reasons as in the shell.
@@ -1014,7 +1014,7 @@ over without its partner.
   answer that can't be read is shown for that node only.
 - The clocks of the computer and of the nodes may differ by 60 seconds at most. Otherwise, the node refuses the
   client.
-- The client crate needs Rust 1.99, and modshell 1.95. A module can need a newer Rust than the shell, but
+- The client crate needs Rust 1.99, and panework 1.95. A module can need a newer Rust than the shell, but
   `cargo xtask check` has to know that.
 - The crate is fetched from the repository of bulkhead on GitHub, at a fixed revision of the branch
   `feature/admin-client`. `deny.toml` allows this one source. If the branch is deleted without being merged, the
@@ -1072,7 +1072,7 @@ with the reason, like for any other service. Nothing else here concerns modules.
       the menu for a kind. A module selects the item under the pointer and asks `shell.menus` for the menu. The shell
       draws it above all panels, so it is not cut off, with the entries of all modules. Shift+F10 and the Menu key open
       it from the keyboard. `tags`, `notes` and `trend` use it.
-- [x] Wrong use, in `modshell-rules` and the steps of `crashy`: a menu without a selection, for a panel that can't be
+- [x] Wrong use, in `pw-rules` and the steps of `crashy`: a menu without a selection, for a panel that can't be
       seen, or again in every frame; a command that does not exist, which makes the manifest invalid. The harness can
       open menus.
 
@@ -1133,7 +1133,7 @@ shell ignores.
       buttons and the wheel. It is also the second module with a page, without which nobody would see whether the
       design fits more than one.
 - [x] The context menus of phase 19 get the entry "Properties".
-- [x] Wrong use, in `modshell-rules` and the steps of `crashy`: a page that panics. The harness can open pages.
+- [x] Wrong use, in `pw-rules` and the steps of `crashy`: a page that panics. The harness can open pages.
 - [x] `table` follows the time if its chart does. Before, it showed the range from when the chart was last used. The
       chart says so with a second item in the selection, `historian.follows`. So bundles of `table` from before still
       understand the first one.
@@ -1193,8 +1193,8 @@ rustbridge 3.2, and from compiling the crates for `wasm32-unknown-unknown`.
    work for CI, then `rustbridge bundle combine`, and the signature after that. Each target adds the size of its
    library, about 3 to 7 MB for the modules of today. `rustbridge bundle slim` makes smaller ones for one system.
 2. **Modules in WebAssembly** (large). One file for all systems, and a sandbox, so authors would not have to be
-   trusted. The contract suits this, since only bytes cross the boundary: `modshell-abi`, `modshell-manifest` and
-   `modshell-rules` compile for it as they are. `modshell-sdk` does not, because rustbridge brings in Tokio with its
+   trusted. The contract suits this, since only bytes cross the boundary: `pw-abi`, `pw-manifest` and
+   `pw-rules` compile for it as they are. `panework` does not, because rustbridge brings in Tokio with its
    network part. So the SDK needs a way without rustbridge, and the shell a runtime such as `wasmtime`. This fits
    modules that only draw and ask others, such as `notes`, `tags`, `alarms` and `trend`. `source` and `cluster` need
    threads, the network and the keychain, and `scene` the GPU, so they stay native. Both kinds can be used together,
@@ -1253,7 +1253,7 @@ Defaults apply unless changed.
 
 1. **Who writes modules?** Decided: the project owner or people they trust. Untrusted authors would
    favour WASM and change the design.
-2. **Where should the project live?** Decided: `~/git/modshell`.
+2. **Where should the project live?** Decided: `~/git/panework`.
 3. **Are the OFL and Ubuntu font licences acceptable?** Default: no; supply a different font. The
    shell uses Roboto 2.138 (Apache-2.0) for now, with no monospace font.
    allocmap's `deny.toml` already accepts both for egui's bundled fonts, so "yes" would match it.

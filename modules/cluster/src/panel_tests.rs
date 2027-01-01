@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use cluster_data::{Link, Presence, Role};
-use modshell_sdk::testing::Harness;
+use panework::testing::Harness;
 use rstest::rstest;
 use serde_json::json;
 

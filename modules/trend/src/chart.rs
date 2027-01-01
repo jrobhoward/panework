@@ -1,6 +1,6 @@
 use egui_plot::PlotPoint;
 use historian_data::{Fetch, Message, SECOND, Series, Time, Values, ValuesRequest, follow};
-use modshell_sdk::RequestId;
+use panework::RequestId;
 use serde::{Deserialize, Serialize};
 
 /// Tags in one chart, at most. There are no more colours that people can tell apart.

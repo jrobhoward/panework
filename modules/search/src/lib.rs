@@ -1,14 +1,14 @@
-//! A modshell module: a search field and its results. Built with egui 0.35, unlike the shell.
+//! A panework module: a search field and its results. Built with egui 0.35, unlike the shell.
 //!
 //! It gets the notes from the service `notes.store`. It does not link to the module that provides it. Whether upper and
 //! lower case letters are different can be set in the shell's window with options.
 
 use std::mem;
 
-use modshell_sdk::egui::{
+use panework::egui::{
     Button, CentralPanel, ScrollArea, Sense, TextEdit, TextStyle, TextWrapMode, Ui,
 };
-use modshell_sdk::{
+use panework::{
     CallError, Host, SelectionItem, StandardCommand, StateError, UiModule, export_module, kind,
 };
 use serde::{Deserialize, Serialize};

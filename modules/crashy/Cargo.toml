@@ -3,7 +3,7 @@
 
 [package]
 name = "crashy"
-description = "A modshell module that fails on purpose"
+description = "A panework module that fails on purpose"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
@@ -16,15 +16,15 @@ crate-type = ["cdylib"]
 [features]
 default = ["egui-038"]
 # Exactly one of them has to be on. Tests build it with both.
-egui-035 = ["modshell-sdk/egui-035"]
-egui-038 = ["modshell-sdk/egui-038"]
+egui-035 = ["panework/egui-035"]
+egui-038 = ["panework/egui-038"]
 
 [dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", default-features = false }
+panework = { path = "../../crates/panework", version = "0.1.0", default-features = false }
 rustbridge = "3.2"
 
 [dev-dependencies]
-modshell-sdk = { path = "../../crates/modshell-sdk", version = "0.1.0", default-features = false, features = ["testing"] }
+panework = { path = "../../crates/panework", version = "0.1.0", default-features = false, features = ["testing"] }
 
 # The same as in the shell's workspace.
 [lints.rust]

@@ -1,7 +1,7 @@
 //! The panels, without the shell and without other modules.
 #![allow(non_snake_case)]
 
-use modshell_sdk::testing::{DialogChoice, DialogContent, Harness};
+use panework::testing::{DialogChoice, DialogContent, Harness};
 use tempfile::TempDir;
 
 use super::*;
