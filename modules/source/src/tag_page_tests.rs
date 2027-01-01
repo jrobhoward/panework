@@ -225,7 +225,12 @@ fn page____refused____keeps_what_was_typed() {
     page.click("Try again");
     assert_eq!(log.lock().wishes, [save("Tank/Level", Some("bar"), None)]);
     test.command("test.refuse");
-    // It does not try again by itself.
+    // It does not try again by itself. The user is told once, in case there was no time to read it.
+    test.select(&selected(&["Tank/Pressure"]));
+    let text = "The properties of Tank/Level are not saved: no right";
+    let told = mem::take(&mut log.lock().wishes);
+    assert_eq!(told, [Wish::Tell(text.to_owned())]);
+    test.select(&selected(&["Tank/Level"]));
     test.select(&selected(&["Tank/Pressure"]));
     test.select(&selected(&["Tank/Level"]));
     assert!(test.panel(PAGE).shows("Not saved: no right."));

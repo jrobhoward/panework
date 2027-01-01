@@ -511,14 +511,11 @@ fn tag_page____user_may_only_read____says_why_it_is_not_saved() {
     select_tags(&mut test, &["Tank/Pressure"]);
     enter(&mut test.panel(TAG_PAGE), "Description", "At the top");
     select_tags(&mut test, &[]);
-    test.wait_until(|test| !test.notices().is_empty());
-    let notice = &test.notices()[0];
-    assert!(
-        notice
-            .text
-            .starts_with("The properties of Tank/Pressure are not saved: "),
-        "{notice:?}"
-    );
+    test.wait_until(|test| test.notices().len() == 2);
+    for (notice, tag) in test.notices().iter().zip(["Tank/Level", "Tank/Pressure"]) {
+        let expected = format!("The properties of {tag} are not saved: ");
+        assert!(notice.text.starts_with(&expected), "{notice:?}");
+    }
 }
 
 #[test]

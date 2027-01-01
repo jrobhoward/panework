@@ -259,6 +259,10 @@ impl Source {
                 // The manifest has this page.
                 let _ = host.show_panel(PAGE);
             }
+            Wish::Tell(problem) => {
+                // The page still says it once the tag is selected again.
+                let _ = host.notify(NoticeLevel::Warning, &problem);
+            }
         }
     }
 
@@ -266,10 +270,7 @@ impl Source {
         match outcome {
             Outcome::Nothing => {}
             Outcome::Changed => self.tell_of_change(host),
-            Outcome::Refused(problem) => {
-                // The page still says it once the tag is selected again.
-                let _ = host.notify(NoticeLevel::Warning, &problem);
-            }
+            Outcome::Refused(problem) => self.fulfil(Wish::Tell(problem), host),
         }
     }
 

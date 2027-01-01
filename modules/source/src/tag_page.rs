@@ -24,6 +24,8 @@ pub(crate) enum Wish {
     /// To change the tag with this name, and to call [`TagPage::saving`].
     Save(String, Change),
     ShowOptions,
+    /// To tell the user something that the page does not show any more.
+    Tell(String),
 }
 
 /// Whether tags can be changed at the moment.
@@ -58,6 +60,8 @@ struct Typed {
     change: Change,
     /// Why it could not be saved. Then the user decides what happens to it.
     problem: Option<String>,
+    /// Whether the user was told although another tag was selected.
+    is_told: bool,
 }
 
 impl Change {
@@ -101,7 +105,9 @@ impl Change {
 }
 
 impl TagPage {
-    /// Follows the selection. Returns what was typed for tags that are not selected any more.
+    /// Follows the selection. Returns what was typed for tags that are not selected any more, and what could not be
+    /// saved for them. The user may have had no time to read that: a click on another tag first takes the keyboard from
+    /// the field, and the database can refuse the text before the button is released.
     pub(crate) fn select(&mut self, items: &[SelectionItem]) -> Vec<Wish> {
         let tags = items.iter().filter(|item| item.kind == TAG);
         let names = tags.filter_map(|item| String::from_utf8(item.data.clone()).ok());
@@ -112,7 +118,17 @@ impl TagPage {
             .filter(|(name, typed)| typed.problem.is_none() && !self.selected.contains(name));
         let left: Vec<String> = left.map(|(name, _)| name.clone()).collect();
         let changes = left.into_iter().filter_map(|name| self.take(&name));
-        changes.collect()
+        let mut wishes: Vec<Wish> = changes.collect();
+        for (name, typed) in &mut self.typed {
+            if let Some(problem) = &typed.problem
+                && !typed.is_told
+                && !self.selected.contains(name)
+            {
+                typed.is_told = true;
+                wishes.push(Wish::Tell(not_saved(name, problem)));
+            }
+        }
+        wishes
     }
 
     /// Whether the module should ask for the tags now, and call [`TagPage::asked`].
@@ -192,15 +208,17 @@ impl TagPage {
 
     /// Keeps what was typed, until the user tries again or gives up.
     fn refused(&mut self, name: String, change: Change, problem: &str) -> Outcome {
-        let outcome = if self.selected.contains(&name) {
-            Outcome::Nothing
+        let is_told = !self.selected.contains(&name);
+        let outcome = if is_told {
+            Outcome::Refused(not_saved(&name, problem))
         } else {
-            Outcome::Refused(format!("The properties of {name} are not saved: {problem}"))
+            Outcome::Nothing
         };
         let typed = self.typed.entry(name).or_default();
         // What was typed since then counts more.
         typed.change = mem::take(&mut typed.change).or(change);
         typed.problem = Some(problem.to_owned());
+        typed.is_told = is_told;
         outcome
     }
 
@@ -331,8 +349,12 @@ impl TagPage {
                 ui.visuals().error_fg_color,
                 format!("Not saved: {problem}."),
             );
-            let again = ui.button("Try again").clicked();
-            if ui.button("Discard").clicked() {
+            let buttons = ui.horizontal(|ui| {
+                let again = ui.button("Try again").clicked();
+                (again, ui.button("Discard").clicked())
+            });
+            let (again, discard) = buttons.inner;
+            if discard {
                 *typed = Typed::default();
             }
             return again.then(|| self.take(name)).flatten();
@@ -342,6 +364,10 @@ impl TagPage {
         }
         self.finish(name, left)
     }
+}
+
+fn not_saved(name: &str, problem: &str) -> String {
+    format!("The properties of {name} are not saved: {problem}")
 }
 
 /// What an answer means for others than the page.
