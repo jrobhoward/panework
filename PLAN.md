@@ -1157,7 +1157,7 @@ Not decided. The sizes are rough guesses.
 | A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |
 | A panel in a window of its own (phase 9) | For two monitors. Stretching the shell's window across both works so far | Medium |
 | Values of apps over a connection that stays open | Wanted by the project owner in the long run. The current way brings changes within 0.2 seconds. The routes of apps in bulkhead need answers that go on, or WebSockets, first. Phase 18 does this only for the state of the cluster | Large |
-| `README.md` and CI | Needed before the repository becomes public (open question 8). CI could also build one bundle for all systems, see section 9 | Small |
+| CI | Needed before the repository becomes public (open question 8). CI could also build one bundle for all systems, see section 9 | Small |
 | The historian on macOS and Windows | `source` was never built there. Needs such computers | Unknown |
 
 ## 8. Tests
@@ -1265,7 +1265,7 @@ Defaults apply unless changed.
 7. **Should accessibility use the change of `abi` in phase 7?** It changes the contract too (see
    `FINDINGS.md`), so doing both at once would break modules only once. Phase 7 kept `abi` at 1, and phases 10 to 16
    should too. Default: decide before people outside the project write modules, since all others can be built again.
-8. **When does the repository become public?** Default: not before it has a `README.md` that calls it a research
-   project, and the CI from phase 0.
+8. **When does the repository become public?** Default: not before it has the CI from phase 0. The `README.md`
+   says since 2027-01-01 that it is a research project without support.
 9. **Do operators share an account of the operating system?** Decided on 2026-12-31: no, each has one of their own. The
    shell keeps its data with the account, so each has their own layouts already, and nothing is asked at the start.
