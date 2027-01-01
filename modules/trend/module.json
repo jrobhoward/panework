@@ -21,6 +21,7 @@
       { "kind": "historian.tag", "command": "trend.new" },
       { "kind": "historian.view", "command": "trend.copy" }
     ],
-    "panels": [{ "id": "trend.chart", "title": "Chart", "dock": "center", "many": true }]
+    "panels": [{ "id": "trend.chart", "title": "Chart", "dock": "center", "many": true }],
+    "properties": [{ "id": "trend.properties", "kind": "historian.view", "title": "Chart" }]
   }
 }

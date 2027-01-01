@@ -94,7 +94,8 @@
   40 seconds.
 - Of the tables in Postgres, `source` can change only the unit and the description of a tag. Tags can't be added,
   renamed or deleted in the shell. Others who have a chart open see a new unit only when it asks for values again.
-- Tags that are only known from bulkhead have no unit, and the page for them can't add one until they are in the database.
+- Tags that are only known from bulkhead have no unit, and the page for them can't add one before they are in the
+  database.
 - What was typed as a property and is still in its field is lost if the program is closed, or if the page is never shown
   again. If several tags are selected, their properties are not shown.
 - Current values from bulkhead have no times of their own, are kept in memory only, and come over HTTP without encryption.

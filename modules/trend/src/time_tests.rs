@@ -12,6 +12,12 @@ fn clock() -> Clock {
     }
 }
 
+pub(crate) fn utc() -> Clock {
+    Clock {
+        zone: TimeZone::UTC,
+    }
+}
+
 fn time(text: &str) -> Time {
     let local: DateTime = text.parse().unwrap();
     clock().zone.to_timestamp(local).unwrap().as_microsecond()
@@ -96,5 +102,45 @@ proptest! {
         prop_assert!(marks.len() <= MAX_MARKS);
         prop_assert!(marks.is_sorted_by(|a, b| a < b));
         prop_assert!(marks.iter().all(|mark| (from..=to).contains(mark)));
+    }
+}
+
+#[rstest]
+#[case::date_and_time("2026-05-01 10:20:30", "2026-05-01T10:20:30")]
+#[case::fraction("2026-05-01 10:20:30.25", "2026-05-01T10:20:30.25")]
+#[case::no_seconds("2026-05-01 10:20", "2026-05-01T10:20")]
+#[case::as_in_files("2026-05-01T10:20", "2026-05-01T10:20")]
+#[case::only_date("2026-05-01", "2026-05-01T00:00")]
+#[case::only_time("10:20", "2026-07-08T10:20")]
+// The clock is put forward from 02:00 to 03:00 in this night.
+#[case::does_not_exist("2026-03-08 02:30", "2026-03-08T03:30")]
+fn parse____possible____is_a_local_time(#[case] text: &str, #[case] expected: &str) {
+    let near = time("2026-07-08T23:59");
+
+    assert_eq!(clock().parse(text, near), Some(time(expected)));
+}
+
+#[rstest]
+#[case::not_a_time("soon")]
+#[case::hour_25("25:00")]
+#[case::with_a_zone("2026-05-01T10:20Z")]
+#[case::far_away("99999-01-01")]
+fn parse____not_possible____is_none(#[case] text: &str) {
+    assert_eq!(clock().parse(text, 0), None);
+}
+
+proptest! {
+    #[test]
+    fn parse____what_a_field_shows____is_the_same_time(seconds in 0..10_000_000_000_i64) {
+        let clock = utc();
+        let time = seconds * SECOND;
+
+        prop_assert_eq!(clock.parse(&clock.text(time, HOUR), 0), Some(time));
+        prop_assert_eq!(clock.parse(&clock.text(time + 1000, SECOND), 0), Some(time + 1000));
+    }
+
+    #[test]
+    fn parse____anything____does_not_panic(text in ".{0,40}", near in any::<Time>()) {
+        let _ = clock().parse(&text, near);
     }
 }

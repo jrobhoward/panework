@@ -159,6 +159,28 @@ impl Clock {
         format!("{from} – {}", to.strftime(format))
     }
 
+    /// A time in full, such as `2026-12-30 13:00:00`. Fractions of a second are only there if the range is short.
+    pub(crate) fn text(&self, time: Time, length: Time) -> String {
+        let format = if length < MINUTE {
+            "%Y-%m-%d %H:%M:%S%.3f"
+        } else {
+            "%Y-%m-%d %H:%M:%S"
+        };
+        let local = self.local(time);
+        local.map_or_else(String::new, |local| local.strftime(format).to_string())
+    }
+
+    /// Reads a date and a time as people write them, without a time zone. Without the time, it is midnight. Without the
+    /// date, it is the one of `near`.
+    pub(crate) fn parse(&self, text: &str, near: Time) -> Option<Time> {
+        let text = text.trim();
+        let local = match text.parse::<DateTime>() {
+            Ok(local) => local,
+            Err(_) => self.local(near)?.date().to_datetime(text.parse().ok()?),
+        };
+        Some(self.zone.to_timestamp(local).ok()?.as_microsecond())
+    }
+
     fn local(&self, time: Time) -> Option<DateTime> {
         let time = Timestamp::from_microsecond(time).ok()?;
         Some(self.zone.to_datetime(time))
@@ -235,4 +257,4 @@ fn at(date: Date, micros: Time) -> Option<DateTime> {
 
 #[cfg(test)]
 #[path = "time_tests.rs"]
-mod time_tests;
+pub(crate) mod time_tests;

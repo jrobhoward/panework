@@ -2,7 +2,7 @@
 //!
 //! One module provides the service [`SERVICE`]. The others ask it for tags and values with
 //! `Host::request_service`. Tags and views also travel with the shell's selection and with drags, as the kinds
-//! [`TAG`] and [`VIEW`].
+//! [`TAG`] and [`VIEW`]. [`FOLLOWS`] belongs to a view.
 //!
 //! A tag is one measured quantity, such as the temperature in a boiler. Its name is a path with `/` between the parts,
 //! and is unique.
@@ -32,6 +32,7 @@
 
 mod alarms;
 mod fetch;
+mod follow;
 mod parts;
 mod text;
 
@@ -41,6 +42,7 @@ use thiserror::Error;
 
 pub use crate::alarms::{Alarm, AlarmList, AlarmState};
 pub use crate::fetch::Fetch;
+pub use crate::follow::{Followed, follow};
 pub use crate::parts::Parts;
 pub use crate::text::number;
 
@@ -62,6 +64,9 @@ pub const ACKNOWLEDGE: &str = "acknowledge";
 pub const TAG: &str = "historian.tag";
 /// Kind of a selected [`View`].
 pub const VIEW: &str = "historian.view";
+/// Kind of an item without data, which is selected together with a [`VIEW`] if that moves on with the time. Its time
+/// range ends now then, and [`follow`] says how to go on.
+pub const FOLLOWS: &str = "historian.follows";
 
 /// Tags in one request, at most.
 pub const MAX_TAGS: usize = 100;

@@ -1,5 +1,5 @@
 use egui_plot::PlotPoint;
-use historian_data::{Fetch, Message, SECOND, Series, Time, Values, ValuesRequest};
+use historian_data::{Fetch, Message, SECOND, Series, Time, Values, ValuesRequest, follow};
 use modshell_sdk::RequestId;
 use serde::{Deserialize, Serialize};
 
@@ -8,10 +8,7 @@ pub(crate) const MAX_LINES: usize = 8;
 /// The shortest time range.
 const MIN_LENGTH: Time = SECOND / 100;
 /// No chart shows anything after this, which is in the year 2286. Nor before 1970.
-const LATEST: Time = 10_000_000_000 * SECOND;
-/// How often a chart that follows the time moves. In between, it moves by one point.
-const SHORTEST_STEP: Time = SECOND;
-const LONGEST_STEP: Time = 5 * SECOND;
+pub(crate) const LATEST: Time = 10_000_000_000 * SECOND;
 /// What a new chart shows.
 const DEFAULT_LENGTH: Time = 3600 * SECOND;
 
@@ -113,15 +110,11 @@ impl Chart {
         if !self.setup.follows {
             return None;
         }
-        // Each step asks the source for all values. Less than a point would hardly be seen, but in a chart of a day, the
-        // user would wait for new values for too long.
-        let step = self.length() / Time::from(points.max(1));
-        let step = step.clamp(SHORTEST_STEP, LONGEST_STEP);
-        // The clock of the computer can also be set back.
-        if now >= self.setup.to.saturating_add(step) || now < self.setup.to {
-            self.set_range(now - self.length(), now);
+        let followed = follow(self.setup.from, self.setup.to, now, points);
+        if let Some((from, to)) = followed.range {
+            self.set_range(from, to);
         }
-        Some((self.setup.to + step - now).clamp(1, step))
+        Some(followed.wait)
     }
 
     /// Moves the range by a part of its length. Later is positive. The chart does not follow the time any more.

@@ -2,7 +2,7 @@
 #![allow(non_snake_case)]
 
 use historian_data::{SECOND, Series, ValuesRequest};
-use modshell_sdk::egui::vec2;
+use modshell_sdk::egui::{Key, Modifiers, vec2};
 use modshell_sdk::testing::{Harness, PendingRequest};
 
 use super::*;
@@ -301,4 +301,118 @@ fn right_click____chart____has_a_menu_for_what_it_shows() {
     let copy = selected(&test);
     assert_eq!(copy.tags, view.tags);
     assert!(copy.to - copy.from < view.to - view.from);
+}
+
+/// Opens the page for the chart, which has to be used for that.
+fn select_chart(test: &mut Harness<Trend>, panel_id: &str) {
+    let place = test.panel(panel_id).rect().center();
+    test.panel(panel_id).click_at(place);
+    assert_eq!(test.properties_pages(), [PROPERTIES]);
+}
+
+fn enter(test: &mut Harness<Trend>, field: &str, text: &str) {
+    let mut page = test.panel(PROPERTIES);
+    page.click(field);
+    page.press_key(Key::A, Modifiers::COMMAND);
+    page.type_text(text);
+}
+
+#[test]
+fn properties____times_are_typed____chart_shows_them_and_others_hear_of_it() {
+    let mut test = with_chart(true);
+    select_chart(&mut test, FIRST);
+    let before = selected(&test);
+
+    // Later than the end, which follows.
+    enter(&mut test, "Start", "2030-05-06 07:00");
+    test.panel(PROPERTIES)
+        .press_key(Key::Enter, Modifiers::NONE);
+    assert!(
+        test.panel(PROPERTIES)
+            .shows("The start has to be before the end.")
+    );
+    assert_eq!(selected(&test), before);
+    enter(&mut test, "End", "2030-05-06 08:30:15");
+    test.panel(PROPERTIES)
+        .press_key(Key::Enter, Modifiers::NONE);
+
+    let view = selected(&test);
+    assert_eq!(view.to - view.from, HOUR + 30 * 60 * SECOND + 15 * SECOND);
+    assert!(!test.panel(PROPERTIES).shows("The start has to"));
+    let mut chart = test.panel(FIRST);
+    assert!(
+        chart.shows("2030-05-06 07:00:00 – 08:30:15"),
+        "{}",
+        chart.text()
+    );
+    chart.check_current();
+}
+
+#[test]
+fn properties____chart_is_moved____page_shows_the_new_time() {
+    let mut test = with_chart(true);
+    select_chart(&mut test, FIRST);
+    let before = test.panel(PROPERTIES).widget("Start").value;
+
+    test.panel(FIRST).click("−");
+
+    let mut page = test.panel(PROPERTIES);
+    page.check_current();
+    assert_ne!(page.widget("Start").value, before);
+}
+
+#[test]
+fn properties____other_chart_is_used____times_count_for_the_one_before() {
+    let mut test = with_chart(true);
+    test.command("trend.new");
+    select_chart(&mut test, FIRST);
+    enter(&mut test, "Start", "2001-02-03 04:05");
+
+    select_chart(&mut test, "trend.chart#2");
+
+    assert!(test.panel(FIRST).shows("2001-02-03 04:05:00"));
+    assert!(!test.panel("trend.chart#2").shows("2001-02-03"));
+    assert!(
+        !test
+            .panel(PROPERTIES)
+            .widget("Start")
+            .value
+            .contains("2001")
+    );
+    // The same if something else is selected.
+    enter(&mut test, "Start", "2002-03-04 05:06");
+    test.select(&[tag("Other")]);
+    assert!(test.panel("trend.chart#2").shows("2002-03-04 05:06:00"));
+}
+
+#[test]
+fn properties____chart_follows_the_time____others_are_told() {
+    let mut test = with_chart(true);
+    select_chart(&mut test, FIRST);
+    assert_eq!(test.selection().len(), 1);
+
+    test.panel(PROPERTIES).click("Move on with the time");
+
+    let kinds: Vec<_> = test.selection().into_iter().map(|item| item.kind).collect();
+    assert_eq!(kinds, [VIEW, FOLLOWS]);
+    // A copy does the same.
+    test.command("trend.copy");
+    select_chart(&mut test, "trend.chart#2");
+    assert_eq!(test.selection().len(), 2);
+    test.panel("trend.chart#2").click("Now");
+    assert_eq!(test.selection().len(), 1);
+}
+
+#[test]
+fn properties____chart_was_closed____says_so() {
+    let mut test = with_chart(true);
+    select_chart(&mut test, FIRST);
+    enter(&mut test, "Start", "nonsense");
+
+    test.panel(FIRST).close();
+
+    assert!(
+        test.panel(PROPERTIES)
+            .shows("The chart is not open any more.")
+    );
 }
