@@ -134,7 +134,12 @@
 - A shortcut with a digit was not tried on keyboards that need Shift for digits, such as French ones.
 - A module with one small panel takes about 11 MB, and each further panel about 4 MB. A closed panel keeps
   its memory, unless it is a copy of a panel that can be open several times. Its module stays loaded.
-- Popups and menus of a module can't reach beyond its panel. One that is larger than the panel is cut off.
+- Popups and menus that a module draws itself can't reach beyond its panel. One that is larger than the panel is cut
+  off. The menu for what is selected can, since the shell draws it.
+- The menu for what is selected has only commands of modules, without submenus. Only `notes`, `tags` and `trend` have
+  one. Text fields have none, so Copy and Paste need the keys.
+- That menu needs the right button of the mouse, Shift+F10 or the Menu key. A long touch does not open it. With a key,
+  it opens in the corner of the panel, and not at the selected item, since the shell does not know where that is.
 - Not passed on to modules: pinch zoom, touch, pasted images, middle-click paste, and
   the part of an input method's text being converted. Not passed on to the shell: copied images and
   the selection for middle-click paste.

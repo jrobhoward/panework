@@ -72,6 +72,10 @@ Notable changes to modshell. The format follows
 - Layouts can be saved under a name, with `View/Layouts/Manage layouts…`, and are then in the same menu and in the
   search for commands. Each has the open and the minimized panels, their places, and the size of the window. The program
   starts with one of them, or as it was left. Copies of panels that only another layout has are hidden, and not closed.
+- A right click on a note, a tag or a chart opens a menu with the commands that all modules have for it. The shell draws
+  it, so it can reach beyond the panel. Shift+F10 and the Menu key open it too. A module asks for the menu with
+  `Host::show_context_menu`, and manifests list their commands in `context_menus`, by the kind of item. The harness has
+  `right_click`, `menu` and `choose` for tests of it.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.

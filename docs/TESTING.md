@@ -41,6 +41,8 @@ fn search____part_of_a_text____finds_the_note() {
   what the panel shows. Only the plot of a chart, which has no text of its own, needs places.
 - **The test plays all others.** It answers for services of other modules, at once with `serve`, or later with
   `requests` and `answer`. It answers dialogs, selects things and drops them on panels.
+- **Menus** open with `right_click`. `menu` lists the commands in it, but only those of the module itself, and `choose`
+  runs one.
 - **Settings and saved data** go in with `Harness::restore` and come out with `save`. A settings page is a panel like
   any other.
 - **The pointer** stays where it was last. `leave` moves it out of the panel.

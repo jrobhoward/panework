@@ -152,6 +152,9 @@ apart from saved notes.
 | 72 | `View/Layouts/Manage layouts…`: the arrangement saved under a name, then panels moved, minimized and closed, and the window resized. With the name in `View/Layouts`, everything is back | | |
 | 73 | Two layouts with different charts: each shows its own, with their content. A chart that is in none of them is in the strip | | |
 | 74 | One of them chosen under "Start the program with", and the program started again: it starts with that one, in its size | | |
+| 75 | A right click on a tag near the edge of a small floating panel: the tag is selected, and a menu with "New chart" reaches beyond the panel. Choosing it opens the chart. A right click on a folder with several tags opens a chart with all of them | | |
+| 76 | A right click on a note offers to open, save and delete it, and one on a chart offers "Duplicate chart" and "Save values as CSV". Escape and a click beside the menu close it | | |
+| 77 | The same without the mouse: a tag selected with the arrow keys, Shift+F10 or the Menu key, Down, Enter. After Escape, the arrow keys lead through the tags again | | |
 
 ## What is known not to work
 

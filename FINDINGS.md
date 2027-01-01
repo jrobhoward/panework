@@ -340,6 +340,26 @@ and three layouts: 3600 × 900 across both, 900 × 600, and maximized.
 
 On X11, KWin makes a window fit on one monitor if it asks for a larger size. Nobody has tried any of this at a desk yet.
 
+### Menus for what is selected
+Tried in the same way, on Linux, on Wayland and on X11, with the same results. The tags were in a floating panel of 230
+× 200 points, above the notes.
+
+- A right click on a tag selected it and showed "New chart", beyond the edge of the panel. A click on that opened the
+  chart. A right click on a folder, then Down and Enter, opened a chart with its three tags.
+- A right click on a note showed its three commands. One on a chart showed "Duplicate chart" of `trend` and "Save values
+  as CSV" of `table`, with a line between them.
+- Shift+F10 and the Menu key opened the menu in the corner of the panel, and Escape closed it.
+- The bundles of `notes` and `search` from before, which know nothing of this, worked as they did, without a menu.
+
+Nobody has tried it at a desk yet.
+
+- **The menu needed no new function in the contract**, only a list in the manifest and a service of the shell.
+- **Modules on any egui version get the same menu**, since the shell draws it.
+- **A tree from another crate fits in.** `egui_ltreeview` only says which node was clicked with the right button when it
+  shows a menu of its own. `tags` closes that one in the same frame, so that it can't be seen.
+- **A menu that closes can still have the focus.** egui leaves it at the item for one more frame. At first, the shell
+  took that for a click elsewhere, and did not give the keyboard back to the panel. A test found it.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer

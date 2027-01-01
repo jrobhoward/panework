@@ -438,6 +438,9 @@ closed the dialog without a choice.
 
 - F10 opens the first menu, and closes it again. Left and Right lead to the next menu, Down and Up through its items, and
   Right into a submenu. Enter chooses, and Escape closes.
+- Shift+F10 and the Menu key open the menu for what is selected (section 5.6), if the module of the panel with the
+  keyboard made the selection. It opens in the corner of the panel. The same keys and F10 close it again. Another
+  shortcut closes it and does what it stands for.
 - `Mod+Shift+P` or `Help/Find command…` opens a search. It lists the standard commands, the commands of all modules and
   the panels of the View menu, but only what can be used at the moment. A module needs nothing for this.
 - Each word of the query has to be in the title of the command, or in the name of its menu. A command that is in no menu
@@ -500,7 +503,7 @@ can be given with `--program`. `programs/historian` has an example. Without the 
 | **Skipped frames.** egui can run several passes, or a tab can be hidden | Call `FRAME` at most once per host frame per visible panel, and only if there is a reason. **Never discard a `FrameOut`**: its texture patches are incremental |
 | **Several panels in one module** | One `egui::Context` per panel for the prototype. Measure the font memory this costs |
 | **Blurry text** | Snap the panel origin to whole physical pixels and pass the host's `pixels_per_point` |
-| **Popups cut off** at the panel edge | Accept and document: only popups larger than the panel are cut off. A later overlay layer could fix it |
+| **Popups cut off** at the panel edge | Accept and document: only popups larger than the panel are cut off. The shell draws the menu for what is selected (`shell.menus`). A later overlay layer could fix the others |
 | **Accessibility.** Module widgets are invisible to screen readers | Known gap. Investigate in phase 5; **treat it as a blocker for a real product** |
 | **Panics** | Show an error page in the tab. Build with `panic = "unwind"`: `abort` removes all isolation |
 | **Hangs.** A slow module freezes the shell | Log frames over 8 ms with the module's name. Name panels that are often slow in the Problems menu. In-process code can't be interrupted safely |
@@ -1005,9 +1008,8 @@ changes, the shell does not draw. The shell has no word of bulkhead in its code.
 by itself.
 
 ### Phase 19: everything where the operator left it
-**State:** in progress. The project owner asked for it on 2026-12-31. The window keeps its size. That was tried on Linux
-with real windows that nobody could see (`FINDINGS.md`), and by nobody at a desk yet. Panels can be minimized into a
-strip, and layouts can be saved under a name. The same goes for these. The context menus are not started.
+**State:** the tasks are done. The project owner asked for it on 2026-12-31. All of it was tried on Linux with real
+windows that nobody could see (`FINDINGS.md`), and by nobody at a desk yet. So the gate is open.
 
 Operators have an arrangement that they prefer, and expect it when they start the program. Three things are in the way:
 
@@ -1044,10 +1046,10 @@ with the reason, like for any other service. Nothing else here concerns modules.
       copy that is in a saved layout is hidden, and not closed, when its tab closes or another layout is used. It closes
       for good when no layout has it any more. One that is in no layout goes to the strip when switching, since nothing
       would lead to it otherwise.
-- [ ] **Context menus.** `"context_menus": [{ "kind": "historian.tag", "command": "trend.new" }]` puts a command into
+- [x] **Context menus.** `"context_menus": [{ "kind": "historian.tag", "command": "trend.new" }]` puts a command into
       the menu for a kind. A module selects the item under the pointer and asks `shell.menus` for the menu. The shell
-      draws it above all panels, so it is not cut off, with the entries of all modules. Shift+F10, which is already
-      kept free, opens it from the keyboard. `tags` and `notes` use it.
+      draws it above all panels, so it is not cut off, with the entries of all modules. Shift+F10 and the Menu key open
+      it from the keyboard. `tags`, `notes` and `trend` use it.
 - [x] Wrong use, in `modshell-rules` and the steps of `crashy`: a menu without a selection, for a panel that can't be
       seen, or again in every frame; a command that does not exist, which makes the manifest invalid. The harness can
       open menus.
