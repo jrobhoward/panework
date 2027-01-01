@@ -5,6 +5,7 @@ use std::time::Duration;
 use futures_util::future::try_join;
 use historian_data::{Parts, SECOND, Series, Tag, TagList, Time, Values, ValuesRequest};
 use tokio::task::JoinHandle;
+use tokio::time::error::Elapsed;
 use tokio::time::timeout;
 use tokio_postgres::config::SslMode;
 use tokio_postgres::types::ToSql;
@@ -28,6 +29,11 @@ const SETUP: &str = "
 ";
 
 const TAGS: &str = r#"SELECT name, unit, description FROM historian.tag ORDER BY name COLLATE "C""#;
+
+/// The only command that changes something. NULL leaves a column as it is.
+const DESCRIBE: &str = "
+    UPDATE historian.tag SET unit = coalesce($2, unit), description = coalesce($3, description) WHERE name = $1
+";
 
 /// For each tag: whether there are more values than wanted, and the nearest values outside of the time range.
 const OVERVIEW: &str = "
@@ -186,12 +192,43 @@ impl Reader {
         self.in_time(self.read_values(request)).await
     }
 
+    /// Changes the unit and the description of a tag. `None` leaves one as it is. Returns whether there is such a tag.
+    ///
+    /// The user in the database needs the right for that, while everything else here only needs to read.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReadError`] if the database does not answer or reports an error, such as a missing right. Nothing has
+    /// changed then, unless the connection was lost: that can also happen after the change.
+    pub async fn describe(
+        &mut self,
+        tag: &str,
+        unit: Option<&str>,
+        description: Option<&str>,
+    ) -> Result<bool, ReadError> {
+        let client = &mut self.client;
+        let change = async {
+            // Everything else in this connection is read-only.
+            let transaction = client.build_transaction().read_only(false).start().await?;
+            let params: [&(dyn ToSql + Sync); 3] = [&tag, &unit, &description];
+            let count = transaction.execute(DESCRIBE, &params).await?;
+            transaction.commit().await?;
+            Ok(count > 0)
+        };
+        let change = timeout(ANSWER_TIMEOUT, change).await;
+        self.checked(change)
+    }
+
     /// Gives up after a while, since a server can vanish without a word.
     async fn in_time<T>(
         &self,
         answer: impl Future<Output = Result<T, Error>>,
     ) -> Result<T, ReadError> {
-        match timeout(ANSWER_TIMEOUT, answer).await {
+        self.checked(timeout(ANSWER_TIMEOUT, answer).await)
+    }
+
+    fn checked<T>(&self, answer: Result<Result<T, Error>, Elapsed>) -> Result<T, ReadError> {
+        match answer {
             Ok(Err(error)) if error.as_db_error().is_none() && !self.client.is_closed() => {
                 Err(unexpected(error))
             }

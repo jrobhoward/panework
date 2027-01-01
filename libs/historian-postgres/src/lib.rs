@@ -8,8 +8,8 @@
 //! | `value` | One row for each value of a tag, with its time. NULL says that nothing could be measured |
 //! | `value_minute` | The lowest and the highest value of each minute. Triggers write it, nobody else has to |
 //!
-//! [`Reader`] answers the same questions as the service of `historian-data`. It never writes. Whoever has measured
-//! something adds rows to `tag` and `value`.
+//! [`Reader`] answers the same questions as the service of `historian-data`. It can change the unit and the description
+//! of a tag, and writes nothing else. Whoever has measured something adds rows to `tag` and `value`.
 //!
 //! Everything here needs a Tokio runtime with time and network.
 #![forbid(unsafe_code)]

@@ -410,3 +410,64 @@ async fn connect____server_says_nothing____gives_up() {
     assert_eq!(error, ReadError::TooSlow);
     assert!(error.can_pass() && !error.is_connected());
 }
+
+#[tokio::test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+async fn describe____one_field____changes_only_that_of_this_tag() {
+    let database = Database::new().await;
+    add_tag(&database.client, "Tank/Level", "%", &vec![(0, Some(1.0))]).await;
+    add_tag(&database.client, "Tank/Pressure", "", &vec![(0, Some(2.0))]).await;
+    let mut reader = Reader::connect(&database.settings, None).await.unwrap();
+
+    let unit = reader.describe("Tank/Pressure", Some("bar"), None).await;
+    let text = "It's at the \"bottom\"; not at the top";
+    let description = reader.describe("Tank/Pressure", None, Some(text)).await;
+    let missing = reader.describe("Tank", Some("bar"), None).await;
+
+    assert_eq!(
+        [unit, description, missing],
+        [Ok(true), Ok(true), Ok(false)]
+    );
+    let tags = reader.tags().await.unwrap().tags;
+    let tags: Vec<_> = tags
+        .iter()
+        .map(|tag| {
+            (
+                tag.name.as_str(),
+                tag.unit.as_str(),
+                tag.description.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tags,
+        [("Tank/Level", "%", ""), ("Tank/Pressure", "bar", text)]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+async fn describe____user_has_no_right____says_so_until_it_is_given() {
+    let database = Database::new().await;
+    add_tag(&database.client, "Tank", "", &vec![(0, Some(1.0))]).await;
+    let sql = "CREATE ROLE reader LOGIN;
+        GRANT USAGE ON SCHEMA historian TO reader;
+        GRANT SELECT ON ALL TABLES IN SCHEMA historian TO reader;";
+    database.client.batch_execute(sql).await.unwrap();
+    let mut settings = database.settings.clone();
+    settings.user = "reader".to_owned();
+    let mut reader = Reader::connect(&settings, None).await.unwrap();
+
+    let refused = reader.describe("Tank", Some("m"), None).await.unwrap_err();
+
+    assert_eq!(
+        refused,
+        ReadError::Refused("permission denied for table tag".to_owned())
+    );
+    // The connection can still be used.
+    assert_eq!(reader.tags().await.unwrap().tags[0].unit, "");
+    let sql = "GRANT UPDATE (unit, description) ON historian.tag TO reader;";
+    database.client.batch_execute(sql).await.unwrap();
+    assert_eq!(reader.describe("Tank", Some("m"), None).await, Ok(true));
+    assert_eq!(reader.tags().await.unwrap().tags[0].unit, "m");
+}
