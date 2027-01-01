@@ -292,9 +292,11 @@ fn panel____user_reads_older_values____they_stay_in_place() {
 fn panel____chart_stops_following____asks_only_once() {
     let mut test = harness();
     test.select(&view_that_follows());
-    answer(&mut test);
+    test.panel(PANEL);
 
     test.select(&[view()]);
+    // The table asks for one range at a time, and has asked for the one before already.
+    answer(&mut test);
     test.panel(PANEL);
     let request = test.requests().pop().unwrap();
     assert_eq!(
