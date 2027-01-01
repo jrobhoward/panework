@@ -23,6 +23,9 @@
 //!
 //! With the feature `wgpu`, a module can draw with the GPU into a part of its panel: see `Host::canvas`.
 //!
+//! With the feature `markdown`, or `markdown-035` for egui 0.35, a module can show texts in Markdown, such as its
+//! documentation: see `markdown::show`.
+//!
 //! With the feature `testing`, the module `testing` runs a module in its own tests, without the shell.
 //!
 //! Never build a module with `panic = "abort"`: a panic would then end the whole shell.
@@ -35,6 +38,8 @@ mod drag;
 mod error;
 mod host;
 mod input;
+#[cfg(any(feature = "markdown", feature = "markdown-035"))]
+pub mod markdown;
 mod menus;
 mod output;
 mod panel;
@@ -51,7 +56,9 @@ mod version;
 mod version;
 
 #[cfg(all(feature = "egui-035", feature = "egui-038"))]
-compile_error!("turn on only one egui version; `egui-038` is a default feature");
+compile_error!(
+    "turn on only one egui version; `egui-038` is a default feature, and `markdown` turns it on too"
+);
 #[cfg(not(any(feature = "egui-035", feature = "egui-038")))]
 compile_error!("turn on the feature of one egui version");
 

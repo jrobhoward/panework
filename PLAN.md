@@ -515,6 +515,21 @@ can be given with `--program`. `programs/historian` has an example. Without the 
   system opens it. There is no web page inside panework.
 - The host passes on only `http`, `https` and `mailto`. The system could start any program for other addresses.
 
+### 5.12 Texts in Markdown
+
+- `panework::markdown::show(ui, text)` draws a text, for example the documentation of a module. The text can be part of
+  the library (`include_str!`), or made while the module runs. `trend` has the first one: `Help/Charts`.
+- It is drawn on the module's side, like everything else in a panel. So the ABI, the host and the shell know nothing of
+  it, and links take the way of 5.11.
+- It comes with a feature of the SDK. `markdown` is for egui 0.38, and `markdown-035` for egui 0.35. One name for both is
+  not possible: a feature of Cargo can't depend on which other one is on.
+- `egui_commonmark` draws it, in a version for each egui version. It is not part of the SDK's API, so that something else
+  can take its place. An egui version can only be supported with Markdown once there is an `egui_commonmark` for it.
+- Three things are changed. Roboto has no characters for the button to copy code and for the icons of notes, so the SDK
+  paints the former and uses a dot for the latter. Each text gets an ID of its own, since two with a table would clash.
+- Nothing is loaded for a text, neither from the disk nor from the network. `egui_commonmark` could load images, but these
+  features are off.
+
 ## 6. Risks and how to handle them
 
 | Risk | Handling |
@@ -1159,7 +1174,7 @@ Not decided. The sizes are rough guesses.
 
 | What | Why | Size |
 |---|---|---|
-| Markdown in a panel, drawn by the SDK | Wanted by the project owner on 2027-01-01, so that documentation needs no browser. `egui_commonmark` has a version for both egui versions of the SDK | Small to medium |
+| Images and a second font for Markdown | Pictures in the documentation of modules, and code that is monospaced. Needs a way to load files from a bundle, and a font with a licence that fits | Small to medium |
 | `source` follows the primary | It knows one address. If that node is gone, there are no new values, although the standby has taken over. With phase 18, it can ask which node is the primary | Small |
 | More commands for the cluster | Start, stop and upgrade apps, and read their logs. The admin API has all of them. Better after bulkhead has operators with fewer rights | Medium |
 | A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |

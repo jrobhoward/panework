@@ -11,17 +11,22 @@
   "contributes": {
     "commands": [
       { "id": "trend.new", "title": "New chart", "shortcut": "Mod+T" },
-      { "id": "trend.copy", "title": "Duplicate chart", "needs": "historian.view" }
+      { "id": "trend.copy", "title": "Duplicate chart", "needs": "historian.view" },
+      { "id": "trend.help", "title": "Help for charts", "panel": "trend.help" }
     ],
     "menus": [
       { "path": "File/New chart", "command": "trend.new" },
-      { "path": "File/Duplicate chart", "command": "trend.copy" }
+      { "path": "File/Duplicate chart", "command": "trend.copy" },
+      { "path": "Help/Charts", "command": "trend.help" }
     ],
     "context_menus": [
       { "kind": "historian.tag", "command": "trend.new" },
       { "kind": "historian.view", "command": "trend.copy" }
     ],
-    "panels": [{ "id": "trend.chart", "title": "Chart", "dock": "center", "many": true }],
+    "panels": [
+      { "id": "trend.chart", "title": "Chart", "dock": "center", "many": true },
+      { "id": "trend.help", "title": "Help for charts", "dock": "right" }
+    ],
     "properties": [{ "id": "trend.properties", "kind": "historian.view", "title": "Chart" }]
   }
 }

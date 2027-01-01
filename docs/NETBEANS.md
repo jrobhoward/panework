@@ -64,7 +64,7 @@ phase 10 on.
 | Notifications | 6 | Only the Problems menu | **Do**, with progress |
 | Wizards (dialogs with several steps) | 5 | A module can draw one in a panel | **Module** |
 | Output window for text | 5 | Logs go to the terminal | **Later** |
-| Help | 8 | No | **Later**: Markdown from the bundle, or a web page |
+| Help | 8 | A module can show Markdown in a panel, and put it into the menu "Help" | **Module**. A search in the help of all modules: **Later** |
 | Reports about crashes | built in | Error page and Problems menu | **Have**. A report as a file: **Low** |
 
 ## Settings and appearance

@@ -22,13 +22,13 @@ jiff = { version = "1.1", default-features = false, features = [
     "tzdb-bundle-platform",
     "tzdb-zoneinfo",
 ] }
-panework = { path = "../../crates/panework", version = "0.1.0" }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["markdown"] }
 rustbridge = "3.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
-panework = { path = "../../crates/panework", version = "0.1.0", features = ["testing"] }
+panework = { path = "../../crates/panework", version = "0.1.0", features = ["markdown", "testing"] }
 proptest = "1"
 rstest = "0.26"
 

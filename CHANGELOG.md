@@ -91,6 +91,9 @@ Notable changes to panework. The format follows
   The start and the end of a chart can be typed in there.
 - Links in panels open in the browser of the system. Addresses other than `http`, `https` and `mailto`, such as those of
   files, are refused.
+- `panework::markdown`, with the feature `markdown`, or `markdown-035` for egui 0.35: a module can show texts in
+  Markdown, such as its documentation. They can have headings, lists, tables, notes, code and links. Images are not
+  shown.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file. If
@@ -98,7 +101,7 @@ Notable changes to panework. The format follows
 - `trend`: a module that shows the values of tags as charts, with a time axis in local time. A chart takes tags that are
   dropped on it, 8 at most. The wheel zooms, dragging moves the chart, and the values at the pointer are shown above
   it. A chart can be duplicated. With "Now" turned on, it follows the current time. Charts are still there when the
-  program starts again.
+  program starts again. `Help/Charts` explains them.
 - `tags`: a module that shows the tags of the historian as a tree, with a search. What is selected there is the shell's
   selection, and can be dragged to other panels. A double click opens a chart.
 - `source`: a module with the values of the historian. They are those of a plant that does not exist, or come from a

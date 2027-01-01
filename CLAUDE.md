@@ -39,7 +39,8 @@ window keeps its size, panels can be minimized into a strip, layouts can be save
 a menu with the commands of all modules. Nobody has gone through its gate at a desk yet. Phase 20 (properties of what is
 selected, and alarms that are told without their panel) passed on Linux without a screen. Nobody has tried it at a desk
 yet. The phases after it are not decided.
-Links of modules open in the browser of the system. The branch `web-window` has a prototype with `wry` that the user
+Links of modules open in the browser of the system, and the SDK can show Markdown in panels, as `Help/Charts` does. The
+branch `web-window` has a prototype with `wry` that the user
 decided against. It is not to be merged.
 `docs/NETBEANS.md` has the research behind it. There is no CI, and none is planned: `cargo xtask check` is
 the only gate. Update this section and the commands below as that changes.
@@ -190,9 +191,10 @@ The shell saves the notes and layout in the user's application data (on macOS
 
 The crate `panework` supports two egui versions through Cargo features that exclude each other, so
 `--all-features` can't be used. The default is `egui-038`. The other one needs its own runs of clippy and
-the tests: `-p panework --no-default-features --features egui-035,testing`. `crashy` has the same two features, for tests
-that need a module on each version. The features `wgpu` and `testing` are off by default, and
-need their own runs too: `-p panework --features wgpu,testing`. `testing` has the harness for tests of modules, and is
+the tests: `-p panework --no-default-features --features egui-035,markdown-035,testing`. `crashy` has the same two
+features, for tests that need a module on each version. The features `wgpu`, `markdown` and `testing` are
+off by default, and need their own runs too: `-p panework --features wgpu,markdown,testing`. `markdown` is only for egui
+0.38, and `markdown-035` for egui 0.35. `testing` has the harness for tests of modules, and is
 only for `dev-dependencies`.
 
 `docs/LINUX.md` has the packages and a checklist for the first run on Linux. It also says how to run Vulkan's

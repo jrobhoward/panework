@@ -66,6 +66,10 @@ egui = { version = "0.38", default-features = false }
 # The versions that the SDK supports.
 egui-035 = { package = "egui", version = "0.35", default-features = false }
 egui-038 = { package = "egui", version = "0.38", default-features = false }
+# Markdown for modules, in the version for each egui version. Without the default features, it reads no images, and
+# colours no code with syntect.
+egui_commonmark-035 = { package = "egui_commonmark", version = "0.24", default-features = false, features = ["pulldown_cmark"] }
+egui_commonmark-038 = { package = "egui_commonmark", version = "0.27", default-features = false, features = ["pulldown_cmark"] }
 egui-wgpu = { version = "0.38", default-features = false }
 egui_dock = "0.23"
 # The system's dialogs for files, and whether the desktop is light or dark. rfd can't close one that is open, so Linux has ashpd, which can.

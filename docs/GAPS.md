@@ -165,6 +165,10 @@
 - Screen readers cannot see inside module panels.
 - The only font is Roboto Regular. Monospace text is not monospaced, and characters outside Latin,
   Greek and Cyrillic, such as Japanese, show as boxes.
+- In Markdown (`panework::markdown`), bold text only has a stronger colour, since there is one font. An image is only a
+  red sign for a missing character. Links to another place in the text, or to another file of the module, do nothing.
+  Cells of tables don't wrap. With egui 0.38, a table that is wider than the panel scrolls sideways. This was not tried
+  with egui 0.35. So lists are better for panels at the side.
 - A module can open a web page only while one of its panels is drawn, and not from a command, such as one in the menu
   "Help". If it opens several in one frame, only the last one counts. The user is not told when an address is refused.
 - Links can't be dragged to other programs.

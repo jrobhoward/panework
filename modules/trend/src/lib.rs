@@ -8,6 +8,8 @@
 //! A right click opens the menu with the commands that all modules have for it. Its time range can be typed in, on the
 //! page with its properties.
 //!
+//! The panel `trend.help` explains all this to the user. Its text is in `help.md`.
+//!
 //! Tags with different units are in plots of their own, one above the other. That is easier to read than several scales
 //! in one plot.
 #![forbid(unsafe_code)]
@@ -21,10 +23,11 @@ use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use historian_data::{FOLLOWS, Message, SERVICE, TAG, Time, VALUES, VIEW, Values, View};
-use panework::egui::{CentralPanel, Label, StrokeKind, Ui};
+use panework::egui::{CentralPanel, Label, ScrollArea, StrokeKind, Ui};
 use panework::status_line::NoticeLevel;
 use panework::{
     DropZone, Host, RequestId, SelectionItem, ServiceError, StateError, UiModule, export_module,
+    markdown,
 };
 
 use crate::chart::{Chart, MAX_LINES, Setup};
@@ -33,6 +36,10 @@ use crate::time::Clock;
 
 const CHART: &str = "trend.chart";
 const PROPERTIES: &str = "trend.properties";
+const HELP: &str = "trend.help";
+const HELP_TEXT: &str = include_str!("help.md");
+/// Longer lines are hard to read.
+const HELP_WIDTH: f32 = 600.0;
 
 #[derive(Default)]
 struct Trend {
@@ -52,6 +59,10 @@ impl UiModule for Trend {
     fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
         if panel_id == PROPERTIES {
             self.properties(ui, host);
+            return;
+        }
+        if panel_id == HELP {
+            help(ui);
             return;
         }
         if !self.charts.contains_key(panel_id) {
@@ -248,6 +259,17 @@ impl Trend {
         }
         self.properties = Properties::default();
     }
+}
+
+fn help(ui: &mut Ui) {
+    CentralPanel::default().show(ui, |ui| {
+        ScrollArea::vertical()
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width().min(HELP_WIDTH));
+                markdown::show(ui, HELP_TEXT);
+            });
+    });
 }
 
 fn contents(ui: &mut Ui, chart: &mut Chart, clock: &Clock) {

@@ -161,6 +161,9 @@ export_module!(Hello);
 Two more steps are needed once: `"modules/hello"` goes into `exclude` in the `Cargo.toml` of the repository, and
 `cargo generate-lockfile` in the module's directory makes its lock file. Then `cargo xtask run` takes it along.
 
+A module can show its documentation with `panework::markdown::show(ui, include_str!("help.md"))`. This needs the feature
+`markdown` of `panework`. `trend` does it for `Help/Charts`.
+
 The rustdoc of `UiModule` and `Host` says what else a module can do (`cargo doc -p panework --open`). Section 5 of
 [`PLAN.md`](PLAN.md) has the contract in full, and [`docs/TESTING.md`](docs/TESTING.md) is about tests.
 

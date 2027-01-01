@@ -404,6 +404,22 @@ for security.
 - **The crate `webbrowser` does not use `xdg-open` first.** It asks `xdg-settings` for the default browser, and starts that
   itself. Trials should set `BROWSER` to a stand-in, or they open tabs in the real one.
 
+### Markdown in panels
+
+Documentation is the usual reason for a web page, and it needs no browser. The SDK draws it with `egui_commonmark`.
+Frame times in a release build on the Linux computer (Ryzen Threadripper 1950X), over 1,000 frames in which the pointer
+moves, for a panel of 600 by 800 points:
+
+| Text | egui 0.38, median / p99 | egui 0.35, median / p99 |
+|---|---|---|
+| The help for charts, 1.4 KB | 0.20 / 0.21 ms | 0.18 / 0.19 ms |
+| This file, 32 KB | 2.13 / 2.62 ms | 1.91 / 2.37 ms |
+
+- **All of a text is read and laid out in each frame**, also what can't be seen. So one as long as this file is over the
+  target of 2 ms. It is only drawn while something happens in its panel. Long texts should be split into pages.
+- **Tables are for wide panels.** Their cells don't wrap. In the help for charts, at the right of the window, a table with
+  two columns had most of the second one cut off. It is a list now.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer

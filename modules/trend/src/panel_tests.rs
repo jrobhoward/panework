@@ -416,3 +416,19 @@ fn properties____chart_was_closed____says_so() {
             .shows("The chart is not open any more.")
     );
 }
+
+#[test]
+fn help____command_is_used____shows_the_text() {
+    let mut test = harness();
+
+    test.command("trend.help");
+
+    let panel = test.panel(HELP);
+    assert!(panel.shows("Open a chart"), "{}", panel.text());
+    assert!(!panel.shows("##"));
+}
+
+#[test]
+fn help____number_of_tags____is_the_real_one() {
+    assert!(HELP_TEXT.contains(&format!("up to {MAX_LINES} tags")));
+}
