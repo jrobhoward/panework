@@ -13,7 +13,7 @@ use egui::{Context, Event, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
 use modshell_host::{
     Catalogue, DialogChoice, DialogContent, Panel, StandardCommand, StateDir, Trust,
 };
-use modshell_testing::{ModulesDir, button, click};
+use modshell_testing::{ModulesDir, button, click, secondary_button};
 use tempfile::TempDir;
 
 use crate::steps::{MODULE, See, Stage, Step, play};
@@ -140,6 +140,13 @@ impl Stage for Shell {
                     self.frame(vec![event]);
                 }
             }
+            Step::RightClick => {
+                self.frame(vec![Event::PointerMoved(MIDDLE)]);
+                for pressed in [true, false] {
+                    self.frame(vec![secondary_button(MIDDLE, pressed)]);
+                }
+            }
+            Step::CloseMenu => catalogue.close_context_menu(),
             Step::Drag => {
                 self.frame(vec![Event::PointerMoved(DRAG_ME)]);
                 self.frame(vec![button(DRAG_ME, true)]);
@@ -177,6 +184,12 @@ impl Stage for Shell {
                 "true".to_owned()
             }
             See::HasSelection => catalogue.can_run_command("a.needy").to_string(),
+            See::Menu => {
+                let menu = catalogue.context_menu();
+                let commands = menu.iter().flat_map(|menu| menu.groups.iter().flatten());
+                let commands: Vec<&str> = commands.map(|command| command.id.as_str()).collect();
+                commands.join(", ")
+            }
             See::Dialog => {
                 let dialog = catalogue.dialogs().into_iter().next();
                 dialog.map_or_else(String::new, |dialog| {

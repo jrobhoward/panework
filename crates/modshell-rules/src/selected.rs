@@ -39,6 +39,12 @@ impl Selected {
         self.current.borrow().0.items.is_empty()
     }
 
+    /// Whether something is selected, and this module said so last.
+    pub fn is_from(&self, module: usize) -> bool {
+        let current = self.current.borrow();
+        current.1 == Some(module) && !current.0.items.is_empty()
+    }
+
     /// Whether an item of this kind is selected.
     pub fn has(&self, kind: &str) -> bool {
         let current = self.current.borrow();

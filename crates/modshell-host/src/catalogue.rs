@@ -14,8 +14,8 @@ use tracing::{info, warn};
 use crate::bundle::read_manifest;
 use crate::registry::{Entry, Registry};
 use crate::{
-    Dialog, DialogChoice, HostError, Notice, NoticeLevel, Panel, StandardCommand, StateDir, Task,
-    Trust,
+    ContextMenu, Dialog, DialogChoice, HostError, Notice, NoticeLevel, Panel, StandardCommand,
+    StateDir, Task, Trust,
 };
 
 /// The modules that were found, and the ones of them that are loaded.
@@ -302,6 +302,26 @@ impl Catalogue {
     /// Closes a dialog, and passes on what the user did. Does nothing if the dialog is gone.
     pub fn answer_dialog(&self, id: u64, choice: DialogChoice) {
         self.registry.answer_dialog(id, choice);
+    }
+
+    /// The menu for what is selected, if it is open. Ask after the panels were shown. One with another ID takes the
+    /// place of the one before. If there is none any more, it has to vanish: its module has failed, or something else
+    /// is selected now.
+    #[must_use]
+    pub fn context_menu(&self) -> Option<Rc<ContextMenu>> {
+        self.registry.context_menus.get()
+    }
+
+    /// Opens the menu for what is selected, as [`Catalogue::context_menu`], because the user wants that without the
+    /// mouse. Returns whether there is one. Nothing may be selected in this panel or settings page, or no module may
+    /// have a command for it.
+    pub fn open_context_menu(&self, panel_id: &str) -> bool {
+        self.registry.open_context_menu(panel_id)
+    }
+
+    /// Closes the menu. Call [`Catalogue::run_command`] if the user has chosen something in it.
+    pub fn close_context_menu(&self) {
+        self.registry.context_menus.close();
     }
 
     /// The text that a module has set for the status line, if one did.

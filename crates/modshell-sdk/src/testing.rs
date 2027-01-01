@@ -179,6 +179,7 @@ impl<M: UiModule> Harness<M> {
             "the command {command_id} needs a selected item of the kind {:?}",
             command.needs
         );
+        self.shell.context_menus.close();
         self.module.command(command_id, &self.host);
         self.after_call();
         if let Some(panel_id) = &command.panel {
@@ -307,7 +308,7 @@ impl<M: UiModule> Harness<M> {
             items: items.to_vec(),
         };
         let selection = encode(&selection).expect("this can't be a selection");
-        let selected = self.shell.selected.set(OTHERS, &selection);
+        let selected = self.shell.select(OTHERS, &selection);
         selected.expect("the shell would refuse this selection");
         self.settle();
     }
@@ -388,6 +389,36 @@ impl<M: UiModule> Harness<M> {
         if let Some(answer) = self.shell.dialogs.answer(dialog.id, choice) {
             self.shell.requests.finish(answer);
         }
+        self.settle();
+    }
+
+    /// The commands of this module in the menu that [`Host::show_context_menu`] has opened, by ID. `None` if no menu is
+    /// open. Those of other modules are not known here. So with an item that only they have commands for, no menu
+    /// opens.
+    #[must_use]
+    pub fn menu(&self) -> Option<Vec<String>> {
+        let menu = self.shell.context_menus.get()?;
+        let commands = menu.groups.iter().flatten();
+        Some(commands.map(|command| command.id.clone()).collect())
+    }
+
+    /// Chooses a command in the [`Harness::menu`], which closes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if no menu is open, if the command is not in it, or as for [`Harness::command`].
+    pub fn choose(&mut self, command_id: &str) {
+        let menu = self.menu().expect("no menu is open");
+        assert!(
+            menu.iter().any(|id| id == command_id),
+            "there is no {command_id:?} in the menu, but {menu:?}"
+        );
+        self.command(command_id);
+    }
+
+    /// Closes the [`Harness::menu`] without a choice.
+    pub fn close_menu(&mut self) {
+        self.shell.context_menus.close();
         self.settle();
     }
 

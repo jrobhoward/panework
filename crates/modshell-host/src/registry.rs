@@ -7,11 +7,11 @@ use egui::Context;
 use modshell_abi::commands::{AvailableCommands, SET_AVAILABLE, StandardCommand};
 use modshell_abi::message::{Answer, PanelState, Request, ServiceRequest};
 use modshell_abi::status_line::{NewNotice, NoticeLevel};
-use modshell_abi::{Canvas, commands, decode, dialogs, encode, status, status_line};
+use modshell_abi::{Canvas, commands, decode, dialogs, encode, menus, status, status_line};
 use modshell_manifest::{Command, ModuleManifest, PanelInfo};
 use modshell_rules::{
-    DialogChoice, Dialogs, Outcome, PanelStates, Provider, Requests, Selected, StatusLine, over,
-    read_drag, shell_services,
+    ContextMenus, DialogChoice, Dialogs, Drawing, Outcome, PanelStates, Provider, Refusal,
+    Requests, Selected, StatusLine, over, read_drag, shell_services,
 };
 use tracing::{debug, warn};
 
@@ -37,6 +37,9 @@ pub(crate) struct Registry {
     changed: RefCell<BTreeSet<String>>,
     selected: Selected,
     pub(crate) drags: Drags,
+    /// Whether the user has clicked in the panel that is being drawn.
+    pub(crate) was_clicked: Cell<bool>,
+    pub(crate) context_menus: ContextMenus,
     pub(crate) canvases: Canvases,
     pub(crate) panel_states: PanelStates,
     requests: Requests,
@@ -137,6 +140,8 @@ impl Registry {
             changed: RefCell::default(),
             selected: Selected::default(),
             drags: Drags::default(),
+            was_clicked: Cell::new(false),
+            context_menus: ContextMenus::default(),
             canvases: Canvases::default(),
             panel_states: PanelStates::default(),
             requests: Requests::default(),
@@ -458,7 +463,11 @@ impl Registry {
     /// Replaces the selection. Returns a code from [`status`].
     pub(crate) fn set_selection(&self, caller: usize, selection: &[u8]) -> i32 {
         match self.selected.set(caller, selection) {
-            Ok(true) => self.ctx.request_repaint(),
+            Ok(true) => {
+                // Its commands would be for something else now.
+                self.context_menus.close();
+                self.ctx.request_repaint();
+            }
             Ok(false) => {}
             Err(reason) => {
                 let id = &self.entries[caller].manifest.id;
@@ -515,7 +524,8 @@ impl Registry {
                 let reason = failure(&entry.manifest.id);
                 self.requests.module_failed(index, &reason);
                 let had_dialogs = self.dialogs.module_failed(index);
-                if self.status_line.module_failed(index) || had_dialogs {
+                let had_menu = self.context_menus.module_failed(index);
+                if self.status_line.module_failed(index) || had_dialogs || had_menu {
                     self.ctx.request_repaint();
                 }
             }
@@ -585,6 +595,24 @@ impl Registry {
         if service == commands::SERVICE {
             return self.set_commands(caller, call).map(|()| Vec::new());
         }
+        let refused = |refusal: Refusal| {
+            let reason = refusal.reason;
+            warn!(module = %id, service, "called the shell in a way that is not possible: {reason}");
+            refusal.code
+        };
+        if service == menus::SERVICE {
+            let drawing = self.drags.drawing(caller).map(|panel_id| Drawing {
+                panel_id,
+                was_clicked: self.was_clicked.get(),
+            });
+            let manifests = self.entries.iter().map(|entry| &entry.manifest);
+            let menus = &self.context_menus;
+            let result = menus.call(caller, call, drawing, &self.selected, manifests);
+            if result.map_err(refused)? {
+                self.ctx.request_repaint();
+            }
+            return Ok(Vec::new());
+        }
         let result = self
             .status_line
             .call(caller, id, &call.method, &call.payload);
@@ -593,11 +621,7 @@ impl Registry {
             Ok(Outcome::Changed) => {}
             // It has the answer already if the user has cancelled the task.
             Ok(Outcome::Ended(task)) => self.requests.finish(over(task, false)),
-            Err(refusal) => {
-                let reason = &refusal.reason;
-                warn!(module = %id, service, "called the shell in a way that is not possible: {reason}");
-                return Err(refusal.code);
-            }
+            Err(refusal) => return Err(refused(refusal)),
         }
         self.ctx.request_repaint();
         Ok(Vec::new())
@@ -645,6 +669,20 @@ impl Registry {
         let result = module.standard_command(panel_id, command);
         self.report_failure(&module, &result);
         result
+    }
+
+    /// Opens the menu for what is selected in a panel or settings page, since the user wants that. Returns whether
+    /// there is one.
+    pub(crate) fn open_context_menu(&self, panel_id: &str) -> bool {
+        let module = self.find_panel(panel_id).map(|(index, _)| index);
+        let Some(module) = module.or_else(|| self.find_page(panel_id)) else {
+            return false;
+        };
+        let manifests = self.entries.iter().map(|entry| &entry.manifest);
+        let menus = &self.context_menus;
+        // An error means that nothing is selected there.
+        let _ = menus.open(module, panel_id, &self.selected, manifests);
+        menus.get().is_some()
     }
 
     /// Lists an error as a problem if the module does not work any more.

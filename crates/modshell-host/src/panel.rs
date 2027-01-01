@@ -11,6 +11,7 @@ use egui::{
 };
 use modshell_abi::message::Drag;
 use modshell_abi::{FrameIn, FrameOut, ImeArea};
+use modshell_rules::is_click;
 use tracing::{debug, error, warn};
 
 use crate::frame_times::FrameTimes;
@@ -110,6 +111,12 @@ impl Panel {
     #[must_use]
     pub fn frame_time(&self) -> Option<Duration> {
         self.times.upper_quarter()
+    }
+
+    /// Where in the window it was shown last. `None` if the module has drawn nothing yet, or has failed.
+    #[must_use]
+    pub fn rect(&self) -> Option<Rect> {
+        self.drawn.as_ref().map(|drawn| drawn.rect)
     }
 
     /// Gives the panel the keyboard focus. It has to be shown in this frame or the next one.
@@ -316,6 +323,7 @@ impl Panel {
             debug!(panel = %self.panel_id, "was not told about a drag: {error}");
         }
         registry.drags.set_drawing(Some((index, &self.panel_id)));
+        registry.was_clicked.set(input.events.iter().any(is_click));
         let frame = self.module.frame(input);
         let accepts = registry.drags.accepts();
         registry.drags.set_drawing(None);

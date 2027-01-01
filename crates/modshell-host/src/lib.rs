@@ -30,7 +30,7 @@ pub use error::HostError;
 pub use modshell_abi::commands::StandardCommand;
 pub use modshell_abi::dialogs::FileFilter;
 pub use modshell_abi::status_line::NoticeLevel;
-pub use modshell_rules::{Dialog, DialogChoice, DialogContent, Notice, Task};
+pub use modshell_rules::{ContextMenu, Dialog, DialogChoice, DialogContent, Notice, Task};
 pub use module::Module;
 pub use panel::{Panel, SLOW_FRAME};
 pub use state::StateDir;

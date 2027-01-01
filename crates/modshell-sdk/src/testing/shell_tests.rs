@@ -9,6 +9,7 @@ use rstest::rstest;
 
 use crate::egui::{CentralPanel, Pos2, Rect, Ui, pos2};
 use crate::status_line::{NoticeLevel, was_cancelled};
+use crate::testing::testing_tests::failure;
 use crate::testing::{DialogChoice, DialogContent, Harness};
 use crate::{
     CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
@@ -17,11 +18,14 @@ use crate::{
 
 const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 1,
     "requires": [{ "service": "peer.words", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.0" },
-        { "service": "shell.dialogs", "version": "^1.0" }, { "service": "shell.status", "version": "^1.0" }],
+        { "service": "shell.dialogs", "version": "^1.0" }, { "service": "shell.status", "version": "^1.0" },
+        { "service": "shell.menus", "version": "^1.0" }],
     "provides": [{ "service": "test.store", "version": "1.0.0" }],
     "contributes": {
         "commands": [{ "id": "test.ask", "title": "Ask" }, { "id": "test.task", "title": "Work" },
-            { "id": "test.other", "title": "Other" }, { "id": "test.needy", "title": "Needy", "needs": "a.b" }],
+            { "id": "test.other", "title": "Other" }, { "id": "test.needy", "title": "Needy", "needs": "a.b" },
+            { "id": "test.select", "title": "Select" }],
+        "context_menus": [{ "kind": "a.b", "command": "test.needy" }, { "kind": "a.b", "command": "test.ask" }],
         "panels": [{ "id": "test.main", "title": "Main" }, { "id": "test.copy", "title": "Copy", "many": true }] } }"#;
 const MAIN: &str = "test.main";
 /// Things can be dragged out of here.
@@ -60,6 +64,10 @@ impl UiModule for Module {
             host.start_drag("One thing", &[item("a.b")]).unwrap();
             assert_eq!(host.start_drag("Two", &[]), Err(CallError::Busy));
         }
+        if ui.input(|input| input.pointer.secondary_clicked()) {
+            let shown = host.show_context_menu();
+            self.see(format!("menu: {shown:?}"));
+        }
         match host.drop_zone(TARGET, &["a.b"]) {
             DropZone::Empty => {}
             DropZone::Hovered => self.see("hovered"),
@@ -71,6 +79,7 @@ impl UiModule for Module {
     fn command(&mut self, command_id: &str, host: &Host) {
         match command_id {
             "test.ask" => self.dialog = host.ask("Sure?", "Really?", &["Yes", "No"]).ok(),
+            "test.select" => host.set_selection(&[item("a.b")]).unwrap(),
             "test.task" => {
                 let task = host.start_task("Working", true).unwrap();
                 host.update_task(task, "half", Some(0.5)).unwrap();
@@ -375,4 +384,75 @@ fn new____service_of_the_shell_in_another_version____is_refused() {
     );
 
     assert!(fails(|| drop(Harness::<Module>::new(&manifest))));
+}
+
+#[test]
+fn right_click____own_selection____opens_a_menu_to_choose_from() {
+    let mut test = harness();
+    test.panel(MAIN).right_click_at(pos2(400.0, 300.0));
+    assert!(test.panel(MAIN).shows("menu: Err(NotSelected)"));
+    assert_eq!(test.menu(), None);
+    test.command("test.select");
+
+    test.panel(MAIN).right_click_at(pos2(400.0, 300.0));
+    assert!(test.panel(MAIN).shows("menu: Ok(())"));
+    assert_eq!(test.menu().unwrap(), ["test.needy", "test.ask"]);
+    test.choose("test.ask");
+
+    assert_eq!(test.menu(), None);
+    assert_eq!(test.dialog().unwrap().title, "Sure?");
+}
+
+#[test]
+fn menu____open____closes_without_a_choice() {
+    let mut test = harness();
+    test.command("test.select");
+    let right_click = |test: &mut Harness<Module>| {
+        test.panel(MAIN).right_click_at(pos2(400.0, 300.0));
+        assert!(test.menu().is_some());
+    };
+
+    right_click(&mut test);
+    test.close_menu();
+    assert_eq!(test.menu(), None);
+
+    right_click(&mut test);
+    test.panel(MAIN).click_at(pos2(400.0, 300.0));
+    assert_eq!(test.menu(), None);
+
+    right_click(&mut test);
+    test.select(&[item("a.b")]);
+    assert_eq!(test.menu(), None);
+}
+
+#[rstest]
+#[case::nothing_open(false, "no menu is open")]
+#[case::not_in_it(
+    true,
+    r#"there is no "test.task" in the menu, but ["test.needy", "test.ask"]"#
+)]
+fn choose____not_possible____is_refused(#[case] is_open: bool, #[case] expected: &str) {
+    let mut test = harness();
+    if is_open {
+        test.command("test.select");
+        test.panel(MAIN).right_click_at(pos2(400.0, 300.0));
+    }
+
+    let failure = failure(|| test.choose("test.task"));
+
+    assert!(failure.contains(expected), "{failure}");
+}
+
+#[test]
+fn type_text____menu_is_open____is_refused() {
+    let mut test = harness();
+    test.command("test.select");
+    test.panel(MAIN).right_click_at(pos2(400.0, 300.0));
+
+    let failure = failure(|| test.panel(MAIN).type_text("a"));
+
+    assert!(
+        failure.contains("the menu has the keyboard focus"),
+        "{failure}"
+    );
 }

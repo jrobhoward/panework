@@ -18,6 +18,8 @@ struct Stand {
 impl Stage for Stand {
     fn act(&mut self, step: Step) {
         match step {
+            Step::RightClick => self.test.panel(MAIN).right_click_at(pos2(400.0, 300.0)),
+            Step::CloseMenu => self.test.close_menu(),
             Step::CallItself(id) => self.test.panel(id).click("Call itself"),
             Step::Drag => {
                 let middle = pos2(400.0, 300.0);
@@ -69,6 +71,7 @@ impl Stage for Stand {
                 "true".to_owned()
             }
             See::HasSelection => (!self.test.selection().is_empty()).to_string(),
+            See::Menu => self.test.menu().unwrap_or_default().join(", "),
             See::Dialog => self.test.dialog().map_or_else(String::new, |dialog| {
                 let about = match &dialog.content {
                     DialogContent::Question { buttons, .. } => buttons.join(", "),

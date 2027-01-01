@@ -6,7 +6,8 @@
   "requires": [
     { "service": "shell.dialogs", "version": "^1.0" },
     { "service": "shell.status", "version": "^1.0" },
-    { "service": "shell.commands", "version": "^1.0" }
+    { "service": "shell.commands", "version": "^1.0" },
+    { "service": "shell.menus", "version": "^1.0" }
   ],
   "contributes": {
     "commands": [
@@ -16,6 +17,7 @@
       { "id": "crashy.ask", "title": "Ask something", "panel": "crashy.main" },
       { "id": "crashy.open-file", "title": "Choose a file", "panel": "crashy.main" },
       { "id": "crashy.work", "title": "Work for 10 seconds", "panel": "crashy.main" },
+      { "id": "crashy.select", "title": "Select a text", "panel": "crashy.main" },
       { "id": "crashy.notify", "title": "Notify" },
       { "id": "crashy.warn", "title": "Warn" },
       { "id": "crashy.show-settings", "title": "Show settings" }
@@ -27,9 +29,14 @@
       { "path": "Tools/Let the test module ask something", "command": "crashy.ask" },
       { "path": "Tools/Let the test module choose a file…", "command": "crashy.open-file" },
       { "path": "Tools/Let the test module work for 10 seconds", "command": "crashy.work" },
+      { "path": "Tools/Let the test module select a text", "command": "crashy.select" },
       { "path": "Tools/Let the test module notify", "command": "crashy.notify" },
       { "path": "Tools/Let the test module warn", "command": "crashy.warn" },
       { "path": "Tools/Let the test module open its settings", "command": "crashy.show-settings" }
+    ],
+    "context_menus": [
+      { "kind": "crashy.text", "command": "crashy.notify" },
+      { "kind": "crashy.text", "command": "crashy.panic" }
     ],
     "panels": [{ "id": "crashy.main", "title": "Crashy", "dock": "bottom" }],
     "settings": [{ "id": "crashy.settings", "title": "Test module" }]

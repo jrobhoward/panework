@@ -157,6 +157,7 @@ from unifying their dependencies with the shell's.
       { "id": "search.open", "title": "Search notes", "panel": "search.results", "shortcut": "Mod+Shift+F" }
     ],
     "menus": [{ "path": "Edit/Search notes", "command": "search.open" }],
+    "context_menus": [{ "kind": "notes.note", "command": "search.open" }],
     "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }],
     "settings": [{ "id": "search.settings", "title": "Search" }]
   }
@@ -183,6 +184,9 @@ Rules:
   cases the command works without a shortcut, and the Problems menu says why.
 - The shell takes shortcuts out of the input before a panel sees it. While the shell asks whether to save, they do
   nothing. Holding the keys down runs the command once.
+- `context_menus` puts commands of the module into the menu for a kind of item, which can belong to another module. The
+  entry has the title of the command. A shell that does not know the list ignores it. Section 5.6 says how such a menu
+  opens.
 - `dock` is `center` (the default), `left`, `right` or `bottom`. `open` says whether the panel is open
   when the shell starts, which loads the module; the default is no. The View menu lists all panels that exist once.
 - `"many": true` says that a panel can be open several times. Its module opens the copies, for example when it runs a
@@ -412,6 +416,23 @@ closed the dialog without a choice.
   The panel then gets the focus back.
 - Holding the keys down repeats Undo and Redo, but not the others.
 - If a panel can't be saved, a notification says why.
+
+`shell.menus`, version 1.0, for the menu that a right click opens:
+
+| Method | Called with | Request | Answer |
+|---|---|---|---|
+| `show` | `call_service` | empty | none |
+
+- The menu is for what is selected. A module first selects the item under the pointer, and then calls `show`. The menu
+  has the commands that the `context_menus` of all manifests list for the kinds of the selected items: those of this
+  module first, then those of the others, with a line between modules. If there are none, no menu opens.
+- The shell draws it, at the pointer and above all panels, so it can reach beyond the panel. An item whose command can't
+  run at the moment is disabled, as in the other menus.
+- `show` is refused if no panel of the module is being drawn, if the user has not pressed or released a button of the
+  mouse in that panel in this frame, or if the selection comes from another module. So a module that asks in every frame
+  can't keep a menu open that the user wants to close.
+- The menu closes if something else is selected, since its commands would be for that. It also closes if the module of
+  the panel fails.
 
 ### 5.7 Menus and commands without the mouse
 
@@ -1027,8 +1048,9 @@ with the reason, like for any other service. Nothing else here concerns modules.
       the menu for a kind. A module selects the item under the pointer and asks `shell.menus` for the menu. The shell
       draws it above all panels, so it is not cut off, with the entries of all modules. Shift+F10, which is already
       kept free, opens it from the keyboard. `tags` and `notes` use it.
-- [ ] Wrong use, in `modshell-rules` and the steps of `crashy`: a menu without a selection, for a panel that can't be
-      seen, or again in every frame; a command that does not exist. The harness can open menus.
+- [x] Wrong use, in `modshell-rules` and the steps of `crashy`: a menu without a selection, for a panel that can't be
+      seen, or again in every frame; a command that does not exist, which makes the manifest invalid. The harness can
+      open menus.
 
 **Gate:** on Linux, in a window that a person looks at. With the window across two monitors, a chart floating on the
 second one and the alarms in the strip, all of it is there again after a restart. The same with the window maximized. A

@@ -35,6 +35,7 @@ mod drag;
 mod error;
 mod host;
 mod input;
+mod menus;
 mod output;
 mod panel;
 mod plugin;

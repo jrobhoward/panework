@@ -10,6 +10,7 @@ use std::fmt::Debug;
 use modshell_abi::commands::{self, AvailableCommands, PanelCommand, StandardCommand};
 use modshell_abi::cursor;
 use modshell_abi::dialogs::{self, FileFilter, OpenFile, Question, SaveFile};
+use modshell_abi::menus;
 use modshell_abi::message::{
     self, Answer, AnswerResult, CommandRequest, Drag, DragEnd, DragStart, PanelRequest, PanelState,
     Request, Selection, SelectionItem, ServiceChange, ServiceRequest,
@@ -422,6 +423,15 @@ fn commands____encoded____have_pinned_bytes() {
     assert_eq!(commands::SET_AVAILABLE, "set_available");
     assert_encoding(&available, b"\x01p\x03\x00\x01\x02");
     assert_encoding(&command, b"\x01p\x02");
+}
+
+#[test]
+fn menus____encoded____have_pinned_bytes() {
+    assert_eq!(menus::SERVICE, "shell.menus");
+    assert_eq!(menus::VERSION, [1, 0, 0]);
+    assert_eq!(menus::SHOW, "show");
+    // The request and the answer.
+    assert_encoding(&(), b"");
 }
 
 #[test]

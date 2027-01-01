@@ -2,6 +2,7 @@
 
 use modshell_abi::message::Drag;
 use modshell_abi::{FrameIn, UiEvent, button, modifier, scroll_unit};
+use modshell_rules::{Drawing, is_click};
 
 use super::screen::{Screen, Widget};
 use super::{FRAME, Harness};
@@ -74,7 +75,9 @@ impl<M: UiModule> Harness<M> {
 
     /// Like [`Harness::draw`], while something is dragged over the panel.
     fn draw_with(&mut self, panel_id: &str, events: Vec<UiEvent>, drag: Option<Drag>) -> bool {
-        let is_focused = self.focus.as_deref() == Some(panel_id);
+        // A menu takes the focus, and gives it back.
+        let has_menu = self.shell.context_menus.get().is_some();
+        let is_focused = self.focus.as_deref() == Some(panel_id) && !has_menu;
         let view = self.views.get_mut(panel_id).expect("the panel is not open");
         let redraws = self.shell.redraws();
         let has_events = !events.is_empty();
@@ -100,12 +103,16 @@ impl<M: UiModule> Harness<M> {
             max_texture_side: 4096,
             events,
         };
+        let drawing = Drawing {
+            panel_id: panel_id.to_owned(),
+            was_clicked: input.events.iter().any(is_click),
+        };
         let (module, host) = (&mut self.module, &self.host);
         drag::set(drag.clone());
         self.shell.accepts.set(false);
-        self.shell.is_drawing.set(true);
+        self.shell.drawing.replace(Some(drawing));
         let output = view.context.draw(input, |ui| module.ui(panel_id, ui, host));
-        self.shell.is_drawing.set(false);
+        self.shell.drawing.replace(None);
         // It was for this frame only.
         drag::set(None);
         view.screen = Screen::new(&output);
@@ -256,7 +263,29 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
     ///
     /// Panics if the place is outside of the panel.
     pub fn click_at(&mut self, place: Pos2) {
-        self.press(place, 1);
+        self.press(place, button::PRIMARY, 1);
+    }
+
+    /// Clicks on the widget with this name, with the other button of the mouse. See [`TestPanel::widget`].
+    ///
+    /// If the module then asks for a menu with [`Host::show_context_menu`](crate::Host::show_context_menu), the
+    /// commands are in [`Harness::menu`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is none that can be seen, or more than one.
+    pub fn right_click(&mut self, name: &str) {
+        let place = self.widget(name).rect.center();
+        self.right_click_at(place);
+    }
+
+    /// Clicks with the other button of the mouse at a place in the panel, in points from its corner.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the place is outside of the panel.
+    pub fn right_click_at(&mut self, place: Pos2) {
+        self.press(place, button::SECONDARY, 1);
     }
 
     /// Clicks twice on the widget with this name. See [`TestPanel::widget`].
@@ -266,25 +295,27 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
     /// Panics if there is none that can be seen, or more than one.
     pub fn double_click(&mut self, name: &str) {
         let place = self.widget(name).rect.center();
-        self.press(place, 2);
+        self.press(place, button::PRIMARY, 2);
     }
 
-    fn press(&mut self, place: Pos2, times: usize) {
+    fn press(&mut self, place: Pos2, button: u8, times: usize) {
         self.harness.time += PAUSE;
         self.hover_at(place);
+        // It is beside the menu, if one is open.
+        self.harness.shell.context_menus.close();
         // As in the shell, it gets the focus with the click.
         self.harness.focus = Some(self.id.clone());
         for _ in 0..times {
-            self.button(place, true);
-            self.button(place, false);
+            self.button(place, button, true);
+            self.button(place, button, false);
         }
         self.harness.settle();
     }
 
-    fn button(&mut self, place: Pos2, pressed: bool) {
+    fn button(&mut self, place: Pos2, button: u8, pressed: bool) {
         self.step(vec![UiEvent::PointerButton {
             pos: place.into(),
-            button: button::PRIMARY,
+            button,
             pressed,
             modifiers: self.harness.modifiers,
         }]);
@@ -350,7 +381,7 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
         self.harness.time += PAUSE;
         self.hover_at(from);
         self.harness.focus = Some(self.id.clone());
-        self.button(from, true);
+        self.button(from, button::PRIMARY, true);
         for frame in 1..=DRAG_FRAMES {
             let place = from.lerp(to, f32::from(frame) / f32::from(DRAG_FRAMES));
             self.step_over(vec![UiEvent::PointerMoved(place.into())], place);
@@ -514,6 +545,8 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
             "the panel {} does not have the keyboard focus",
             self.id
         );
+        let menu = self.harness.menu();
+        assert!(menu.is_none(), "the menu has the keyboard focus");
     }
 
     /// Goes on by one frame with this input.

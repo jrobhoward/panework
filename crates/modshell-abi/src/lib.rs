@@ -16,6 +16,7 @@ pub mod dialogs;
 mod error;
 mod frame;
 mod host_api;
+pub mod menus;
 pub mod message;
 pub mod status_line;
 

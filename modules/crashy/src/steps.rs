@@ -5,7 +5,8 @@
 /// The module that is tested.
 pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
     "requires": [{ "service": "peer.relay", "version": "^1" }, { "service": "shell.dialogs", "version": "^1.0" },
-        { "service": "shell.status", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.0" }],
+        { "service": "shell.status", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.0" },
+        { "service": "shell.menus", "version": "^1.0" }],
     "contributes": {
         "commands": [
             { "id": "crashy.panic", "title": "T" }, { "id": "a.drag-other", "title": "T" },
@@ -25,7 +26,10 @@ pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version"
             { "id": "a.offer-copy", "title": "T" }, { "id": "a.offer-other", "title": "T" },
             { "id": "a.open-copy", "title": "T" }, { "id": "a.show-copy", "title": "T" },
             { "id": "a.show-other", "title": "T" }, { "id": "a.show-settings", "title": "T" },
-            { "id": "a.modify", "title": "T" }, { "id": "a.reload", "title": "T" }],
+            { "id": "a.modify", "title": "T" }, { "id": "a.reload", "title": "T" },
+            { "id": "a.show-menu", "title": "T" }, { "id": "a.keep-menu", "title": "T" }],
+        "context_menus": [{ "kind": "crashy.text", "command": "a.needy" },
+            { "kind": "crashy.text", "command": "a.ask" }],
         "panels": [{ "id": "a.main", "title": "Main" }, { "id": "a.copies", "title": "Copy", "many": true }],
         "settings": [{ "id": "a.settings", "title": "Settings" }] } }"#;
 
@@ -56,6 +60,10 @@ pub(crate) enum Step {
     Save(&'static str),
     /// The user closes a panel.
     Close(&'static str),
+    /// The user clicks into the middle of the panel `a.main` with the other button of the mouse.
+    RightClick,
+    /// The user closes the menu.
+    CloseMenu,
     /// The user clicks "Call itself" in a panel.
     CallItself(&'static str),
     /// The user drags "Drag me" in the panel `a.main` to its middle.
@@ -71,6 +79,8 @@ pub(crate) enum Step {
 pub(crate) enum See {
     /// Whether a text is selected.
     HasSelection,
+    /// The commands in the menu for what is selected, by ID.
+    Menu,
     /// The title of the dialog, and its buttons or the name of the file.
     Dialog,
     Status,
@@ -124,6 +134,7 @@ const fn see(what: See, expected: &'static str) -> Entry {
 }
 
 const COPY: &str = "a.copies#1";
+const NOT_SELECTED: &str = "nothing suitable is selected";
 const FAILED: &str = "the other module failed";
 const NOT_FOUND: &str = "not found";
 
@@ -163,6 +174,30 @@ const STEPS: &[Entry] = &[
     see(See::HasSelection, "true"),
     act(Step::Deselect, "selected [], number 3"),
     see(See::HasSelection, "false"),
+    // Menus for what is selected.
+    act(Step::RightClick, NOT_SELECTED),
+    act(Step::Select, r#"selected ["crashy.text"], number 4"#),
+    act(Step::RightClick, NOT_SELECTED),
+    see(See::Menu, ""),
+    act(Step::Run("select"), "done"),
+    act(Step::Run("show-menu"), NOT_FOUND),
+    act(Step::RightClick, "done"),
+    see(See::Menu, "a.needy, a.ask"),
+    act(Step::CloseMenu, "done"),
+    see(See::Menu, ""),
+    act(Step::RightClick, "done"),
+    act(Step::Select, r#"selected ["crashy.text"], number 5"#),
+    see(See::Menu, ""),
+    act(Step::Run("select"), "done"),
+    // A module that asks again and again gets no menu without a click, so it can be closed.
+    act(Step::Run("keep-menu"), FAILED),
+    see(See::Menu, ""),
+    act(Step::RightClick, FAILED),
+    see(See::Menu, "a.needy, a.ask"),
+    act(Step::CloseMenu, FAILED),
+    see(See::Menu, ""),
+    act(Step::Run("keep-menu"), FAILED),
+    act(Step::Run("deselect"), "done"),
     // Dialogs.
     act(Step::Run("call-dialogs"), FAILED),
     see(See::Dialog, ""),

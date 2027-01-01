@@ -4,6 +4,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::c_void;
+use std::iter;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -12,12 +13,12 @@ use std::thread::{self, ThreadId};
 use modshell_abi::commands::{AvailableCommands, SET_AVAILABLE};
 use modshell_abi::message::{Answer, AnswerResult, DragStart, PanelState, Request, ServiceRequest};
 use modshell_abi::{
-    ABI_VERSION, Canvas, HostApi, Sink, commands, decode, dialogs, status, status_line,
+    ABI_VERSION, Canvas, HostApi, Sink, commands, decode, dialogs, menus, status, status_line,
 };
 use modshell_manifest::{Command, ModuleManifest, PanelInfo};
 use modshell_rules::{
-    Dialogs, Outcome, PanelStates, Provider, Requests, Selected, StatusLine, over, read_drag,
-    shell_services,
+    ContextMenus, Dialogs, Drawing, Outcome, PanelStates, Provider, Requests, Selected, StatusLine,
+    over, read_drag, shell_services,
 };
 
 use crate::ServiceError;
@@ -55,6 +56,7 @@ pub(super) struct Shell {
     pub(super) dialogs: Dialogs,
     pub(super) status_line: StatusLine,
     pub(super) selected: Selected,
+    pub(super) context_menus: ContextMenus,
     /// Services of the module that it says have changed.
     pub(super) changed: RefCell<BTreeSet<String>>,
     /// Commands of other modules, and the ones that the module has run.
@@ -62,8 +64,8 @@ pub(super) struct Shell {
     pub(super) commands_run: RefCell<Vec<String>>,
     /// Panels to show, in the order of the calls.
     to_show: RefCell<Vec<String>>,
-    /// Whether the module is drawing a panel.
-    pub(super) is_drawing: Cell<bool>,
+    /// The panel that the module is drawing.
+    pub(super) drawing: RefCell<Option<Drawing>>,
     /// Whether it accepts what is dragged over that panel.
     pub(super) accepts: Cell<bool>,
     /// What it drags out of a panel.
@@ -90,11 +92,12 @@ impl Shell {
             dialogs: Dialogs::default(),
             status_line: StatusLine::default(),
             selected: Selected::default(),
+            context_menus: ContextMenus::default(),
             changed: RefCell::default(),
             known_commands: RefCell::default(),
             commands_run: RefCell::default(),
             to_show: RefCell::default(),
-            is_drawing: Cell::new(false),
+            drawing: RefCell::default(),
             accepts: Cell::new(false),
             drag: RefCell::default(),
             panic: RefCell::default(),
@@ -230,6 +233,7 @@ impl Shell {
         match call.service.as_str() {
             dialogs::SERVICE => Err(status::PROVIDER_FAILED),
             commands::SERVICE => self.set_commands(&call).map(|()| Vec::new()),
+            menus::SERVICE => self.show_menu(&call).map(|()| Vec::new()),
             status_line::SERVICE => self.call_status(&call).map(|()| Vec::new()),
             // Without a stand-in, the service looks as if its module had failed.
             _ => match self.ask(&call) {
@@ -318,13 +322,30 @@ impl Shell {
 
     fn set_selection(&self, selection: Option<&[u8]>) -> Result<(), i32> {
         let selection = selection.ok_or(status::INTERNAL)?;
-        let result = self.selected.set(MODULE, selection);
-        result.map(drop).map_err(|_| status::INTERNAL)
+        self.select(MODULE, selection)
+    }
+
+    /// Selects something in the module, or in another one.
+    pub(super) fn select(&self, module: usize, selection: &[u8]) -> Result<(), i32> {
+        let result = self.selected.set(module, selection);
+        if result.map_err(|_| status::INTERNAL)? {
+            self.context_menus.close();
+        }
+        Ok(())
+    }
+
+    fn show_menu(&self, call: &ServiceRequest) -> Result<(), i32> {
+        let drawing = self.drawing.borrow().clone();
+        // The commands of other modules are not known here.
+        let manifests = iter::once(&self.manifest);
+        let menus = &self.context_menus;
+        let result = menus.call(MODULE, call, drawing, &self.selected, manifests);
+        result.map(drop).map_err(|refusal| refusal.code)
     }
 
     fn start_drag(&self, drag: Option<&[u8]>) -> Result<(), i32> {
         let new = read_drag(drag.ok_or(status::INTERNAL)?).map_err(|_| status::INTERNAL)?;
-        if !self.is_drawing.get() {
+        if self.drawing.borrow().is_none() {
             return Err(status::NOT_FOUND);
         }
         let mut drag = self.drag.borrow_mut();
@@ -336,7 +357,7 @@ impl Shell {
     }
 
     fn accept_drop(&self) -> Result<(), i32> {
-        if !self.is_drawing.get() {
+        if self.drawing.borrow().is_none() {
             return Err(status::NOT_FOUND);
         }
         self.accepts.set(true);

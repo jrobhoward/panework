@@ -135,7 +135,7 @@ fn harness() -> Harness<Module> {
 }
 
 /// The message of the panic in `step`.
-fn failure<T>(step: impl FnOnce() -> T) -> String {
+pub(super) fn failure<T>(step: impl FnOnce() -> T) -> String {
     let panic = catch_unwind(AssertUnwindSafe(step)).err().unwrap();
     match panic.downcast::<String>() {
         Ok(message) => *message,

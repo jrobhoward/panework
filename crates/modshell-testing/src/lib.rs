@@ -222,6 +222,17 @@ pub fn button(pos: Pos2, pressed: bool) -> Event {
     }
 }
 
+/// A press or release of the button that opens menus.
+#[must_use]
+pub fn secondary_button(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
 /// The events of a click, one for each frame. egui finds the widget under the pointer from the frame
 /// before, so the pointer moves there first.
 #[must_use]

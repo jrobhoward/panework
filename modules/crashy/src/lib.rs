@@ -13,6 +13,8 @@
 //! - `select` selects a text, and `select-fatal` one that makes other instances panic. `deselect` selects
 //!   nothing.
 //! - `delete-note` selects note 1 of the module `notes`, and has it deleted at once.
+//! - `show-menu` asks for the menu for what is selected, which is refused. `keep-menu` makes the panels ask for it in
+//!   every frame, until it is run again. A right click in a panel opens it, if this module has selected something.
 //! - `run-needy` runs the command `peer.needy`. `needy` does nothing.
 //! - `panic-on-drop` makes it panic when something is dropped on its panel.
 //! - `drag-other` changes the kind of what can be dragged to one that no module accepts.
@@ -81,6 +83,7 @@ struct Crashy {
     slow: bool,
     panic_on_drop: bool,
     drag_other: bool,
+    keep_menu: bool,
     show_picture: bool,
     /// The copy of a panel that was opened last.
     copy: String,
@@ -149,7 +152,11 @@ impl UiModule for Crashy {
                 }
                 _ => {}
             }
-            if self.animate {
+            let was_clicked = ui.input(|input| input.pointer.secondary_clicked());
+            if was_clicked || self.keep_menu {
+                self.answer = answer(host.show_context_menu().map(|()| Vec::new()));
+            }
+            if self.animate || self.keep_menu {
                 ui.ctx().request_repaint();
             }
             if self.slow {
@@ -192,6 +199,8 @@ impl UiModule for Crashy {
             Some("deselect") => host.set_selection(&[]).map(|()| Vec::new()),
             Some("delete-note") => select(host, "notes.note", "1")
                 .and_then(|_| host.run_command("notes.delete").map(|()| Vec::new())),
+            Some("show-menu") => host.show_context_menu().map(|()| Vec::new()),
+            Some("keep-menu") => return self.keep_menu = !self.keep_menu,
             Some("run-needy") => host.run_command("peer.needy").map(|()| Vec::new()),
             Some("peer-refuse") => host.call_service(PEER, "refuse", b""),
             Some("peer-panic") => host.call_service(PEER, "panic", b""),
