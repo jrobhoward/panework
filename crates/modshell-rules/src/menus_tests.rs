@@ -20,7 +20,9 @@ fn manifests() -> Vec<ModuleManifest> {
             "context_menus": [{ "kind": "text", "command": "b.one" }] } }"#,
         r#"{ "manifest_version": 1, "id": "c", "version": "1.0.0", "abi": 1, "contributes": {
             "commands": [{ "id": "c.one", "title": "One", "needs": "other" }],
-            "context_menus": [{ "kind": "note", "command": "c.one" }] } }"#,
+            "context_menus": [{ "kind": "note", "command": "c.one" }],
+            "properties": [{ "id": "c.page", "kind": "text", "title": "Text" },
+                { "id": "c.picture", "kind": "picture", "title": "Picture" }] } }"#,
     ];
     let modules = modules.iter();
     modules
@@ -178,4 +180,22 @@ proptest! {
 
         assert_eq!(result.unwrap_err().code, status::PROVIDER_FAILED);
     }
+}
+
+#[rstest]
+#[case::beside_commands(&["text"], 2, true)]
+#[case::only_commands(&["note"], 2, false)]
+#[case::nothing_else(&["picture"], 0, true)]
+fn call____page_with_properties____menu_leads_to_it(
+    #[case] kinds: &[&str],
+    #[case] expected_groups: usize,
+    #[case] expected: bool,
+) {
+    let menus = ContextMenus::default();
+
+    assert_eq!(show(&menus, kinds), Ok(true));
+
+    let menu = menus.get().unwrap();
+    assert_eq!(menu.groups.len(), expected_groups);
+    assert_eq!(menu.has_properties, expected);
 }

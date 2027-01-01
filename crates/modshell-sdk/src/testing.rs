@@ -49,7 +49,7 @@ use modshell_abi::message::{Answer, AnswerResult, Request, Selection};
 use modshell_abi::{ABI_VERSION, encode};
 use modshell_manifest::{ModuleManifest, resolve};
 pub use modshell_rules::{Dialog, DialogChoice, DialogContent, Notice, Task};
-use modshell_rules::{Provider, shell_services};
+use modshell_rules::{Provider, properties_pages, shell_services};
 
 use self::panel::View;
 pub use self::panel::{Dragged, TestPanel};
@@ -394,7 +394,7 @@ impl<M: UiModule> Harness<M> {
 
     /// The commands of this module in the menu that [`Host::show_context_menu`] has opened, by ID. `None` if no menu is
     /// open. Those of other modules are not known here. So with an item that only they have commands for, no menu
-    /// opens.
+    /// opens. If the module has a page with properties for the item, the menu of the shell has an entry for that too.
     #[must_use]
     pub fn menu(&self) -> Option<Vec<String>> {
         let menu = self.shell.context_menus.get()?;
@@ -422,7 +422,16 @@ impl<M: UiModule> Harness<M> {
         self.settle();
     }
 
-    /// Whether a panel or settings page is open, for example after a call of [`Host::show_panel`].
+    /// The pages with properties that this module has for what is selected, by ID. The shell shows one of them if its
+    /// panel with properties is open. [`Harness::panel`] shows one here.
+    #[must_use]
+    pub fn properties_pages(&self) -> Vec<String> {
+        let manifest = &self.shell.manifest;
+        let pages = properties_pages(&self.shell.selected, std::iter::once(manifest));
+        pages.into_iter().map(|page| page.id.clone()).collect()
+    }
+
+    /// Whether a panel or page is open, for example after a call of [`Host::show_panel`].
     #[must_use]
     pub fn is_open(&self, panel_id: &str) -> bool {
         let view = self.views.get(panel_id);
@@ -466,7 +475,7 @@ impl<M: UiModule> Harness<M> {
         self.settle();
     }
 
-    /// A panel or settings page of the module. It is opened if it was not open yet, also if it is a copy such as
+    /// A panel or page of the module. It is opened if it was not open yet, also if it is a copy such as
     /// `trend.chart#1`: that is what the shell does after a restart.
     ///
     /// # Panics
@@ -484,7 +493,7 @@ impl<M: UiModule> Harness<M> {
         let is_panel = self.shell.panel(panel_id).is_some();
         assert!(
             is_panel || self.shell.has_page(panel_id),
-            "the manifest has no panel or settings page {panel_id:?}"
+            "the manifest has no panel or page {panel_id:?}"
         );
         if is_panel && !self.shell.panel_states.contains(panel_id) {
             self.shell.panel_states.restore(panel_id, "");

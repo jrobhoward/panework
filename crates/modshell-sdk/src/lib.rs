@@ -75,11 +75,15 @@ pub use wgpu_31 as wgpu;
 ///
 /// One value is created when the shell attaches the module. All methods run on the shell's UI thread.
 pub trait UiModule: Default + 'static {
-    /// Draws one frame of a panel, or of a settings page. The IDs of both are in the module's manifest.
+    /// Draws one frame of a panel, or of a page with settings or properties. The module's manifest has the IDs of all.
     ///
     /// The shell shows settings pages in its window with options. There is no OK or Cancel for them: use a change at
     /// once, and keep it with [`UiModule::save_state`]. If something has to be confirmed, such as a connection, give the
     /// page a button for it. A page can't be marked as modified, and offers no standard commands.
+    ///
+    /// The shell shows a page with properties in its panel with properties, while an item of its kind is selected. The
+    /// module knows that item from [`UiModule::selection_changed`], or has selected it itself. Otherwise, the
+    /// same holds as for settings.
     ///
     /// `ui` covers the whole panel and has no background or margin: wrap the content in an
     /// [`egui::CentralPanel`]. Each panel has its own [`egui::Context`].

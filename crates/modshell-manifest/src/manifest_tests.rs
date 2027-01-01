@@ -23,7 +23,8 @@ fn valid() -> Value {
             "menus": [{ "path": "Edit/Find", "command": "search.open" }],
             "context_menus": [{ "kind": "notes.note", "command": "search.open" }],
             "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }],
-            "settings": [{ "id": "search.settings", "title": "Search" }]
+            "settings": [{ "id": "search.settings", "title": "Search" }],
+            "properties": [{ "id": "search.note", "kind": "notes.note", "title": "Found" }]
         }
     })
 }
@@ -50,6 +51,9 @@ fn parse____valid____returns_contents() {
     assert_eq!(contributes.context_menus[0].command, "search.open");
     assert_eq!(contributes.settings[0].id, "search.settings");
     assert_eq!(contributes.settings[0].title, "Search");
+    assert_eq!(contributes.properties[0].id, "search.note");
+    assert_eq!(contributes.properties[0].kind, "notes.note");
+    assert_eq!(contributes.properties[0].title, "Found");
 }
 
 #[test]
@@ -115,6 +119,13 @@ fn parse____later_format____names_the_version() {
     "/contributes/context_menus",
     json!([{ "kind": "k", "command": "search.open" }, { "kind": "k", "command": "search.open" }]),
     "listed twice in the menu for k"
+)]
+#[case::properties_of_nothing("/contributes/properties/0/kind", json!("a b"), "item ID")]
+#[case::properties_without_title("/contributes/properties/0/title", json!(" "), "title")]
+#[case::properties_with_the_id_of_a_settings_page(
+    "/contributes/properties/0/id",
+    json!("search.settings"),
+    "listed twice"
 )]
 #[case::bad_version("/version", json!("one"), "can't be read")]
 #[case::unknown_dock("/contributes/panels/0/dock", json!("top"), "can't be read")]

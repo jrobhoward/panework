@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use egui::Context;
 use egui_wgpu::RenderState;
-use modshell_manifest::{ModuleManifest, PanelInfo, Resolution, resolve};
+use modshell_manifest::{ModuleManifest, PanelInfo, PropertiesPage, Resolution, resolve};
 use modshell_rules::shell_services;
 use rustbridge_bundle::BUNDLE_EXTENSION;
 use tracing::{info, warn};
@@ -234,8 +234,9 @@ impl Catalogue {
         Ok(Panel::new(self.registry.activate(index)?, panel_id))
     }
 
-    /// Creates a settings page, and loads its module if needed. Call it once for each page that a manifest lists. The
-    /// module draws it like a panel, but it has no title of its own, no unsaved changes and no standard commands.
+    /// Creates a page with settings or properties, and loads its module if needed. Call it once for each page that a
+    /// manifest lists. The module draws it like a panel, but it has no title of its own, no unsaved changes and no
+    /// standard commands.
     ///
     /// # Errors
     ///
@@ -244,6 +245,13 @@ impl Catalogue {
         let index = self.registry.find_page(page_id);
         let index = index.ok_or_else(|| HostError::UnknownPanel(page_id.to_owned()))?;
         Ok(Panel::new(self.registry.activate(index)?, page_id))
+    }
+
+    /// The pages with properties of what is selected now. Those of the module that it is selected in come first. This
+    /// loads nothing.
+    #[must_use]
+    pub fn properties_pages(&self) -> Vec<&PropertiesPage> {
+        self.registry.properties_pages()
     }
 
     /// Whether a command exists, and what it needs is selected. This loads nothing.
@@ -264,7 +272,7 @@ impl Catalogue {
     }
 
     /// The panels that should be shown because of commands, or because a module wants that. A module can also ask for
-    /// one of its settings pages. Each request is returned once. Ask after every frame.
+    /// one of its pages. Each request is returned once. Ask after every frame.
     #[must_use]
     pub fn take_panels_to_show(&self) -> Vec<String> {
         self.registry.take_panels_to_show()
@@ -313,8 +321,8 @@ impl Catalogue {
     }
 
     /// Opens the menu for what is selected, as [`Catalogue::context_menu`], because the user wants that without the
-    /// mouse. Returns whether there is one. Nothing may be selected in this panel or settings page, or no module may
-    /// have a command for it.
+    /// mouse. Returns whether there is one. Nothing may be selected in this panel or page, or no module may have a
+    /// command or a page for it.
     pub fn open_context_menu(&self, panel_id: &str) -> bool {
         self.registry.open_context_menu(panel_id)
     }

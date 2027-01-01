@@ -38,9 +38,12 @@ fn with_panel(id: &str, panel: &str) -> (ModuleManifest, ()) {
 }
 
 fn with_page(id: &str, page: &str) -> (ModuleManifest, ()) {
+    with_contributions(id, json!({ "settings": [{ "id": page, "title": "Page" }] }))
+}
+
+fn with_contributions(id: &str, contributes: serde_json::Value) -> (ModuleManifest, ()) {
     let json = json!({
-        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 1,
-        "contributes": { "settings": [{ "id": page, "title": "Page" }] },
+        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 1, "contributes": contributes,
     });
     let manifest = ModuleManifest::parse(json.to_string().as_bytes()).unwrap();
     (manifest, ())
@@ -232,4 +235,17 @@ proptest! {
             seen.insert(manifest.id.clone());
         }
     }
+}
+
+#[test]
+fn resolve____page_with_properties_of_another_module____is_rejected() {
+    let page = json!({ "properties": [{ "id": "a.page", "kind": "note", "title": "Page" }] });
+    let modules = vec![with_page("a", "a.page"), with_contributions("b", page)];
+
+    let resolution = resolve(modules);
+
+    assert_eq!(accepted(&resolution), ["a"]);
+    let (module, reason) = &rejected(&resolution)[0];
+    assert_eq!(*module, "b");
+    assert!(reason.contains("a.page"), "{reason}");
 }

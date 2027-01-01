@@ -1,5 +1,5 @@
-//! What modshell allows its modules: requests, dialogs, tasks, notifications, titles of panels, the selection and menus
-//! for it.
+//! What modshell allows its modules: requests, dialogs, tasks, notifications, titles of panels, the selection, and
+//! menus and properties for it.
 //!
 //! The shell uses it, and so does the harness for tests of modules in `modshell-sdk`. So both refuse the same things.
 //! Nothing here draws anything or calls a module.
@@ -8,6 +8,7 @@
 mod dialogs;
 mod menus;
 mod panel_states;
+mod properties;
 mod requests;
 mod selected;
 mod status_line;
@@ -22,6 +23,7 @@ use semver::Version;
 pub use crate::dialogs::{Dialog, DialogChoice, DialogContent, Dialogs};
 pub use crate::menus::{ContextMenu, ContextMenus, Drawing, is_click};
 pub use crate::panel_states::PanelStates;
+pub use crate::properties::properties_pages;
 pub use crate::requests::{Provider, Requests};
 pub use crate::selected::{Selected, read_drag};
 pub use crate::status_line::{Notice, Outcome, Refusal, StatusLine, Task, over};

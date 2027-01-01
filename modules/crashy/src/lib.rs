@@ -30,12 +30,12 @@
 //! - `status` and `clear-status` set the text of the status line. `notify` and `warn` show a notification.
 //! - `offer` says that the panel `main` can do all standard commands, and `offer-copy` says that of the copy that was opened
 //!   last. `offer-nothing` takes the first one back. `offer-other` tries it with the panel `peer.main`, and
-//!   `offer-settings` with the settings page.
+//!   `offer-settings` with the settings page, and `offer-properties` with the page with properties.
 //! - `open-copy` opens a copy of the panel whose ID is the first part of the command ID and `copies`. The
 //!   commands that follow are for the copy that was opened last. After a restart, that is the first one.
 //! - `show-copy` shows it. `show-other` tries to show the panel `peer.main`.
 //! - `show-settings` opens the settings page `settings` of the module in the first part of the command ID. The page looks
-//!   like the panel.
+//!   like the panel. `show-properties` opens the page `properties`, which looks the same.
 //! - `modify` marks it as modified, with the title `Changed`. `reload` takes the mark away.
 //! - `save-refuse`, `save-panic` and `save-later` say what happens when the panel is to be saved the next time.
 //!   In the last case, the mark stays until `reload` is run.
@@ -248,6 +248,7 @@ impl UiModule for Crashy {
             Some("offer") => offer(host, &own_id(command_id, "main"), &ALL),
             Some("offer-nothing") => offer(host, &own_id(command_id, "main"), &[]),
             Some("offer-settings") => offer(host, &own_id(command_id, "settings"), &ALL),
+            Some("offer-properties") => offer(host, &own_id(command_id, "properties"), &ALL),
             Some("offer-copy") => offer(host, &self.copy, &ALL),
             Some("offer-other") => offer(host, "peer.main", &ALL),
             Some("open-copy") => self.open_copy(command_id, host),
@@ -255,6 +256,10 @@ impl UiModule for Crashy {
             Some("show-other") => host.show_panel("peer.main").map(|()| Vec::new()),
             Some("show-settings") => {
                 let page = own_id(command_id, "settings");
+                host.show_panel(&page).map(|()| Vec::new())
+            }
+            Some("show-properties") => {
+                let page = own_id(command_id, "properties");
                 host.show_panel(&page).map(|()| Vec::new())
             }
             Some("modify") => self.mark(host, true),

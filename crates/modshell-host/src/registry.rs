@@ -8,10 +8,10 @@ use modshell_abi::commands::{AvailableCommands, SET_AVAILABLE, StandardCommand};
 use modshell_abi::message::{Answer, PanelState, Request, ServiceRequest};
 use modshell_abi::status_line::{NewNotice, NoticeLevel};
 use modshell_abi::{Canvas, commands, decode, dialogs, encode, menus, status, status_line};
-use modshell_manifest::{Command, ModuleManifest, PanelInfo};
+use modshell_manifest::{Command, ModuleManifest, PanelInfo, PropertiesPage};
 use modshell_rules::{
     ContextMenus, DialogChoice, Dialogs, Drawing, Outcome, PanelStates, Provider, Refusal,
-    Requests, Selected, StatusLine, over, read_drag, shell_services,
+    Requests, Selected, StatusLine, over, properties_pages, read_drag, shell_services,
 };
 use tracing::{debug, warn};
 
@@ -31,7 +31,7 @@ pub(crate) struct Registry {
     pub(crate) state: Option<StateDir>,
     pub(crate) entries: Vec<Entry>,
     problems: RefCell<Vec<Problem>>,
-    /// Panels and settings pages that commands or modules want to be shown.
+    /// Panels and pages that commands or modules want to be shown.
     to_show: RefCell<Vec<String>>,
     /// Services that changed, and whose users don't know it yet.
     changed: RefCell<BTreeSet<String>>,
@@ -91,9 +91,12 @@ impl Entry {
         panels.find(|panel| panel.describes(panel_id))
     }
 
+    /// Whether it has this page, with settings or with properties.
     pub(crate) fn has_page(&self, page_id: &str) -> bool {
-        let mut pages = self.manifest.contributes.settings.iter();
-        pages.any(|page| page.id == page_id)
+        let contributes = &self.manifest.contributes;
+        let settings = contributes.settings.iter().map(|page| &page.id);
+        let mut pages = settings.chain(contributes.properties.iter().map(|page| &page.id));
+        pages.any(|id| id == page_id)
     }
 
     /// Name of the file with the module's state. The prefix avoids names that Windows reserves.
@@ -325,7 +328,7 @@ impl Registry {
         entries.find_map(|(index, entry)| Some((index, entry.panel(panel_id)?)))
     }
 
-    /// The module that a settings page belongs to, by index.
+    /// The module that a page with settings or properties belongs to, by index.
     pub(crate) fn find_page(&self, page_id: &str) -> Option<usize> {
         self.entries
             .iter()
@@ -353,7 +356,7 @@ impl Registry {
         panel.is_some_and(|panel| !panel.many || self.panel_states.contains(panel_id))
     }
 
-    /// Shows a panel or a settings page of the calling module. Returns a code from [`status`].
+    /// Shows a panel or a page of the calling module. Returns a code from [`status`].
     pub(crate) fn show_panel(&self, caller: usize, panel_id: &str) -> i32 {
         if !self.is_own_panel(caller, panel_id) && !self.entries[caller].has_page(panel_id) {
             return status::NOT_FOUND;
@@ -671,8 +674,13 @@ impl Registry {
         result
     }
 
-    /// Opens the menu for what is selected in a panel or settings page, since the user wants that. Returns whether
-    /// there is one.
+    /// The pages with properties of what is selected.
+    pub(crate) fn properties_pages(&self) -> Vec<&PropertiesPage> {
+        let manifests = self.entries.iter().map(|entry| &entry.manifest);
+        properties_pages(&self.selected, manifests)
+    }
+
+    /// Opens the menu for what is selected in a panel or page, since the user wants that. Returns whether there is one.
     pub(crate) fn open_context_menu(&self, panel_id: &str) -> bool {
         let module = self.find_panel(panel_id).map(|(index, _)| index);
         let Some(module) = module.or_else(|| self.find_page(panel_id)) else {

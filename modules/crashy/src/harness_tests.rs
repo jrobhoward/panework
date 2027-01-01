@@ -71,6 +71,7 @@ impl Stage for Stand {
                 "true".to_owned()
             }
             See::HasSelection => (!self.test.selection().is_empty()).to_string(),
+            See::Properties => self.test.properties_pages().join(", "),
             See::Menu => self.test.menu().unwrap_or_default().join(", "),
             See::Dialog => self.test.dialog().map_or_else(String::new, |dialog| {
                 let about = match &dialog.content {

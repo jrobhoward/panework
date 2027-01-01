@@ -39,6 +39,7 @@
       { "kind": "crashy.text", "command": "crashy.panic" }
     ],
     "panels": [{ "id": "crashy.main", "title": "Crashy", "dock": "bottom" }],
-    "settings": [{ "id": "crashy.settings", "title": "Test module" }]
+    "settings": [{ "id": "crashy.settings", "title": "Test module" }],
+    "properties": [{ "id": "crashy.properties", "kind": "crashy.text", "title": "Text of the test module" }]
   }
 }

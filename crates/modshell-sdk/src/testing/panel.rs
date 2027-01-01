@@ -164,7 +164,7 @@ impl<M: UiModule> Harness<M> {
     }
 }
 
-/// A panel or settings page in a test. [`Harness::panel`] returns it.
+/// A panel or page in a test. [`Harness::panel`] returns it.
 ///
 /// After each step, the harness goes on until the panel comes to rest, or for a second of the panel's time.
 #[derive(Debug)]

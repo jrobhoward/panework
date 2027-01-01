@@ -178,8 +178,10 @@ impl Shell {
     }
 
     pub(super) fn has_page(&self, page_id: &str) -> bool {
-        let mut pages = self.manifest.contributes.settings.iter();
-        pages.any(|page| page.id == page_id)
+        let contributes = &self.manifest.contributes;
+        let settings = contributes.settings.iter().map(|page| &page.id);
+        let mut pages = settings.chain(contributes.properties.iter().map(|page| &page.id));
+        pages.any(|id| id == page_id)
     }
 
     pub(super) fn serve(&self, service: &str, answer: Service) {

@@ -23,6 +23,7 @@ pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version"
             { "id": "a.clear-status", "title": "T" }, { "id": "a.notify", "title": "T" },
             { "id": "a.warn", "title": "T" }, { "id": "a.offer", "title": "T" },
             { "id": "a.offer-nothing", "title": "T" }, { "id": "a.offer-settings", "title": "T" },
+            { "id": "a.offer-properties", "title": "T" }, { "id": "a.show-properties", "title": "T" },
             { "id": "a.offer-copy", "title": "T" }, { "id": "a.offer-other", "title": "T" },
             { "id": "a.open-copy", "title": "T" }, { "id": "a.show-copy", "title": "T" },
             { "id": "a.show-other", "title": "T" }, { "id": "a.show-settings", "title": "T" },
@@ -31,7 +32,9 @@ pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version"
         "context_menus": [{ "kind": "crashy.text", "command": "a.needy" },
             { "kind": "crashy.text", "command": "a.ask" }],
         "panels": [{ "id": "a.main", "title": "Main" }, { "id": "a.copies", "title": "Copy", "many": true }],
-        "settings": [{ "id": "a.settings", "title": "Settings" }] } }"#;
+        "settings": [{ "id": "a.settings", "title": "Settings" }],
+        "properties": [{ "id": "a.properties", "kind": "crashy.text", "title": "Text" },
+            { "id": "a.others", "kind": "crashy.other", "title": "Other" }] } }"#;
 
 /// One thing that the user or another module does.
 #[derive(Debug, Clone, Copy)]
@@ -79,6 +82,8 @@ pub(crate) enum Step {
 pub(crate) enum See {
     /// Whether a text is selected.
     HasSelection,
+    /// The pages of the module with properties of what is selected, by ID.
+    Properties,
     /// The commands in the menu for what is selected, by ID.
     Menu,
     /// The title of the dialog, and its buttons or the name of the file.
@@ -174,9 +179,11 @@ const STEPS: &[Entry] = &[
     see(See::HasSelection, "true"),
     act(Step::Deselect, "selected [], number 3"),
     see(See::HasSelection, "false"),
+    see(See::Properties, ""),
     // Menus for what is selected.
     act(Step::RightClick, NOT_SELECTED),
     act(Step::Select, r#"selected ["crashy.text"], number 4"#),
+    see(See::Properties, "a.properties"),
     act(Step::RightClick, NOT_SELECTED),
     see(See::Menu, ""),
     act(Step::Run("select"), "done"),
@@ -241,9 +248,11 @@ const STEPS: &[Entry] = &[
     // Panels and what they can do.
     act(Step::Run("offer-copy"), NOT_FOUND),
     act(Step::Run("offer-settings"), NOT_FOUND),
+    act(Step::Run("offer-properties"), NOT_FOUND),
     act(Step::Run("offer-other"), NOT_FOUND),
     act(Step::Run("show-other"), NOT_FOUND),
     act(Step::Run("show-settings"), "done"),
+    act(Step::Run("show-properties"), "done"),
     see(See::CanUndo("a.main"), "false"),
     act(Step::Run("offer"), "done"),
     see(See::CanUndo("a.main"), "true"),

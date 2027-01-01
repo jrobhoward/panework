@@ -18,7 +18,8 @@ const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0
         "commands": [{ "id": "test.show", "title": "Show", "panel": "test.main" },
             { "id": "test.open", "title": "Open" }, { "id": "test.ask", "title": "Ask" }],
         "panels": [{ "id": "test.main", "title": "Main" }, { "id": "test.copy", "title": "Copy", "many": true }],
-        "settings": [{ "id": "test.page", "title": "Test" }] } }"#;
+        "settings": [{ "id": "test.page", "title": "Test" }],
+        "properties": [{ "id": "test.properties", "kind": "test.item", "title": "Test" }] } }"#;
 
 /// A module with a bit of everything.
 #[derive(Default)]
@@ -258,12 +259,27 @@ fn panel____settings_page____changes_the_other_panel() {
 }
 
 #[test]
+fn properties_pages____item_selected____are_those_for_its_kind() {
+    let mut test = harness();
+    assert!(test.properties_pages().is_empty());
+
+    test.select(&[SelectionItem {
+        kind: "test.item".to_owned(),
+        data: Vec::new(),
+    }]);
+
+    assert_eq!(test.properties_pages(), ["test.properties"]);
+    // It can be drawn.
+    test.panel("test.properties").check_current();
+}
+
+#[test]
 fn panel____not_in_the_manifest____is_refused() {
     let mut test = harness();
 
     let failure = failure(|| drop(test.panel("test.mian")));
 
-    assert!(failure.contains("no panel or settings page"), "{failure}");
+    assert!(failure.contains("no panel or page"), "{failure}");
 }
 
 #[test]

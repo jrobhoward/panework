@@ -184,6 +184,11 @@ impl Stage for Shell {
                 "true".to_owned()
             }
             See::HasSelection => catalogue.can_run_command("a.needy").to_string(),
+            See::Properties => {
+                let pages = catalogue.properties_pages().into_iter();
+                let pages: Vec<&str> = pages.map(|page| page.id.as_str()).collect();
+                pages.join(", ")
+            }
             See::Menu => {
                 let menu = catalogue.context_menu();
                 let commands = menu.iter().flat_map(|menu| menu.groups.iter().flatten());

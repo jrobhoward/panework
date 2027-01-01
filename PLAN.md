@@ -159,7 +159,8 @@ from unifying their dependencies with the shell's.
     "menus": [{ "path": "Edit/Search notes", "command": "search.open" }],
     "context_menus": [{ "kind": "notes.note", "command": "search.open" }],
     "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }],
-    "settings": [{ "id": "search.settings", "title": "Search" }]
+    "settings": [{ "id": "search.settings", "title": "Search" }],
+    "properties": [{ "id": "search.note", "kind": "notes.note", "title": "Found" }]
   }
 }
 ```
@@ -194,6 +195,8 @@ Rules:
   leaves it out. The IDs of copies are those of the panel with a number, such as `trend.chart#2`.
 - `settings` are pages in the shell's Options window. The module draws a page like a panel, with the ID of the page. No
   panel can have the same ID. A shell that does not know the list ignores it.
+- `properties` are pages for a kind of item, which can belong to another module. The shell shows them while such an item
+  is selected (section 5.9). They are drawn like `settings`, and the same rules hold for their IDs.
 - `"start": true` loads the module after the first frame of the shell, without anybody using it. This is for modules
   that watch something, such as a connection, and tell the user when it changes. The default is no. An older shell
   ignores it, and loads the module when it is first used.
@@ -425,7 +428,8 @@ closed the dialog without a choice.
 
 - The menu is for what is selected. A module first selects the item under the pointer, and then calls `show`. The menu
   has the commands that the `context_menus` of all manifests list for the kinds of the selected items: those of this
-  module first, then those of the others, with a line between modules. If there are none, no menu opens.
+  module first, then those of the others, with a line between modules. At the end is "Properties", if a module has a
+  page for that (section 5.9). If there is nothing of all this, no menu opens.
 - The shell draws it, at the pointer and above all panels, so it can reach beyond the panel. An item whose command can't
   run at the moment is disabled, as in the other menus.
 - `show` is refused if no panel of the module is being drawn, if the user has not pressed or released a button of the
@@ -468,7 +472,20 @@ closed the dialog without a choice.
   the window, unless a page of a module has the keyboard: that gets all keys. The panel from before has the keyboard
   again.
 
-### 5.9 The program file
+### 5.9 Properties
+
+- `View/Properties` is a panel of the shell itself. It can be moved, closed and minimized like any other, and is part of
+  layouts. It opens at the right, and is there only if a module has a page with properties.
+- It shows the page for what is selected. If several modules have one, or if items of several kinds are selected, the
+  user chooses by the titles of the pages. The page of the module that has made the selection comes first. The shell
+  says so if nothing is selected, or if no module has a page for it.
+- A page of properties is drawn like one of the options, with the same messages and rules. The module knows the
+  selection from `SELECTION_CHANGED`, or because it has made it. It decides what to do if several items are selected.
+- The menu for what is selected (section 5.6) has the entry "Properties" if there is a page. A menu can consist of only
+  that.
+- A module opens the panel at its own page with `show_panel` and the ID of the page.
+
+### 5.10 The program file
 
 A program built on the shell consists of the shell, modules and a file `program.json` beside the shell. Another place
 can be given with `--program`. `programs/historian` has an example. Without the file, the program is called modshell.

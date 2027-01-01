@@ -97,12 +97,14 @@ fn ids(manifest: &ModuleManifest) -> Vec<(&'static str, String)> {
     let panels = contributes.panels.iter().map(|p| ("panel", &p.id));
     // The shell takes them for panels in most cases.
     let pages = contributes.settings.iter().map(|p| ("panel", &p.id));
+    let properties = contributes.properties.iter().map(|p| ("panel", &p.id));
     let services = manifest.provides.iter().map(|p| ("service", &p.service));
     [("module ID", &manifest.id)]
         .into_iter()
         .chain(commands)
         .chain(panels)
         .chain(pages)
+        .chain(properties)
         .chain(services)
         .map(|(kind, id)| (kind, id.clone()))
         .collect()

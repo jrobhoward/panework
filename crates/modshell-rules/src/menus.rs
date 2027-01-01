@@ -6,6 +6,7 @@ use modshell_abi::message::ServiceRequest;
 use modshell_abi::{UiEvent, decode, status};
 use modshell_manifest::{Command, ModuleManifest};
 
+use crate::properties::properties_pages;
 use crate::selected::Selected;
 use crate::status_line::Refusal;
 use crate::text::shorten;
@@ -16,11 +17,13 @@ use crate::text::shorten;
 pub struct ContextMenu {
     /// Tells it apart from all others.
     pub id: u64,
-    /// ID of the panel or settings page that it was opened in.
+    /// ID of the panel or page that it was opened in.
     pub panel_id: String,
     /// The commands, with those of each module together. The module that the panel belongs to comes first. None of the
     /// groups is empty.
     pub groups: Vec<Vec<Command>>,
+    /// Whether a module has a page with the properties of what is selected. The menu leads to it then.
+    pub has_properties: bool,
 }
 
 /// The panel that a module is drawing.
@@ -78,7 +81,7 @@ impl ContextMenus {
     }
 
     /// Opens the menu for what a module has selected, in place of another one. Returns whether a menu has opened or
-    /// closed. There is none if no module has a command for it.
+    /// closed. There is none if no module has a command or a page with properties for it.
     pub fn open<'a>(
         &self,
         module: usize,
@@ -93,12 +96,16 @@ impl ContextMenus {
                 "it wants a menu, but has selected nothing".to_owned(),
             );
         }
-        let groups = manifests.map(|manifest| commands(manifest, selected));
+        let manifests: Vec<&ModuleManifest> = manifests.collect();
+        let has_properties = !properties_pages(selected, manifests.iter().copied()).is_empty();
+        let groups = manifests
+            .iter()
+            .map(|manifest| commands(manifest, selected));
         let mut groups: Vec<_> = groups.enumerate().collect();
         groups.sort_by_key(|(index, _)| *index != module);
         let groups = groups.into_iter().map(|(_, commands)| commands);
         let groups: Vec<_> = groups.filter(|commands| !commands.is_empty()).collect();
-        if groups.is_empty() {
+        if groups.is_empty() && !has_properties {
             return Ok(self.close());
         }
         let id = self.last_id.get() + 1;
@@ -107,6 +114,7 @@ impl ContextMenus {
             id,
             panel_id: panel_id.to_owned(),
             groups,
+            has_properties,
         };
         self.open.replace(Some((module, Rc::new(menu))));
         Ok(true)

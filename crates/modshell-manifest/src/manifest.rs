@@ -92,6 +92,9 @@ pub struct Contributions {
     /// Pages in the shell's window with options.
     #[serde(default)]
     pub settings: Vec<SettingsPage>,
+    /// Pages in the shell's panel with the properties of what is selected.
+    #[serde(default)]
+    pub properties: Vec<PropertiesPage>,
 }
 
 /// An action of a module.
@@ -161,6 +164,19 @@ pub struct SettingsPage {
     /// Unique ID, such as `search.settings`. No panel can have the same one.
     pub id: String,
     /// Name in the list of pages.
+    pub title: String,
+}
+
+/// A page with the properties of a kind of item. The module draws it like a panel, but the shell shows it in its panel
+/// with properties while such an item is selected.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct PropertiesPage {
+    /// Unique ID, such as `source.tag`. No panel or settings page can have the same one.
+    pub id: String,
+    /// The kind of item that the page is for, such as `notes.note`. It can belong to another module.
+    pub kind: String,
+    /// Name of the page, to choose it if several modules have one for this kind.
     pub title: String,
 }
 
@@ -236,10 +252,12 @@ impl ModuleManifest {
             context_menus,
             panels,
             settings,
+            properties,
         } = &self.contributes;
         check_id("module", &self.id)?;
         check_ids("command", commands.iter().map(|command| &command.id))?;
         let pages = settings.iter().map(|page| &page.id);
+        let pages = pages.chain(properties.iter().map(|page| &page.id));
         check_ids("panel", panels.iter().map(|panel| &panel.id).chain(pages))?;
         check_ids("provided service", self.provides.iter().map(|p| &p.service))?;
         check_ids("required service", self.requires.iter().map(|r| &r.service))?;
@@ -285,6 +303,10 @@ impl ModuleManifest {
         }
         for page in settings {
             check_text("title", &page.title)?;
+        }
+        for page in properties {
+            check_text("title", &page.title)?;
+            check_id("item", &page.kind)?;
         }
         let has_command = |id: &String| commands.iter().any(|command| command.id == *id);
         for menu in menus {

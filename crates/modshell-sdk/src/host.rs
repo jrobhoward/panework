@@ -255,7 +255,8 @@ impl Host {
     /// Shows a panel of this module after the frame, and gives it the keyboard focus.
     ///
     /// With the ID of a settings page, this opens the shell's options at that page. That is useful for a module that can
-    /// do nothing before the user has set something up.
+    /// do nothing before the user has set something up. With the ID of a page with properties, this opens the panel
+    /// for those.
     ///
     /// # Errors
     ///
