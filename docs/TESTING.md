@@ -45,6 +45,8 @@ fn search____part_of_a_text____finds_the_note() {
   runs one.
 - **Settings and saved data** go in with `Harness::restore` and come out with `save`. A settings page is a panel like
   any other.
+- **Properties.** After `Harness::select`, `properties_pages` lists the pages that the module has for that. A test opens
+  them like a panel too.
 - **The pointer** stays where it was last. `leave` moves it out of the panel.
 - **Threads.** `wait_until` goes on until something is there, for at most ten seconds. It tells the module only if a
   thread has called `Host::request_repaint`, so a test finds out if that is missing.

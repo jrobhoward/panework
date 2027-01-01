@@ -172,7 +172,7 @@ pub struct SettingsPage {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[non_exhaustive]
 pub struct PropertiesPage {
-    /// Unique ID, such as `source.tag`. No panel or settings page can have the same one.
+    /// Unique ID, such as `notes.properties`. No panel or settings page can have the same one.
     pub id: String,
     /// The kind of item that the page is for, such as `notes.note`. It can belong to another module.
     pub kind: String,

@@ -360,6 +360,24 @@ Nobody has tried it at a desk yet.
 - **A menu that closes can still have the focus.** egui leaves it at the item for one more frame. At first, the shell
   took that for a click elsewhere, and did not give the keyboard back to the panel. A test found it.
 
+### Properties and alarms
+Tried in the same way, on Linux and on Wayland only, with a node of bulkhead, its recorder and a Postgres server that
+were started for the trial. `PLAN.md` has the results of the gate, under phase 20.
+
+- **A page with properties needed nothing new in the contract** but a list in the manifest. Like a page of the options,
+  it is a panel with an ID from another list, and the module knows the selection already.
+- **Saving when a field is left is harder than a button.** A click on another tag takes the keyboard from the field when
+  the button goes down, and selects the tag when it goes up. In between, the text was sent, and the database had already
+  refused it. So the reason was on a page that nobody saw. The tests had only the two cases in which one comes clearly
+  before the other. A trial with a real pointer showed the third.
+- **Two modules had pages at once**, `source` for tags and `trend` for charts. No kind has pages of two modules yet,
+  apart from tests, so the choice between them is not used by anybody.
+- **A table that follows the time moves under the reader.** Each step drops rows at the top. The rows that can be seen
+  stay in place now, unless the last one is among them. egui scrolls one frame later, so the module has egui draw that
+  frame twice, and nobody sees the jump.
+- **A second item beside the selected one** can add something to a kind without a new version of it. Modules from before
+  ignore it.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer

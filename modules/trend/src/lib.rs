@@ -5,8 +5,8 @@
 //!
 //! When the user works with a chart, what it shows becomes the shell's selection, as an item of the kind
 //! `historian.view`. Other modules can follow it, and the command `trend.copy` opens another chart that shows the same.
-//! A right click opens the menu with the commands that all modules have for it, and its time range can be typed in as one
-//! of its properties.
+//! A right click opens the menu with the commands that all modules have for it. Its time range can be typed in, on the
+//! page with its properties.
 //!
 //! Tags with different units are in plots of their own, one above the other. That is easier to read than several scales
 //! in one plot.

@@ -32,7 +32,9 @@ are done, with the modules `cluster` and `topology`, and its gate passed on Linu
 in a window yet. `cluster` gets its client crate from the branch `feature/admin-client` of the bulkhead repository on
 GitHub. The tasks of phase 19 (the window and its panels as the operator left them, and context menus) are done: the
 window keeps its size, panels can be minimized into a strip, layouts can be saved under a name, and a right click opens
-a menu with the commands of all modules. Nobody has gone through its gate at a desk yet.
+a menu with the commands of all modules. Nobody has gone through its gate at a desk yet. Phase 20 (properties of what is
+selected, and alarms that are told without their panel) passed on Linux without a screen. Nobody has tried it at a desk
+yet. The phases after it are not decided.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the
 commands below as that changes.
 

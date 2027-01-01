@@ -155,6 +155,11 @@ apart from saved notes.
 | 75 | A right click on a tag near the edge of a small floating panel: the tag is selected, and a menu with "New chart" reaches beyond the panel. Choosing it opens the chart. A right click on a folder with several tags opens a chart with all of them | | |
 | 76 | A right click on a note offers to open, save and delete it, and one on a chart offers "Duplicate chart" and "Save values as CSV". Escape and a click beside the menu close it | | |
 | 77 | The same without the mouse: a tag selected with the arrow keys, Shift+F10 or the Menu key, Down, Enter. After Escape, the arrow keys lead through the tags again | | |
+| 78 | `View/Properties`, then a click on a tag: the panel at the right has its unit and description. After a click on a chart, it has the start and the end instead. A right click on either offers "Properties" too | | |
+| 79 | With a database, and the setting for it turned on: a new unit, then a click on another tag without Enter. The chart shows the unit, and the first tag still has it after a restart | | |
+| 80 | The start and the end of a chart typed in, such as `14:05` and a whole date with a time. With a start after the end, the panel says what is wrong | | |
+| 81 | A chart with "Now" turned on, and `File/Save values as CSV…` closed again: the table goes on with the chart, at its last row. Scrolled up, its rows stay in place while new ones come in | | |
+| 82 | A node with alarms (`BULKHEAD.md`), and the program started with the panel of the alarms closed: a new alarm leads to a notification | | |
 
 ## What is known not to work
 

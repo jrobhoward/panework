@@ -1081,7 +1081,19 @@ modules from before still work without being built again.
 shell's own.
 
 ### Phase 20: what is selected, and what must not be missed
-**State:** in progress. The project owner agreed on 2026-12-31. `alarms` starts with the shell. The rest is not started.
+**State:** the tasks are done, and the gate passed on Linux on 2026-12-31, in a KWin session without a screen. Nobody
+has tried it at a desk yet. `docs/LINUX.md` has the steps, from 78 on. macOS and Windows were not tried.
+
+- **The alarm.** With a node, a recorder and a Postgres server for the trial, and the panel of the alarms never opened,
+  the notification was there 0.46 to 0.76 seconds after the value of 200, in four shells at once.
+- **The unit.** `bar` was typed for one tag, and another one was clicked without Enter. The first one got the unit, and
+  a plot of its own in the open chart. Both were the same after a restart.
+- **No right to write.** The page says "permission denied for table tag", and keeps the text. The first trial showed
+  that this can come too late to be read: the database refuses a text while the mouse button that selects the next tag
+  is still down. Now a notification says it too.
+- **Modules from before.** All eleven bundles from before this phase were loaded, and charts, tags and menus worked. The
+  View menu has no "Properties" then. The old `table` also works with the new `trend`.
+- **The shell's code** has no word of the historian.
 
 Two things were missing when the historian was used with real values:
 
@@ -1100,22 +1112,26 @@ shell ignores.
       raised. Those within five seconds are one notification, and an alarm that comes and goes is told once, until
       somebody acknowledges it. It brings in `source`, which then only asks the node for alarms. So the keychain is not
       needed at the start. If the node can't be reached, `source` says so in a notification, since nothing else would.
-- [ ] **A panel with properties.** `"properties": [{ "id": "source.tag", "kind": "historian.tag", "title": "Tag" }]`
+- [x] **A panel with properties.** `"properties": [{ "id": "source.tag", "kind": "historian.tag", "title": "Tag" }]`
       says that a module has a page for a kind of item. `View/Properties` is a panel of the shell that shows the page
       for what is selected. The module draws it like a page of the options, and knows the selection already. Several
       modules can have a page for one kind, and the user switches between them. The shell knows nothing about any of
       them.
-- [ ] **`source` has a page for tags**, with the unit and the description. They can be changed if the values come from
+- [x] **`source` has a page for tags**, with the unit and the description. They can be changed if the values come from
       Postgres and a new setting allows it, which is off at first. The connection stays read-only apart from this one
       statement, and the user in the database needs one more right: `UPDATE (unit, description)` on `historian.tag`.
       What was typed is saved for the tag that it was typed for, also if another one is selected in between. Charts
-      take the new unit at once. The recorder of bulkhead does not touch tags that exist.
-- [ ] **`trend` has a page for charts**, with the start and the end of the time range as text. So far, there are only
+      take the new unit at once. The recorder of bulkhead does not touch tags that exist. A text is saved with Enter,
+      or when its field is left. Only that column is written, so two people who change different ones don't undo each
+      other's work.
+- [x] **`trend` has a page for charts**, with the start and the end of the time range as text. So far, there are only
       buttons and the wheel. It is also the second module with a page, without which nobody would see whether the
       design fits more than one.
-- [ ] The context menus of phase 19 get the entry "Properties".
-- [ ] Wrong use, in `modshell-rules` and the steps of `crashy`: a page that panics. The harness can open pages.
-- [ ] `table` follows the time if its chart does. Now it shows the range from when the chart was last used.
+- [x] The context menus of phase 19 get the entry "Properties".
+- [x] Wrong use, in `modshell-rules` and the steps of `crashy`: a page that panics. The harness can open pages.
+- [x] `table` follows the time if its chart does. Before, it showed the range from when the chart was last used. The
+      chart says so with a second item in the selection, `historian.follows`. So bundles of `table` from before still
+      understand the first one.
 
 **Gate:** on Linux, with the node and the database of phase 17. After a start with the panel of the alarms closed, a
 value of 200 leads to a notification within three seconds. The unit `bar`, typed into the properties, gives the tag a

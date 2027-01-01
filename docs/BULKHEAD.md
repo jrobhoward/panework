@@ -12,7 +12,9 @@ as `localhost:8080`. That is the `address` of an `[http.<name>]` section in the 
 says whether there is a connection, and the status line says so if it is missing.
 
 The values are tags with the names that the node uses, such as `pump-1/holding/0`: the device, the table and the
-address of the register. They have no unit. A chart shows them as they come in while its button "Now" is on.
+address of the register. They have no unit at first. Once the app `recorder` has written them to a database, they can
+get one in the panel `View/Properties`, see `POSTGRES.md`. A chart shows them as they come in while its button "Now" is
+on.
 
 ## How it works
 
@@ -31,6 +33,9 @@ address of the register. They have no unit. A chart shows them as they come in w
 The module `alarms` lists the alarms that the app `control` of the example raises, and acknowledges them. `View/Alarms`
 opens it. It has no address of its own: `source` asks the node once a second, and offers the alarms as the service
 `historian.alarms`. The rules for alarms are in the configuration of `control`.
+
+`alarms` starts with the shell, and a notification tells of each alarm that is raised, whether its panel is open or not.
+If the node can't be reached, a notification says that too.
 
 While the pointer is in the panel, no alarm changes its place, so that a click can't meet another one.
 
@@ -56,7 +61,7 @@ The `README.md` of the example has the rights that the recorder needs in the dat
 - If a value goes up and down again within 0.2 seconds, that can be missed.
 - The connection is not encrypted, and there is no password. For another computer, the page has a warning.
 - A node with more than 10,000 values is refused.
-- Until the panel with the alarms was opened once, nothing tells the user of an alarm.
+- An alarm is told once, until it was acknowledged. One that is raised again before that leads to no other notification.
 - Everybody who can reach the node can acknowledge alarms. The node does not know who did it.
 
 ## A node for trials
