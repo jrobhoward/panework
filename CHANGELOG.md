@@ -90,8 +90,9 @@ Notable changes to modshell. The format follows
   each point of a chart. If the connection to the database is lost, it says so and tries again. Its password is kept in
   the keychain of the system, and the connection can be encrypted. `docs/POSTGRES.md` has the tables, and a tool that
   fills them with made-up values.
-- `alarms`: a module that lists the alarms of a node of bulkhead, and acknowledges them. The status line says how many
-  wait for that.
+- `alarms`: a module that lists the alarms of a node of bulkhead, and acknowledges them. It starts with the shell. The
+  status line says how many wait for that, and a notification tells of each alarm that is raised, also if the panel was
+  never open. If the node can't be reached, `source` says so.
 - `source` can also follow the current values of a node of bulkhead, over HTTP. They go on after the stored ones, with a
   gap while the node or a device is away. `docs/BULKHEAD.md` has more.
 - A module with `"start": true` in its manifest is loaded soon after the shell has started, without being used. This is

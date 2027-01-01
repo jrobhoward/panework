@@ -1064,7 +1064,7 @@ modules from before still work without being built again.
 shell's own.
 
 ### Phase 20: what is selected, and what must not be missed
-**State:** planned, not started. The design was checked against the code, but nothing of it was tried.
+**State:** in progress. The project owner agreed on 2026-12-31. `alarms` starts with the shell. The rest is not started.
 
 Two things were missing when the historian was used with real values:
 
@@ -1079,10 +1079,10 @@ already has the parts: one selection with kinds, and pages of modules in its opt
 **In the contract:** `abi` stays at 1, and `HostApi` does not change. The manifest gets `properties`, which an older
 shell ignores.
 
-- [ ] **`alarms` starts with the shell**, as phase 18 makes possible, and sends a notification when an alarm is
-      raised. Several at once are one notification, and an alarm that comes and goes does not fill the window with
-      them. It brings in `source`, which then connects at the start, and may have the system ask to unlock its
-      keychain.
+- [x] **`alarms` starts with the shell**, as phase 18 makes possible, and sends a notification when an alarm is
+      raised. Those within five seconds are one notification, and an alarm that comes and goes is told once, until
+      somebody acknowledges it. It brings in `source`, which then only asks the node for alarms. So the keychain is not
+      needed at the start. If the node can't be reached, `source` says so in a notification, since nothing else would.
 - [ ] **A panel with properties.** `"properties": [{ "id": "source.tag", "kind": "historian.tag", "title": "Tag" }]`
       says that a module has a page for a kind of item. `View/Properties` is a panel of the shell that shows the page
       for what is selected. The module draws it like a page of the options, and knows the selection already. Several

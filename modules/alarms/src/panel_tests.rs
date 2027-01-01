@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use modshell_sdk::testing::Harness;
 use rstest::rstest;
@@ -23,6 +24,7 @@ fn alarm(name: &str, state: AlarmState) -> Alarm {
 fn harness() -> Harness<Alarms> {
     let module = Alarms {
         zone: TimeZone::UTC,
+        raised: Raised::new(Duration::from_millis(100)),
         ..Alarms::default()
     };
     Harness::with_module(module, include_str!("../module.json"))
@@ -199,6 +201,61 @@ fn panel____no_alarms_to_be_had____says_why_and_can_try_again() {
     test.service_changed(ALARM_SERVICE);
 
     assert!(test.panel(PANEL).shows("0 of 0 active"));
+}
+
+/// The texts of the open notifications.
+fn notices(test: &Harness<Alarms>) -> Vec<String> {
+    let notices = test.notices().into_iter();
+    notices.map(|notice| notice.text).collect()
+}
+
+#[test]
+fn start____panel_was_never_open____tells_of_alarms_from_before_and_of_new_ones() {
+    let mut test = harness();
+    let first = alarm("first", AlarmState::Active);
+    let alarms = serve(&mut test, vec![first, alarm("second", AlarmState::Normal)]);
+    assert_eq!(notices(&test), ["Alarm: first: 160"]);
+    assert_eq!(test.notices()[0].level, NoticeLevel::Warning);
+    assert_eq!(test.status().as_deref(), Some("Alarms to acknowledge: 1"));
+
+    alarms.borrow_mut()[1].state = AlarmState::Active;
+    test.service_changed(ALARM_SERVICE);
+
+    // It is too soon for another one.
+    assert_eq!(notices(&test).len(), 1);
+    test.wait_until(|test| test.notices().len() == 2);
+    assert_eq!(notices(&test)[1], "Alarm: second: 160");
+}
+
+#[test]
+fn start____no_node____says_nothing() {
+    let mut test = harness();
+
+    test.serve(ALARM_SERVICE, |_, _| Err(ServiceError::new("no node")));
+
+    assert_eq!(notices(&test), Vec::<String>::new());
+    assert_eq!(test.status(), None);
+}
+
+#[test]
+fn notify____too_many_are_open____is_tried_again() {
+    let mut test = harness();
+    let alarms = serve(&mut test, Vec::new());
+    for number in 0..20 {
+        let new = alarm(&format!("{number:02}"), AlarmState::Active);
+        alarms.borrow_mut().push(new);
+        test.service_changed(ALARM_SERVICE);
+        test.wait_until(|test| test.notices().len() == number + 1);
+    }
+
+    alarms.borrow_mut().push(alarm("last", AlarmState::Active));
+    test.service_changed(ALARM_SERVICE);
+    thread::sleep(Duration::from_millis(10));
+    assert_eq!(test.notices().len(), 20);
+    test.close_notices();
+
+    test.wait_until(|test| !test.notices().is_empty());
+    assert_eq!(notices(&test), ["Alarm: last: 160"]);
 }
 
 #[rstest]

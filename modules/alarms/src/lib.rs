@@ -3,11 +3,16 @@
 //! While the pointer is in the panel, each alarm stays where it is, and new ones come at the end. Otherwise another one
 //! could move under the pointer just before a click, and would be acknowledged unseen.
 //!
-//! They come from the service `historian.alarms`, which also acknowledges them. As long as the panel has been open once,
-//! the status line says how many wait for that.
+//! They come from the service `historian.alarms`, which also acknowledges them. The module starts with the shell. So
+//! the status line says how many wait for that, and a notification tells of each that was raised, also if the panel was
+//! never open.
 #![forbid(unsafe_code)]
 
+mod raised;
+
 use std::collections::{BTreeMap, HashMap};
+use std::thread;
+use std::time::Instant;
 
 use historian_data::{
     ACKNOWLEDGE, ALARM_SERVICE, ALARMS, Alarm, AlarmList, AlarmState, Message, Time,
@@ -17,7 +22,10 @@ use jiff::tz::TimeZone;
 use modshell_sdk::egui::{
     Align, Button, CentralPanel, Color32, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2,
 };
+use modshell_sdk::status_line::NoticeLevel;
 use modshell_sdk::{Host, RequestId, ServiceError, UiModule, export_module};
+
+use crate::raised::{Due, Raised};
 
 /// Widths of the columns in points. The name gets the rest, but at least as much as the time.
 const STATE_WIDTH: f32 = 110.0;
@@ -36,6 +44,9 @@ struct Alarms {
     is_unsorted: bool,
     /// How many alarms the status line speaks of.
     said: usize,
+    raised: Raised,
+    /// Whether a thread will wake the module when there is something to tell.
+    is_waiting: bool,
     zone: TimeZone,
 }
 
@@ -61,6 +72,8 @@ impl Default for Alarms {
             problem: None,
             is_unsorted: false,
             said: 0,
+            raised: Raised::default(),
+            is_waiting: false,
             zone: TimeZone::system(),
         }
     }
@@ -70,6 +83,15 @@ impl UiModule for Alarms {
     fn ui(&mut self, _panel_id: &str, ui: &mut Ui, host: &Host) {
         self.ask(host);
         CentralPanel::default().show(ui, |ui| self.contents(ui, host));
+    }
+
+    /// The first call comes right after the module was loaded, the others from the thread that waits.
+    fn woken(&mut self, host: &Host) {
+        self.ask(host);
+        if self.is_waiting {
+            self.is_waiting = false;
+            self.tell(host);
+        }
     }
 
     fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
@@ -86,7 +108,11 @@ impl UiModule for Alarms {
                 }
                 Err(reason) => Loading::Failed(reason),
             };
+            if let Loading::Here(alarms) = &self.alarms {
+                self.raised.hear(alarms);
+            }
             self.say(host);
+            self.tell(host);
             return;
         }
         let name = self.asked.iter().find(|(_, asked)| **asked == id);
@@ -138,6 +164,27 @@ impl Alarms {
             };
             // The panel says it too.
             let _ = host.set_status(&text);
+        }
+    }
+
+    /// Tells the user of alarms that were raised, now or a little later.
+    fn tell(&mut self, host: &Host) {
+        let now = Instant::now();
+        if let Due::Now(text) = self.raised.due(now) {
+            // Fails if the user has not closed the last twenty, for example.
+            let has_worked = host.notify(NoticeLevel::Warning, &text).is_ok();
+            self.raised.was_told(now, has_worked);
+        }
+        if let Due::Later(time) = self.raised.due(now)
+            && !self.is_waiting
+        {
+            self.is_waiting = true;
+            let host = host.clone();
+            // The shell wakes a module only if a thread asks for it.
+            thread::spawn(move || {
+                thread::sleep(time);
+                host.request_repaint();
+            });
         }
     }
 

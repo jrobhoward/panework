@@ -7,7 +7,7 @@
 //! In addition, another thread can follow the current values of a node of bulkhead. They stay in memory. Each answer has
 //! the stored values first, and then those that came in after them.
 //!
-//! The alarms of that node are the service `historian.alarms`.
+//! The alarms of that node are the service `historian.alarms`. If they can't be had any more, a notification says so.
 //!
 //! A thread finds the values, since that can take a while. Requests wait in line there.
 #![forbid(unsafe_code)]
@@ -29,6 +29,7 @@ use historian_data::{
     ACKNOWLEDGE, ALARM_SERVICE, ALARMS, AlarmList, Message, SERVICE, TAGS, VALUES, ValuesRequest,
 };
 use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
+use modshell_sdk::status_line::NoticeLevel;
 use modshell_sdk::{Host, Reply, ServiceError, StateError, UiModule, export_module};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -62,6 +63,8 @@ struct Source {
     watch: Option<Watch>,
     /// `None` as long as they are not known.
     alarms: Option<Result<AlarmList, String>>,
+    /// Whether the user was told that they can't be had.
+    has_no_alarms: bool,
     /// Those who have asked for the alarms before they were known.
     alarm_waiting: Vec<Reply>,
     /// Those who want an alarm to be acknowledged, by number.
@@ -185,6 +188,7 @@ impl Source {
             said: String::new(),
             watch: None,
             alarms: None,
+            has_no_alarms: false,
             alarm_waiting: Vec::new(),
             acknowledging: HashMap::new(),
             waiting: HashMap::new(),
@@ -263,6 +267,7 @@ impl Source {
     fn hear_of_alarms(&mut self, news: alarms::News, host: &Host) {
         match news {
             alarms::News::Alarms(alarms) => {
+                self.tell_of_connection(alarms.as_ref().err(), host);
                 for reply in self.alarm_waiting.drain(..) {
                     reply.send(encoded(&alarms));
                 }
@@ -277,6 +282,24 @@ impl Source {
                 }
             }
         }
+    }
+
+    /// Tells the user if no alarm can be heard of any more, and when that is over. Nobody else would notice.
+    fn tell_of_connection(&mut self, problem: Option<&String>, host: &Host) {
+        let (level, text) = match problem {
+            Some(problem) if !self.has_no_alarms => {
+                let text = format!("Alarms of bulkhead can't be seen at the moment: {problem}");
+                (NoticeLevel::Warning, text)
+            }
+            None if self.has_no_alarms => {
+                let text = "Alarms of bulkhead can be seen again.".to_owned();
+                (NoticeLevel::Info, text)
+            }
+            _ => return,
+        };
+        self.has_no_alarms = problem.is_some();
+        // Whoever shows the alarms says it too.
+        let _ = host.notify(level, &text);
     }
 
     /// Takes the values from somewhere else. Those who wait get an error, and ask again since the service has changed.
@@ -302,6 +325,7 @@ impl Source {
                 self.node = None;
                 self.watch = None;
                 self.alarms = None;
+                self.has_no_alarms = false;
                 self.alarm_waiting.clear();
                 self.acknowledging.clear();
                 let _ = host.service_changed(ALARM_SERVICE);

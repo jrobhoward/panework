@@ -305,6 +305,28 @@ fn alarms____of_the_node____can_be_acknowledged() {
 }
 
 #[test]
+fn alarms____node_is_away_for_a_while____tells_the_user_once_and_when_it_is_back() {
+    let node = TestNode::new();
+    let mut test = harness();
+    follow(&mut test, &node.address());
+    ask_for(&mut test, ALARM_SERVICE, ALARMS, b"").unwrap();
+    assert!(test.notices().is_empty());
+
+    for code in [502, 503] {
+        test.take_changes();
+        node.change(|state| state.refusal = Some((code, "the app has crashed".to_owned())));
+        test.wait_until(|test| test.take_changes().contains(&ALARM_SERVICE.to_owned()));
+    }
+    node.change(|state| state.refusal = None);
+    test.wait_until(|test| test.notices().len() == 2);
+
+    let notices = test.notices();
+    let texts: Vec<&str> = notices.iter().map(|notice| notice.text.as_str()).collect();
+    let lost = "Alarms of bulkhead can't be seen at the moment: the node has answered 502: the app has crashed";
+    assert_eq!(texts, [lost, "Alarms of bulkhead can be seen again."]);
+}
+
+#[test]
 fn page____both_connections_are_missing____status_line_has_both() {
     let mut test = harness();
 

@@ -3,6 +3,7 @@
   "id": "modshell.alarms",
   "version": "0.1.0",
   "abi": 1,
+  "start": true,
   "requires": [
     { "service": "historian.alarms", "version": "^1.0" },
     { "service": "shell.status", "version": "^1.0" }
