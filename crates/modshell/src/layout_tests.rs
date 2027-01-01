@@ -1,6 +1,6 @@
 #![allow(non_snake_case)]
 
-use egui::{Context, Frame, Id, RawInput, Rect, Ui, WidgetText, pos2, vec2};
+use egui::{Context, Frame, Id, Pos2, RawInput, Rect, Ui, WidgetText, pos2, vec2};
 use egui_dock::{DockArea, TabViewer};
 use proptest::prelude::*;
 

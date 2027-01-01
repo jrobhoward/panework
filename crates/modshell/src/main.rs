@@ -5,6 +5,7 @@
 
 mod about;
 mod appearance;
+mod area;
 mod command_search;
 mod dialogs;
 mod file_dialog;
