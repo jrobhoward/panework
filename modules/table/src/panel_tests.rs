@@ -1,10 +1,10 @@
 //! The panel, without the shell and without a source.
 #![allow(non_snake_case)]
 
-use std::fs;
+use std::{fs, thread};
 
 use historian_data::{SECOND, Series};
-use modshell_sdk::egui::pos2;
+use modshell_sdk::egui::{pos2, vec2};
 use modshell_sdk::testing::{DialogChoice, DialogContent, Harness};
 use tempfile::TempDir;
 
@@ -188,4 +188,143 @@ fn save____another_one_is_open____is_refused() {
     test.command("table.save");
 
     assert_eq!(test.notices()[0].text, "The last file is not saved yet.");
+}
+
+/// A chart of 100 seconds that moves on with the time.
+fn view_that_follows() -> [SelectionItem; 2] {
+    let view = View {
+        title: "Pressure".to_owned(),
+        tags: vec!["Boiler/Pressure".to_owned()],
+        from: 0,
+        to: 100 * SECOND,
+    };
+    let item = |kind: &str, data| SelectionItem {
+        kind: kind.to_owned(),
+        data,
+    };
+    [item(VIEW, view.encode()), item(FOLLOWS, Vec::new())]
+}
+
+/// The value at each whole second. It is another one at any other time within an hour, and no year looks like it.
+fn value_at(time: Time) -> f64 {
+    3000.0 + (time / SECOND).rem_euclid(6000) as f64
+}
+
+/// Waits for the next request, and answers it with a value for each whole second. Returns the last one as text.
+fn answer(test: &mut Harness<Table>) -> String {
+    test.wait_until(|test| {
+        test.panel(PANEL);
+        !test.requests().is_empty()
+    });
+    let pending = test.requests().remove(0);
+    let request = ValuesRequest::decode(&pending.request).unwrap();
+    assert_eq!(request.to - request.from, 100 * SECOND);
+    assert!((now() - request.to).abs() < 5 * SECOND);
+    let first = request.from.div_euclid(SECOND) + 1;
+    let times: Vec<Time> = (first..).map(|second| second * SECOND).take(99).collect();
+    let values: Vec<f64> = times.iter().copied().map(value_at).collect();
+    let last = number(values[98]);
+    let series = Series {
+        unit: "bar".to_owned(),
+        is_reduced: false,
+        times,
+        low: values.clone(),
+        high: values,
+    };
+    let values = Values {
+        series: vec![Some(series)],
+    };
+    test.answer(pending.id, Ok(values.encode()));
+    last
+}
+
+#[test]
+fn panel____chart_follows_the_time____shows_the_newest_values() {
+    let mut test = harness();
+    test.select(&view_that_follows());
+
+    let first = answer(&mut test);
+    assert!(test.panel(PANEL).shows(&first));
+    let second = answer(&mut test);
+
+    assert_ne!(first, second);
+    let mut panel = test.panel(PANEL);
+    assert!(panel.shows(&second) && panel.shows("99 rows"));
+    panel.check_current();
+    // The same after a restart.
+    let state = test.save();
+    let mut test = harness();
+    test.restore(&state).unwrap();
+    let third = answer(&mut test);
+    assert!(test.panel(PANEL).shows(&third));
+}
+
+#[test]
+fn panel____user_reads_older_values____they_stay_in_place() {
+    let mut test = harness();
+    test.select(&view_that_follows());
+    answer(&mut test);
+    let mut panel = test.panel(PANEL);
+    let middle = panel.rect().center();
+    panel.scroll_at(middle, vec2(0.0, 507.0));
+    // The first row that can be seen as a whole goes to the top, so the first time it moves a bit.
+    let last = answer(&mut test);
+    let is_value = |text: &&str| text.parse::<u32>().is_ok();
+    let text = test.panel(PANEL).text();
+    let value = text.lines().filter(is_value).nth(5).unwrap().to_owned();
+    let before = test.panel(PANEL).widget(&value).rect;
+
+    for _ in 0..2 {
+        answer(&mut test);
+
+        let panel = test.panel(PANEL);
+        assert!(!panel.shows(&last));
+        assert_eq!(panel.widget(&value).rect, before);
+    }
+
+    // Selecting the chart again does not change that, and another range does not move by itself.
+    test.select(&view_that_follows());
+    answer(&mut test);
+    assert_eq!(test.panel(PANEL).widget(&value).rect, before);
+}
+
+#[test]
+fn panel____chart_stops_following____asks_only_once() {
+    let mut test = harness();
+    test.select(&view_that_follows());
+    answer(&mut test);
+
+    test.select(&[view()]);
+    test.panel(PANEL);
+    let request = test.requests().pop().unwrap();
+    assert_eq!(
+        ValuesRequest::decode(&request.request).unwrap().to,
+        3 * SECOND
+    );
+    test.answer(request.id, Ok(values()));
+    let frames = test.panel(PANEL).frames();
+    thread::sleep(Duration::from_millis(1100));
+
+    assert_eq!(test.panel(PANEL).frames(), frames);
+    assert!(test.requests().is_empty());
+}
+
+/// States that were saved before the table could follow the time.
+#[test]
+fn restore____only_a_view____does_not_follow() {
+    let mut test = with_values();
+
+    test.restore(&view().data).unwrap();
+
+    assert!(test.panel(PANEL).shows("3 rows"));
+    let shown = Shown::decode(&test.save()).unwrap();
+    assert!(!shown.follows);
+}
+
+#[test]
+fn restore____nonsense____is_refused() {
+    let mut test = harness();
+
+    assert!(test.restore(b"nonsense").is_err());
+    assert!(test.restore(b"").is_ok());
 }

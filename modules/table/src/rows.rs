@@ -64,6 +64,11 @@ impl Rows {
         self.times.get(row).copied()
     }
 
+    /// The first row that is not before a time.
+    pub(crate) fn row_at(&self, time: Time) -> usize {
+        self.times.partition_point(|other| *other < time)
+    }
+
     /// When the values of a row were measured, as text without the offset of the zone.
     pub(crate) fn time_text(&self, row: usize, zone: &TimeZone) -> Option<String> {
         let time = Timestamp::from_microsecond(self.time(row)?).ok()?;

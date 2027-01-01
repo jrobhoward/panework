@@ -83,7 +83,8 @@
   does not always survive that. This was only seen in tests. `Canvas` uses the shell's instance.
 - A chart shows 8 tags at most, since there are no more colours that are easy to tell apart.
 - A chart follows the current time only while "Now" is on. It asks for all of its values again each time that it moves,
-  every 1 to 5 seconds. `table` does not follow it, and shows the time range from when the chart was last used.
+  every 1 to 5 seconds. `table` does the same if that chart was used last. Once they follow the time, each goes on for
+  itself, so the two can be a few seconds apart.
 - `table` shows up to 5000 values of a tag, and saves up to 50,000 in a file. With more, a row has the lowest and
   highest of several values. CSV files are always in UTF-8 with commas and decimal points, whatever a spreadsheet
   expects. LibreOffice 26.2 read the times as dates in a trial. Others were not tried.

@@ -83,7 +83,8 @@ Notable changes to modshell. The format follows
   The start and the end of a chart can be typed in there.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
-- `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.
+- `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file. If
+  the chart follows the current time, so does the table.
 - `trend`: a module that shows the values of tags as charts, with a time axis in local time. A chart takes tags that are
   dropped on it, 8 at most. The wheel zooms, dragging moves the chart, and the values at the pointer are shown above
   it. A chart can be duplicated. With "Now" turned on, it follows the current time. Charts are still there when the
