@@ -89,6 +89,8 @@ Notable changes to panework. The format follows
   is selected lead there too. The harness has `properties_pages`.
 - The unit and the description of a tag can be changed there, if the values come from Postgres and the options allow it.
   The start and the end of a chart can be typed in there.
+- Links in panels open in the browser of the system. Addresses other than `http`, `https` and `mailto`, such as those of
+  files, are refused.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file. If

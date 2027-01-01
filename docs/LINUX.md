@@ -160,6 +160,7 @@ apart from saved notes.
 | 80 | The start and the end of a chart typed in, such as `14:05` and a whole date with a time. With a start after the end, the panel says what is wrong | | |
 | 81 | A chart with "Now" turned on, and `File/Save values as CSV…` closed again: the table goes on with the chart, at its last row. Scrolled up, its rows stay in place while new ones come in | | |
 | 82 | A node with alarms (`BULKHEAD.md`), and the program started with the panel of the alarms closed: a new alarm leads to a notification | | |
+| 83 | `View/Crashy`, then "Open a web page": the browser opens it, and comes to the front. "Open a file, which is refused" does nothing | | |
 
 ## What is known not to work
 

@@ -509,6 +509,12 @@ can be given with `--program`. `programs/historian` has an example. Without the 
 - Only `id` and `name` are needed. Unknown fields are ignored. A mistake in the file ends the program with a message,
   so that whoever ships it notices.
 
+### 5.11 Links to web pages
+
+- A module opens a page with egui's own `hyperlink` or `open_url`. The address is in `FrameOut`, and the browser of the
+  system opens it. There is no web page inside panework.
+- The host passes on only `http`, `https` and `mailto`. The system could start any program for other addresses.
+
 ## 6. Risks and how to handle them
 
 | Risk | Handling |
@@ -1153,6 +1159,7 @@ Not decided. The sizes are rough guesses.
 
 | What | Why | Size |
 |---|---|---|
+| Markdown in a panel, drawn by the SDK | Wanted by the project owner on 2027-01-01, so that documentation needs no browser. `egui_commonmark` has a version for both egui versions of the SDK | Small to medium |
 | `source` follows the primary | It knows one address. If that node is gone, there are no new values, although the standby has taken over. With phase 18, it can ask which node is the primary | Small |
 | More commands for the cluster | Start, stop and upgrade apps, and read their logs. The admin API has all of them. Better after bulkhead has operators with fewer rights | Medium |
 | A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |
@@ -1226,8 +1233,10 @@ Possible, but not needed by the historian. The sizes are rough guesses.
 ### Not planned
 - **Unloading or replacing modules while running.** rustbridge advises against it: a thread that still runs the removed
   code would crash the shell.
-- **HTML user interfaces.** `wry` brings in a licence that is not accepted (MPL-2.0) and needs WebKitGTK on Linux. A
-  web page is also a window of the system, and can't be handed over as meshes.
+- **Web pages in panels.** `wry` shows a page as a window of the system, which can't be handed over as meshes, and on
+  Wayland can't be placed in a window of winit. A prototype showed pages in windows of their own instead. The project
+  owner decided on 2027-01-01 that the browser does that as well. Engines that draw into a picture would fit into a
+  panel: Servo or Chromium. A module could bring one along, without a change to the shell. `FINDINGS.md` has the details.
 - **A virtual file system.** It would be a large interface that nothing here needs. A module can offer files as a
   service.
 

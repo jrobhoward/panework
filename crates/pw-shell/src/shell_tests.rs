@@ -41,6 +41,9 @@ fn split_height() -> f32 {
 /// Layouts with names.
 #[path = "shell_layouts_tests.rs"]
 mod layouts_tests;
+/// Links to web pages.
+#[path = "shell_links_tests.rs"]
+mod links_tests;
 /// Menus for what is selected.
 #[path = "shell_menu_tests.rs"]
 mod menu_tests;

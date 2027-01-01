@@ -240,6 +240,7 @@ Licences were checked with `cargo deny` against `deny.toml`, including what each
 | `nucleo-matcher` 0.3 | Search by name | **Refused** by its own licence, MPL-2.0 |
 | `rhai` 1.28 | Scripting | **Refused**: it brings in `smartstring`, under MPL-2.0 |
 | `wry` 0.58 | Web pages in a window | **Refused**: it brings in `option-ext`, under MPL-2.0 |
+| `servo` 0.9 | Web pages as pictures | **Refused**: 85 of its crates are under MPL-2.0 |
 
 ## The order
 

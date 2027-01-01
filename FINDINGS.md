@@ -380,6 +380,30 @@ were started for the trial. `PLAN.md` has the results of the gate, under phase 2
 - **A second item beside the selected one** can add something to a kind without a new version of it. Modules from before
   ignore it.
 
+## Web pages
+
+Links were part of `FrameOut` from the start, but no module used them, and nothing tested the whole path. `crashy` has two
+now: one opens in the browser, and one to a file is refused.
+
+**A prototype with `wry` was dropped.** It is on the branch `web-window`, which is not meant to be merged. A separate
+program showed a page with the web view of the system, in a window of its own. It worked on Linux, on Wayland and X11,
+and the project owner tried it at a desk. But `wry` can't put a page into a panel on Wayland, and a window beside the
+shell is not worth a second program, WebKitGTK and a licence exception. It took about a second to open a page, and 103 to
+212 MB.
+
+Two engines draw into a picture, which a module could show in a panel. None of this was built:
+
+- **Servo 0.9** is written in Rust. Others have shown its pictures in iced. It brings in 775 crates, and `cargo deny`
+  refuses 86 of them, 85 for MPL-2.0.
+- **Chromium**, with the crate `cef`. The smallest download is 106 MB on macOS, 132 MB on Windows and 246 MB on Linux. Its
+  licences were not checked.
+
+With both, a module would have to pass on the pointer, the keyboard and input methods, and the engine would need updates
+for security.
+
+- **The crate `webbrowser` does not use `xdg-open` first.** It asks `xdg-settings` for the default browser, and starts that
+  itself. Trials should set `BROWSER` to a stand-in, or they open tabs in the real one.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer

@@ -42,6 +42,8 @@
 //!
 //! When a service changes, it counts that. If the name of the service ends with `.fatal`, it panics.
 //!
+//! The panel has a link to a web page, and one to a file, which the shell refuses to open.
+//!
 //! A text can be dragged out of the panel, to any module that takes text, and dropped on it. Notes and files can be dropped on it too.
 //!
 //! The answer to the last call is shown in the panel, and is also the module's saved state. A saved state
@@ -173,6 +175,11 @@ impl UiModule for Crashy {
             if !self.answer.is_empty() {
                 ui.label(format!("The shell answered: {}", self.answer));
             }
+            ui.horizontal(|ui| {
+                ui.hyperlink_to("Open a web page", "https://docs.rs/egui");
+                // Otherwise a module could have any program of the system run.
+                ui.hyperlink_to("Open a file, which is refused", "file:///etc/hosts");
+            });
         });
     }
 

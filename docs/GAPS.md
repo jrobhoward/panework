@@ -165,5 +165,8 @@
 - Screen readers cannot see inside module panels.
 - The only font is Roboto Regular. Monospace text is not monospaced, and characters outside Latin,
   Greek and Cyrillic, such as Japanese, show as boxes.
+- A module can open a web page only while one of its panels is drawn, and not from a command, such as one in the menu
+  "Help". If it opens several in one frame, only the last one counts. The user is not told when an address is refused.
+- Links can't be dragged to other programs.
 - On Wayland, compositors that leave title bars to the application, such as GNOME, may show the window
   without one: the winit feature that draws it is off. Not tested.
