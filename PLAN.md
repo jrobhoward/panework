@@ -986,7 +986,7 @@ by itself.
 ### Phase 19: everything where the operator left it
 **State:** in progress. The project owner asked for it on 2026-12-31. The window keeps its size. That was tried on Linux
 with real windows that nobody could see (`FINDINGS.md`), and by nobody at a desk yet. Panels can be minimized into a
-strip. The rest is not started.
+strip, and layouts can be saved under a name. The same goes for these. The context menus are not started.
 
 Operators have an arrangement that they prefer, and expect it when they start the program. Three things are in the way:
 
@@ -1015,10 +1015,14 @@ with the reason, like for any other service. Nothing else here concerns modules.
       in the meantime. If one was moved, the panel goes beside it there. If none of them is docked any more, it goes
       where its manifest wants it. `egui_dock` has nothing for any of this, but says when a panel was folded, so the
       shell can take it out of the dock and remember its place.
-- [ ] **Named layouts.** The user saves the current one under a name, switches between them, and chooses the one that
+- [x] **Named layouts.** The user saves the current one under a name, switches between them, and chooses the one that
       the program starts with. Without a choice, it starts as it was left. Each has its size of the window. A panel
-      with changes that are not saved stays open when switching, as with "Reset layout". Whether the program has to ask
-      at the start whose layout to take depends on open question 9.
+      with changes that are not saved goes to the strip when switching, unless the layout has it. Whether the program
+      has to ask at the start whose layout to take depends on open question 9.
+- [x] **Copies in layouts.** A layout with charts is of use only if they are still there when it is used again. So a
+      copy that is in a saved layout is hidden, and not closed, when its tab closes or another layout is used. It closes
+      for good when no layout has it any more. One that is in no layout goes to the strip when switching, since nothing
+      would lead to it otherwise.
 - [ ] **Context menus.** `"context_menus": [{ "kind": "historian.tag", "command": "trend.new" }]` puts a command into
       the menu for a kind. A module selects the item under the pointer and asks `shell.menus` for the menu. The shell
       draws it above all panels, so it is not cut off, with the entries of all modules. Shift+F10, which is already

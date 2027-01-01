@@ -52,8 +52,23 @@ fn new____no_modules____has_the_items_of_the_shell() {
 
     assert_eq!(
         outline(&menus.items),
-        "File[Save -] Edit[Undo Redo Find -] View[Minimize Reset layout] Tools[Options…] Help[Find command… - About]"
+        "File[Save -] Edit[Undo Redo Find -] View[Minimize Layouts[Manage layouts…] Reset layout] Tools[Options…] Help[Find command… - About]"
     );
+}
+
+#[test]
+fn set_layouts____twice____lists_the_last_ones() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let ctx = Context::default();
+    let catalogue = Catalogue::scan(&ctx, dir.path(), modshell_host::Trust::Anyone, None);
+    let mut menus = Menus::new(&catalogue);
+    menus.set_layouts(["Night", "Day"].into_iter());
+
+    menus.set_layouts(["Day", "Week"].into_iter());
+
+    let outline = outline(&menus.items);
+    let expected = "View[Minimize Layouts[Day Week - Manage layouts…] Reset layout]";
+    assert!(outline.contains(expected), "{outline}");
 }
 
 /// Opens the only menu, clicks its only item, and returns what was chosen.

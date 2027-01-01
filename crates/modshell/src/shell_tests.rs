@@ -38,6 +38,9 @@ fn split_height() -> f32 {
     MENU_BAR + (600.0 - MENU_BAR - status_bar::HEIGHT) * ABOVE_BOTTOM
 }
 
+/// Layouts with names.
+#[path = "shell_layouts_tests.rs"]
+mod layouts_tests;
 /// Panels that are minimized.
 #[path = "shell_strip_tests.rs"]
 mod strip_tests;

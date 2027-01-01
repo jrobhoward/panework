@@ -149,6 +149,9 @@ apart from saved notes.
 | 69 | The triangle beside the tabs of a floating panel: its name is in a strip at the bottom. A click on it brings the panel back to where it was, in the same size. The same with the program closed and started in between | | |
 | 70 | The same with several docked panels, brought back in another order: all are where they were | | |
 | 71 | `View/Minimize`, and "Minimize" after a right click on a tab. Then only with the keyboard: F6 until no panel has the focus, Tab to the strip, Enter | | |
+| 72 | `View/Layouts/Manage layouts…`: the arrangement saved under a name, then panels moved, minimized and closed, and the window resized. With the name in `View/Layouts`, everything is back | | |
+| 73 | Two layouts with different charts: each shows its own, with their content. A chart that is in none of them is in the strip | | |
+| 74 | One of them chosen under "Start the program with", and the program started again: it starts with that one, in its size | | |
 
 ## What is known not to work
 

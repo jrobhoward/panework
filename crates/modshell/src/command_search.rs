@@ -6,7 +6,7 @@ use egui::{
 };
 use modshell_host::Catalogue;
 
-use crate::menu::{ABOUT, Action, MINIMIZE, OPTIONS, RESET_LAYOUT, VIEW};
+use crate::menu::{ABOUT, Action, MANAGE_LAYOUTS, MINIMIZE, OPTIONS, RESET_LAYOUT, VIEW};
 use crate::options;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
@@ -46,10 +46,11 @@ pub(crate) enum Outcome {
 }
 
 impl CommandSearch {
-    /// Offers what `can_run` allows now.
-    pub(crate) fn new(
+    /// Offers what `can_run` allows now. `layouts` are the names of those that are saved.
+    pub(crate) fn new<'a>(
         ctx: &Context,
         catalogue: &Catalogue,
+        layouts: impl Iterator<Item = &'a str>,
         shortcuts: &Shortcuts,
         can_run: &dyn Fn(&Action) -> bool,
     ) -> Self {
@@ -86,6 +87,12 @@ impl CommandSearch {
                 add(&panel.title, VIEW.to_owned(), action);
             }
         }
+        let [_, menu, manage] = MANAGE_LAYOUTS;
+        for name in layouts {
+            let action = Action::UseLayout(name.to_owned());
+            add(name, menu.to_owned(), action);
+        }
+        add(manage, VIEW.to_owned(), Action::ManageLayouts);
         for ([menu, title], action) in [
             (MINIMIZE, Action::Minimize),
             (RESET_LAYOUT, Action::ResetLayout),

@@ -329,6 +329,17 @@ tried it at a desk yet.
   description, and looks for the neighbours there. A test with random divisions, and random orders of minimizing and
   bringing back, always ends with the arrangement from before.
 
+### Saved layouts
+Tried in the same way, on Linux. On Wayland, the clicks came through `libei`. There were two monitors of 1920 × 1080,
+and three layouts: 3600 × 900 across both, 900 × 600, and maximized.
+
+| Case | Wayland | X11 |
+|---|---|---|
+| The program starts with each of the three | the right size, and the floating panel in its place | not tried |
+| Switched five times while it runs, also from maximized to a smaller size and back | the same | the same, but the wide one only gets 1920 × 900 |
+
+On X11, KWin makes a window fit on one monitor if it asks for a larger size. Nobody has tried any of this at a desk yet.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer

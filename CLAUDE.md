@@ -31,7 +31,8 @@ bulkhead repository, in the branch `feature/scada-recorder`. The tasks of phase 
 are done, with the modules `cluster` and `topology`, and its gate passed on Linux without a window. Nobody has tried it
 in a window yet. `cluster` gets its client crate from the branch `feature/admin-client` of the bulkhead repository on
 GitHub. Phase 19 (the window and its panels as the operator left them, and context menus) is in progress: the
-window keeps its size, panels can be minimized into a strip, and the rest is open.
+window keeps its size, panels can be minimized into a strip, and layouts can be saved under a name. Context menus are
+open.
 `docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the
 commands below as that changes.
 

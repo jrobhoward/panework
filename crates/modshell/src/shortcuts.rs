@@ -150,7 +150,12 @@ impl Shortcuts {
             Action::OpenMenus => &MENUS,
             Action::FindCommand => &FIND_COMMAND,
             Action::ShowOptions => &OPTIONS,
-            Action::ShowPanel(_) | Action::Minimize | Action::ResetLayout | Action::ShowAbout => {
+            Action::ShowPanel(_)
+            | Action::Minimize
+            | Action::UseLayout(_)
+            | Action::ManageLayouts
+            | Action::ResetLayout
+            | Action::ShowAbout => {
                 return None;
             }
         };

@@ -18,8 +18,8 @@ fn window(panels: &[&str]) -> Minimized {
 
 fn strip() -> Strip {
     let mut strip = Strip::default();
-    strip.add(window(&["a", "b"]));
-    strip.add(window(&["c"]));
+    strip.push(window(&["a", "b"]));
+    strip.push(window(&["c"]));
     strip
 }
 
@@ -38,7 +38,7 @@ fn take____one_of_two____takes_both() {
 fn retain____last_one_of_its_window____leaves_nothing_of_it() {
     let mut strip = strip();
 
-    strip.retain(|id| id != "c" && id != "a");
+    strip.retain(&mut |id| id != "c" && id != "a");
 
     assert_eq!(strip, Strip(vec![window(&["b"])]));
 }

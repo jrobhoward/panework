@@ -13,6 +13,8 @@ pub(crate) const VIEW: &str = "View";
 pub(crate) const OPTIONS: [&str; 2] = ["Tools", "Options…"];
 /// The item that puts the current panel into the strip, and its menu.
 pub(crate) const MINIMIZE: [&str; 2] = [VIEW, "Minimize"];
+/// The item for the window with saved layouts, and its menus. The layouts themselves are in the same menu.
+pub(crate) const MANAGE_LAYOUTS: [&str; 3] = [VIEW, "Layouts", "Manage layouts…"];
 /// The item that puts all panels back to where their manifests want them, and its menu.
 pub(crate) const RESET_LAYOUT: [&str; 2] = [VIEW, "Reset layout"];
 /// The item that says what the program is, and its menu.
@@ -36,6 +38,10 @@ pub(crate) enum Action {
     ShowOptions,
     /// Puts the panel that the user works in into the strip.
     Minimize,
+    /// Puts all panels to where they are in a saved layout, by its name.
+    UseLayout(String),
+    /// Opens the window with the saved layouts.
+    ManageLayouts,
     /// Puts all panels back to where their manifests want them.
     ResetLayout,
     /// Says what the program is.
@@ -46,6 +52,15 @@ pub(crate) enum Action {
 struct Item {
     title: String,
     content: Content,
+}
+
+impl Item {
+    fn separator() -> Self {
+        Self {
+            title: String::new(),
+            content: Content::Separator,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -128,6 +143,7 @@ impl Menus {
             separate(&mut items, menu);
             insert(&mut items, &path, action);
         }
+        insert(&mut items, &MANAGE_LAYOUTS, Action::ManageLayouts);
         insert(&mut items, &RESET_LAYOUT, Action::ResetLayout);
         // The usual order. The others go between, in the order the modules were found.
         items.sort_by_key(|item| match item.title.as_str() {
@@ -139,6 +155,24 @@ impl Menus {
         });
         let bar = Bar::default();
         Self { items, bar }
+    }
+
+    /// Lists the saved layouts in their menu.
+    pub(crate) fn set_layouts<'a>(&mut self, names: impl Iterator<Item = &'a str>) {
+        let [view, layouts, _] = MANAGE_LAYOUTS;
+        let Some(menu) = submenu(&mut self.items, view).and_then(|items| submenu(items, layouts))
+        else {
+            return;
+        };
+        let item = |name: &str| Item {
+            title: name.to_owned(),
+            content: Content::Action(Action::UseLayout(name.to_owned())),
+        };
+        *menu = names.map(item).collect();
+        if !menu.is_empty() {
+            menu.push(Item::separator());
+        }
+        insert(&mut self.items, &MANAGE_LAYOUTS, Action::ManageLayouts);
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -291,11 +325,7 @@ fn insert(items: &mut Vec<Item>, path: &[&str], action: Action) {
         items.push(Item { title, content });
         return;
     }
-    let submenu = items.iter_mut().find_map(|item| match &mut item.content {
-        Content::Menu(submenu) if item.title == title => Some(submenu),
-        _ => None,
-    });
-    if let Some(submenu) = submenu {
+    if let Some(submenu) = submenu(items, &title) {
         insert(submenu, rest, action);
     } else {
         let mut submenu = Vec::new();
@@ -303,6 +333,14 @@ fn insert(items: &mut Vec<Item>, path: &[&str], action: Action) {
         let content = Content::Menu(submenu);
         items.push(Item { title, content });
     }
+}
+
+/// The items of the menu with this title.
+fn submenu<'a>(items: &'a mut [Item], title: &str) -> Option<&'a mut Vec<Item>> {
+    items.iter_mut().find_map(|item| match &mut item.content {
+        Content::Menu(items) if item.title == title => Some(items),
+        _ => None,
+    })
 }
 
 /// Adds a line at the end of a menu, if there is such a menu and it does not end with one.
@@ -314,10 +352,7 @@ fn separate(items: &mut [Item], menu: &str) {
                 .last()
                 .is_some_and(|last| last.content != Content::Separator)
         {
-            items.push(Item {
-                title: String::new(),
-                content: Content::Separator,
-            });
+            items.push(Item::separator());
         }
     }
 }

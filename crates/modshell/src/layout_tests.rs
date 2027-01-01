@@ -97,10 +97,10 @@ fn saved_with(dock: &DockState<String>, strip: &Strip) -> Layout {
         strip,
         frame(),
         tabs(&["a"]),
-        |id| {
-            // The others have the title from the manifest.
-            (id != "a").then(|| format!("Title of {id}"))
-        },
+        // `a` has the title from the manifest.
+        ["b", "x"]
+            .map(|id| (id.to_owned(), format!("Title of {id}")))
+            .into(),
     )
 }
 
@@ -142,7 +142,7 @@ fn restore____panels_were_minimized____are_in_the_strip_with_their_titles() {
         },
     };
     let mut strip = Strip::default();
-    strip.add(Minimized::Window(window));
+    strip.push(Minimized::Window(window));
     let layout = Layout::decode(&saved_with(&sample(), &strip).encode().unwrap()).unwrap();
     assert_eq!(layout.titles()["x"], "Title of x");
 
@@ -223,8 +223,8 @@ proptest! {
     ) {
         let minimized = Minimized::Window(Window { position, size, area: minimized });
         let mut strip = Strip::default();
-        strip.add(minimized.clone());
-        strip.add(minimized);
+        strip.push(minimized.clone());
+        strip.push(minimized);
         let layout = Layout {
             version: VERSION,
             main_window: None,

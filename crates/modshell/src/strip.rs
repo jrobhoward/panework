@@ -37,8 +37,18 @@ pub(crate) enum Wanted {
 }
 
 impl Strip {
+    /// Adds a panel that has no place to go back to. It goes where its manifest wants it then.
+    pub(crate) fn add(&mut self, panel_id: String) {
+        let area = Area::Tabs {
+            panels: vec![panel_id],
+            active: 0,
+        };
+        let neighbours = Vec::new();
+        self.0.push(Minimized::Docked { area, neighbours });
+    }
+
     #[cfg(test)]
-    pub(crate) fn add(&mut self, minimized: Minimized) {
+    pub(crate) fn push(&mut self, minimized: Minimized) {
         self.0.push(minimized);
     }
 
@@ -112,11 +122,11 @@ impl Strip {
     }
 
     /// Leaves out panels.
-    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&String) -> bool) {
+    pub(crate) fn retain(&mut self, keep: &mut impl FnMut(&String) -> bool) {
         let all = std::mem::take(&mut self.0);
         self.0 = all
             .into_iter()
-            .filter_map(|minimized| minimized.retain(&mut keep))
+            .filter_map(|minimized| minimized.retain(keep))
             .collect();
     }
 

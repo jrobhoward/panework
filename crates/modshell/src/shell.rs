@@ -24,6 +24,8 @@ use crate::dialogs::Asked;
 use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
 use crate::layout::{Layout, Positions, Restored};
+use crate::layouts::Layouts;
+use crate::layouts_window::{self, LayoutsWindow};
 use crate::main_window::{MainWindow, Monitors, WindowSize};
 use crate::menu::{Action, MINIMIZE, Menus};
 use crate::notices::Notices;
@@ -47,6 +49,7 @@ const SIDE: f32 = 0.25;
 const SAVE_DELAY: f64 = 30.0;
 /// Name of the file with the layout.
 const LAYOUT_FILE: &str = "layout.json";
+const LAYOUTS_FILE: &str = "layouts.json";
 /// Name of the file with the shell's own options.
 const APPEARANCE_FILE: &str = "appearance.json";
 
@@ -59,6 +62,12 @@ pub(crate) struct Shell {
     dock: DockState<String>,
     /// The panels that the user has put away.
     strip: Strip,
+    /// The layouts that the user has saved. A copy of a panel that is in one of them is hidden, and not closed, while
+    /// another layout is used.
+    layouts: Layouts,
+    /// The copies that the user has closed although they are in a saved layout. They are closed for good when no layout has
+    /// them any more.
+    hidden: BTreeSet<String>,
     /// Where the restored windows belong, until the shell's window has its size.
     positions: Option<Positions>,
     /// The size of the shell's window for which they were put there.
@@ -88,6 +97,8 @@ pub(crate) struct Shell {
     search: Option<CommandSearch>,
     /// What the program is, while that is shown.
     about: Option<About>,
+    /// The list of saved layouts, while that is shown.
+    layouts_window: Option<LayoutsWindow>,
     /// What was chosen in the search. It is done in the next frame, when panels can have the focus again.
     found: Option<Action>,
     /// The questions of modules that are shown, by the ID of the dialog.
@@ -199,30 +210,42 @@ impl Shell {
             appearance.apply(ctx);
         }
         let layout = saved.and_then(|state| read(state, LAYOUT_FILE, Layout::decode));
+        let layouts = saved.and_then(|state| read(state, LAYOUTS_FILE, Layouts::decode));
+        let layouts = layouts.unwrap_or_default();
+        let start = layouts.start().and_then(|name| layouts.get(name)).cloned();
         let panels = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         // Only new panels, since the user may have closed the others.
-        let is_new = |id: &str| layout.as_ref().is_none_or(|layout| !layout.knows(id));
+        let is_new = |id: &str| !layout.iter().chain(&start).any(|layout| layout.knows(id));
         let open = panels.filter(|panel| panel.open && is_new(&panel.id));
         let open: Vec<String> = open.map(|panel| panel.id.clone()).collect();
         let exists = |id: &str| catalogue.panel_info(id).is_some();
-        let titles = layout.as_ref().map(|layout| layout.titles().clone());
-        let titles = titles.unwrap_or_default();
-        let main_window = layout.as_ref().map(Layout::main_window);
+        // The last ones come first, since a title can have changed after a layout was saved.
+        let titles = layout.iter().chain(layouts.all()).map(Layout::titles);
+        let titles: Vec<_> = titles.cloned().collect();
+        let main_window = start.as_ref().or(layout.as_ref()).map(Layout::main_window);
         let restored = layout.map(|layout| layout.restore(exists));
         let Restored {
             dock,
             positions,
             strip,
         } = restored.unwrap_or_default();
-        for id in dock.iter_all_tabs().map(|(_, id)| id).chain(strip.panels()) {
-            catalogue.restore_panel(id, titles.get(id).map_or("", String::as_str));
+        let open_before = dock.iter_all_tabs().map(|(_, id)| id).chain(strip.panels());
+        let in_layouts = layouts.all().flat_map(Layout::panels);
+        let all: BTreeSet<&String> = open_before.chain(in_layouts).collect();
+        for id in all.into_iter().filter(|id| exists(id)) {
+            let title = titles.iter().find_map(|titles| titles.get(id));
+            catalogue.restore_panel(id, title.map_or("", String::as_str));
         }
+        let mut menus = Menus::new(&catalogue);
+        menus.set_layouts(layouts.names());
         let mut shell = Self {
-            menus: Menus::new(&catalogue),
+            menus,
             shortcuts: Shortcuts::new(catalogue.manifests()),
             main_window: MainWindow::new(main_window.unwrap_or_default()),
             dock,
             strip,
+            layouts,
+            hidden: BTreeSet::new(),
             positions: Some(positions),
             placed_in: None,
             panels: Panels {
@@ -245,6 +268,7 @@ impl Shell {
             question: None,
             search: None,
             about: None,
+            layouts_window: None,
             found: None,
             asked: HashMap::new(),
             file_dialogs: HashMap::new(),
@@ -256,6 +280,9 @@ impl Shell {
             may_close: false,
             was_drawn: false,
         };
+        if let Some(start) = start {
+            shell.arrange(start);
+        }
         for panel_id in open {
             // It can be in the layout all the same, if that was edited by hand.
             if shell.dock.find_tab(&panel_id).is_none() && !shell.strip.contains(&panel_id) {
@@ -279,32 +306,42 @@ impl Shell {
             return;
         };
         self.panels.catalogue.save();
+        for (file, contents) in [
+            (LAYOUT_FILE, self.layout().encode()),
+            (APPEARANCE_FILE, self.appearance.encode()),
+        ] {
+            if let Err(error) = write(state, file, contents) {
+                error!("could not save {file}: {error}");
+            }
+        }
+    }
+
+    /// Describes what is there now.
+    fn layout(&self) -> Layout {
         let catalogue = &self.panels.catalogue;
         let known = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         let known = known.map(|panel| panel.id.clone()).collect();
-        let title = |id: &str| catalogue.own_title(id);
-        let window = self.main_window.size().clone();
-        let layout = Layout::of(
-            window,
+        let open = self.open_panels();
+        // Those of hidden copies can change too.
+        let all = open.chain(self.layouts.all().flat_map(Layout::panels));
+        let titles = all.filter_map(|id| Some((id.clone(), catalogue.own_title(id)?)));
+        Layout::of(
+            self.main_window.size().clone(),
             &self.dock,
             &self.strip,
             self.window_frame,
             known,
-            title,
-        );
-        let layout = layout.encode();
-        for (file, contents) in [
-            (LAYOUT_FILE, layout),
-            (APPEARANCE_FILE, self.appearance.encode()),
-        ] {
-            let result = contents.and_then(|contents| {
-                let written = state.write(file, &contents);
-                written.map_err(|error| error.to_string())
-            });
-            if let Err(error) = result {
-                error!("could not save {file}: {error}");
-            }
-        }
+            titles.collect(),
+        )
+    }
+
+    /// Saves the layouts that have a name.
+    fn save_layouts(&self) -> Result<(), String> {
+        let Some(state) = &self.state else {
+            return Ok(());
+        };
+        write(state, LAYOUTS_FILE, self.layouts.encode())
+            .inspect_err(|error| error!("could not save {LAYOUTS_FILE}: {error}"))
     }
 
     /// Saves some time after the user did something, so that a crash can't lose much.
@@ -345,6 +382,7 @@ impl Shell {
         if self.question.is_some() {
             self.search = None;
             self.about = None;
+            self.layouts_window = None;
         }
         let is_free = self.is_free();
         if (f6 || shift_f6) && is_free {
@@ -430,7 +468,8 @@ impl Shell {
         }
         self.ask(ui.ctx());
         self.search_commands(ui.ctx(), current.clone());
-        self.show_about(ui.ctx(), current);
+        self.show_about(ui.ctx(), current.clone());
+        self.show_layouts(ui.ctx(), current);
         self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
         self.save_later(ui.ctx(), resized);
@@ -444,7 +483,10 @@ impl Shell {
 
     /// Whether nothing is shown over everything else.
     fn is_free(&self) -> bool {
-        self.question.is_none() && self.search.is_none() && self.about.is_none()
+        self.question.is_none()
+            && self.search.is_none()
+            && self.about.is_none()
+            && self.layouts_window.is_none()
     }
 
     /// Shows what the program is, if the user wants that. `current` is the panel that the user works in.
@@ -527,6 +569,8 @@ impl Shell {
                     self.minimize(ctx, panel_id);
                 }
             }
+            Action::UseLayout(name) => self.use_layout(ctx, name),
+            Action::ManageLayouts => self.layouts_window = Some(LayoutsWindow::new(&self.layouts)),
             Action::ResetLayout => self.reset_layout(ctx),
             Action::ShowAbout => self.about = Some(About::new(ctx, &self.program)),
             Action::FindCommand => {
@@ -534,7 +578,8 @@ impl Shell {
                 let offered = self.offered(current.as_deref());
                 let in_tab = self.is_in_tab(current.as_deref());
                 let can_run = |action: &Action| can_run(catalogue, &offered, in_tab, action);
-                let search = CommandSearch::new(ctx, catalogue, &self.shortcuts, &can_run);
+                let layouts = self.layouts.names();
+                let search = CommandSearch::new(ctx, catalogue, layouts, &self.shortcuts, &can_run);
                 self.search = Some(search);
             }
             Action::RunCommand(command_id) => {
@@ -642,11 +687,23 @@ impl Shell {
             if let Some(path) = self.dock.find_tab(&panel_id) {
                 self.dock.remove_tab(path);
             }
-            self.strip.retain(|id| *id != panel_id);
-            if self.panels.is_copy(&panel_id) {
-                self.panels.catalogue.close_panel(&panel_id);
-                self.panels.created.remove(&panel_id);
+            self.strip.retain(&mut |id| *id != panel_id);
+            if !self.panels.is_copy(&panel_id) {
+                continue;
             }
+            if self.layouts.contain(&panel_id) {
+                if !self.panels.catalogue.is_modified(&panel_id) {
+                    self.hidden.insert(panel_id);
+                    continue;
+                }
+                // The user has discarded the changes, and they can't be taken out of the copy.
+                self.layouts.forget(&panel_id);
+                // If that fails, the log has the reason. The copy is empty then when a layout brings it back.
+                let _ = self.save_layouts();
+            }
+            self.hidden.remove(&panel_id);
+            self.panels.catalogue.close_panel(&panel_id);
+            self.panels.created.remove(&panel_id);
         }
     }
 
@@ -1013,9 +1070,109 @@ impl Shell {
         ctx.request_repaint();
     }
 
+    /// The IDs of all panels that are open, also of those in the strip.
+    fn open_panels(&self) -> impl Iterator<Item = &String> {
+        let tabs = self.dock.iter_all_tabs().map(|(_, id)| id);
+        tabs.chain(self.strip.panels())
+    }
+
+    /// Shows a saved layout.
+    fn use_layout(&mut self, ctx: &Context, name: &str) {
+        let Some(layout) = self.layouts.get(name).cloned() else {
+            return;
+        };
+        let current = self.current();
+        self.main_window.change(layout.main_window());
+        self.arrange(layout);
+        self.layouts.set_last(name);
+        // If that fails, the log has the reason. Only the suggestion for the next name is lost.
+        let _ = self.save_layouts();
+        self.return_to = current;
+        ctx.request_repaint();
+    }
+
+    /// Puts all panels where they are in `layout`. What would be lost otherwise goes to the strip.
+    fn arrange(&mut self, layout: Layout) {
+        let before: Vec<String> = self.open_panels().cloned().collect();
+        let catalogue = &self.panels.catalogue;
+        let restored = layout.restore(|id| catalogue.panel_info(id).is_some());
+        self.dock = restored.dock;
+        self.strip = restored.strip;
+        self.positions = Some(restored.positions);
+        self.placed_in = None;
+        let open: BTreeSet<String> = self.open_panels().cloned().collect();
+        self.hidden.retain(|id| !open.contains(id));
+        self.keep(before);
+    }
+
+    /// Puts those of these panels into the strip that could not be found any more, or have changes that are not saved.
+    fn keep(&mut self, panel_ids: Vec<String>) {
+        for panel_id in panel_ids {
+            let is_lost = self.panels.is_copy(&panel_id) && !self.layouts.contain(&panel_id);
+            let is_modified = self.panels.catalogue.is_modified(&panel_id);
+            if !is_lost && !is_modified {
+                continue;
+            }
+            if self.open_panels().any(|id| *id == panel_id) {
+                continue;
+            }
+            if is_lost && !is_modified && self.hidden.contains(&panel_id) {
+                // The user has closed it already.
+                self.closing.push(panel_id);
+            } else {
+                self.strip.add(panel_id);
+            }
+        }
+    }
+
+    /// Shows the list of saved layouts, if it is open. `current` is the panel that the user works in.
+    fn show_layouts(&mut self, ctx: &Context, current: Option<String>) {
+        let Some(window) = &mut self.layouts_window else {
+            return;
+        };
+        let Some(wanted) = window.show(ctx, &self.layouts) else {
+            return;
+        };
+        ctx.request_repaint();
+        let (old, done) = match wanted {
+            layouts_window::Wanted::Close => {
+                self.layouts_window = None;
+                self.return_to = current;
+                return;
+            }
+            layouts_window::Wanted::Use(name) => {
+                self.layouts_window = None;
+                self.found = Some(Action::UseLayout(name));
+                return;
+            }
+            layouts_window::Wanted::Save(name) => {
+                let old = self.layouts.save(&name, self.layout());
+                (old, format!("“{name}” is saved."))
+            }
+            layouts_window::Wanted::Delete(name) => {
+                let old = self.layouts.delete(&name);
+                (old, format!("“{name}” is deleted."))
+            }
+            layouts_window::Wanted::StartWith(name) => {
+                self.layouts.set_start(name);
+                (None, String::new())
+            }
+        };
+        if let Some(old) = old {
+            self.keep(old.panels().into_iter().cloned().collect());
+        }
+        self.menus.set_layouts(self.layouts.names());
+        let result = self.save_layouts();
+        let result = result.map_err(|error| format!("This could not be saved: {error}"));
+        if let Some(window) = &mut self.layouts_window {
+            window.result = Some(result.map(|()| done));
+        }
+    }
+
     /// Adds a tab where the manifest wants it: beside a tab that wants the same place, or else in a new
     /// part of the window.
     fn open_tab(&mut self, panel_id: String) {
+        self.hidden.remove(&panel_id);
         let place = self.panels.dock(&panel_id);
         let panels = &self.panels;
         let same_place = |id: &String| panels.dock(id) == place;
@@ -1114,6 +1271,8 @@ fn can_run(catalogue: &Catalogue, offered: &[Standard], in_tab: bool, action: &A
         | Action::OpenMenus
         | Action::FindCommand
         | Action::ShowOptions
+        | Action::UseLayout(_)
+        | Action::ManageLayouts
         | Action::ResetLayout
         | Action::ShowAbout => true,
     }
@@ -1166,9 +1325,17 @@ impl App for Shell {
 /// The size that the window had when the layout was saved, for a new window. [`Shell::new`] says what is wrong if the
 /// layout can't be used.
 pub(crate) fn window_size(state: &StateDir) -> WindowSize {
-    let layout = state.read(LAYOUT_FILE).ok().flatten();
-    let layout = layout.and_then(|layout| Layout::decode(&layout).ok());
+    let read = |file| state.read(file).ok().flatten();
+    let layouts = read(LAYOUTS_FILE).and_then(|layouts| Layouts::decode(&layouts).ok());
+    let start = layouts.and_then(|layouts| layouts.get(layouts.start()?).cloned());
+    let last = || read(LAYOUT_FILE).and_then(|layout| Layout::decode(&layout).ok());
+    let layout = start.or_else(last);
     layout.map_or_else(WindowSize::default, |layout| layout.main_window())
+}
+
+fn write(state: &StateDir, file: &str, contents: Result<Vec<u8>, String>) -> Result<(), String> {
+    let written = state.write(file, &contents?);
+    written.map_err(|error| error.to_string())
 }
 
 /// Something that was saved. A file that can't be used is moved away, since saving would replace it.

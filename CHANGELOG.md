@@ -69,6 +69,9 @@ Notable changes to modshell. The format follows
   in a strip at the bottom of the window. A click on a name there brings a panel back to where it was, also after the
   program was started again. A right click offers to close it. Tabs that are together are minimized together. So is a
   floating window with all that is in it. Before, the triangle folded a panel where it was.
+- Layouts can be saved under a name, with `View/Layouts/Manage layouts…`, and are then in the same menu and in the
+  search for commands. Each has the open and the minimized panels, their places, and the size of the window. The program
+  starts with one of them, or as it was left. Copies of panels that only another layout has are hidden, and not closed.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.

@@ -19,7 +19,7 @@ const VERSION: u32 = 1;
 const MAX_WINDOWS: usize = 32;
 
 /// What is saved.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Layout {
     version: u32,
     /// The size of the shell's window. Older files have none.
@@ -33,7 +33,7 @@ pub(crate) struct Layout {
     minimized: Strip,
     /// All panels there were, open or not. A panel that is not among them is new.
     known: Vec<String>,
-    /// Titles that modules have set for open panels, so that tabs have them before the modules are loaded.
+    /// Titles that modules have set for panels, so that tabs have them before the modules are loaded.
     /// Older files have none.
     #[serde(default)]
     titles: BTreeMap<String, String>,
@@ -82,20 +82,16 @@ impl Positions {
 }
 
 impl Layout {
-    /// Describes `dock`. `known` are the IDs of all panels. `frame` is the space that a window
-    /// has around its content.
+    /// Describes `dock`. `known` are the IDs of all panels, and `titles` are those that modules have set. `frame` is the
+    /// space that a window has around its content.
     pub(crate) fn of(
         main_window: WindowSize,
         dock: &DockState<String>,
         strip: &Strip,
         frame: MarginF32,
         known: Vec<String>,
-        title: impl Fn(&str) -> Option<String>,
+        titles: BTreeMap<String, String>,
     ) -> Self {
-        let open = dock.iter_all_tabs().map(|(_, id)| id);
-        let open = open.chain(strip.panels());
-        let titles = open.filter_map(|id| Some((id.clone(), title(id)?)));
-        let titles = titles.collect();
         let mut main = None;
         let mut windows = Vec::new();
         for surface in dock.iter_surfaces() {
@@ -121,7 +117,7 @@ impl Layout {
         self.main_window.clone().unwrap_or_default()
     }
 
-    /// The titles that modules had set for open panels, by ID.
+    /// The titles that modules had set for panels, by ID.
     pub(crate) fn titles(&self) -> &BTreeMap<String, String> {
         &self.titles
     }
@@ -132,10 +128,32 @@ impl Layout {
 
     pub(crate) fn decode(json: &[u8]) -> Result<Self, String> {
         let layout: Self = serde_json::from_slice(json).map_err(|error| error.to_string())?;
-        if layout.version != VERSION {
-            return Err(format!("it has the unknown version {}", layout.version));
-        }
+        layout.check()?;
         Ok(layout)
+    }
+
+    /// Says whether it is one that this version of the shell knows.
+    pub(crate) fn check(&self) -> Result<(), String> {
+        if self.version != VERSION {
+            return Err(format!("it has the unknown version {}", self.version));
+        }
+        Ok(())
+    }
+
+    /// The IDs of all panels in it, also of those in the strip.
+    pub(crate) fn panels(&self) -> Vec<&String> {
+        let windows = self.windows.iter().map(|window| &window.area);
+        let areas = self.main.iter().chain(windows);
+        let panels = areas.flat_map(Area::panels);
+        panels.chain(self.minimized.panels()).collect()
+    }
+
+    /// Leaves out panels.
+    pub(crate) fn retain(&mut self, keep: &mut impl FnMut(&String) -> bool) {
+        self.main = self.main.take().and_then(|area| area.retain(keep));
+        let windows = std::mem::take(&mut self.windows).into_iter();
+        self.windows = windows.filter_map(|window| window.retain(keep)).collect();
+        self.minimized.retain(keep);
     }
 
     /// Whether the panel was there when this was saved.
@@ -144,31 +162,21 @@ impl Layout {
     }
 
     /// Builds the state again, without panels that `exists` rejects.
-    pub(crate) fn restore(self, exists: impl Fn(&str) -> bool) -> Restored {
+    pub(crate) fn restore(mut self, exists: impl Fn(&str) -> bool) -> Restored {
         let mut seen = HashSet::new();
+        self.windows.truncate(MAX_WINDOWS);
         // egui needs a unique ID for each tab.
-        let mut keep = |id: &String| exists(id) && seen.insert(id.clone());
-        let Restored {
-            mut dock,
-            mut positions,
-            ..
-        } = Restored::default();
-        if let Some(area) = self.main.and_then(|area| area.retain(&mut keep)) {
-            area.replace(dock.main_surface_mut());
+        self.retain(&mut |id| exists(id) && seen.insert(id.clone()));
+        let mut restored = Restored::default();
+        if let Some(area) = &self.main {
+            area.replace(restored.dock.main_surface_mut());
         }
-        for window in self.windows.into_iter().take(MAX_WINDOWS) {
-            if let Some(window) = window.retain(&mut keep) {
-                positions.add(window.build(&mut dock));
-            }
+        for window in &self.windows {
+            restored.positions.add(window.build(&mut restored.dock));
         }
-        positions.apply(&mut dock);
-        let mut strip = self.minimized;
-        strip.retain(keep);
-        Restored {
-            dock,
-            positions,
-            strip,
-        }
+        restored.positions.apply(&mut restored.dock);
+        restored.strip = self.minimized;
+        restored
     }
 }
 

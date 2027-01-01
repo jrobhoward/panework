@@ -11,6 +11,8 @@ mod dialogs;
 mod file_dialog;
 mod fonts;
 mod layout;
+mod layouts;
+mod layouts_window;
 mod main_window;
 mod menu;
 mod notices;

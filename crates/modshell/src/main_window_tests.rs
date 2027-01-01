@@ -245,6 +245,83 @@ fn is_settled____after_the_start____waits_for_the_system_or_the_user(
     assert_eq!(window.is_settled(), settled);
 }
 
+/// The size that a layout wants, made for [`MONITOR`].
+fn changed(now: [f32; 2], wanted: [f32; 2], maximized: bool) -> MainWindow {
+    let mut window = window(now, false, &[MONITOR]);
+    frame(&mut window, Given::size(now[0], now[1]));
+    frame(&mut window, Given::size(now[0], now[1]).at(5.0));
+    assert!(window.is_settled());
+    window.change(saved(wanted, maximized, &[MONITOR]));
+    window
+}
+
+#[test]
+fn change____system_takes_some_frames____asks_until_the_size_is_there() {
+    let mut window = changed([1000.0, 700.0], [1200.0, 800.0], false);
+    let asked = [ViewportCommand::InnerSize(vec2(1200.0, 800.0))];
+
+    let first = frame(&mut window, Given::size(1000.0, 700.0).at(6.0));
+    let second = frame(&mut window, Given::size(1000.0, 700.0).at(6.1));
+    let last = frame(&mut window, Given::size(1200.0, 800.0).at(6.2));
+
+    assert_eq!(
+        (first.as_slice(), second.as_slice()),
+        (&asked[..], &asked[..])
+    );
+    assert_eq!(last, []);
+    assert!(!window.is_settled());
+    // From now on, the user decides.
+    assert_eq!(frame(&mut window, Given::size(900.0, 600.0).at(6.3)), []);
+}
+
+#[test]
+fn change____system_refuses____gives_up() {
+    let mut window = changed([1000.0, 700.0], [1200.0, 800.0], false);
+    let given = Given::size(1000.0, 700.0);
+    frame(&mut window, given.at(6.0));
+
+    let commands = frame(&mut window, given.at(6.1 + SETTLING));
+
+    assert_eq!(commands, []);
+    assert!(window.is_settled());
+}
+
+#[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "egui does not learn there that a window is maximized"
+)]
+fn change____was_maximized____gets_its_size_after_that() {
+    let mut window = changed([1000.0, 700.0], [1200.0, 800.0], false);
+    let maximized = Given::size(1920.0, 1052.0).maximized();
+
+    let first = frame(&mut window, maximized.at(6.0));
+    let second = frame(&mut window, Given::size(1000.0, 700.0).at(6.1));
+
+    assert_eq!(first, [ViewportCommand::Maximized(false)]);
+    assert_eq!(second, [ViewportCommand::InnerSize(vec2(1200.0, 800.0))]);
+}
+
+#[test]
+fn change____wants_to_be_maximized____has_the_size_for_later_first() {
+    let mut window = changed([1000.0, 700.0], [1200.0, 800.0], true);
+
+    let commands = frame(&mut window, Given::size(1000.0, 700.0).at(6.0));
+
+    let size = ViewportCommand::InnerSize(vec2(1200.0, 800.0));
+    assert_eq!(commands, [size, ViewportCommand::Maximized(true)]);
+}
+
+#[test]
+fn change____made_for_larger_monitors____fits_on_these() {
+    let mut window = changed([1000.0, 700.0], [1000.0, 700.0], false);
+    window.change(saved([3800.0, 1000.0], false, &[[0, 0, 3840, 2160]]));
+
+    let commands = frame(&mut window, Given::size(1000.0, 700.0).at(6.0));
+
+    assert_eq!(commands, [ViewportCommand::InnerSize(vec2(1728.0, 972.0))]);
+}
+
 proptest! {
     #[test]
     fn apply____any_size____is_usable(size: [f32; 2], maximized: bool) {

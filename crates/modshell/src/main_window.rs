@@ -3,7 +3,7 @@
 //! Where the window is stays up to the system. On Wayland, a program can't know that.
 
 use eframe::Frame;
-use egui::{Context, Event, Rect, Vec2, ViewportBuilder, ViewportCommand, pos2, vec2};
+use egui::{Context, Event, Rect, TouchPhase, Vec2, ViewportBuilder, ViewportCommand, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
 /// The size at the first start.
@@ -36,7 +36,9 @@ pub(crate) struct MainWindow {
     /// The monitors that the size was made for, until it is clear whether it fits on those that there are.
     made_for: Option<Vec<[i32; 4]>>,
     monitors: Monitors,
-    /// From when on the system has had enough time for the size, in egui's time. `None` before the first frame.
+    /// The size that a layout wants, until the window has it.
+    wanted: Option<WindowSize>,
+    /// From when on the system has had enough time for the size, in egui's time. `None` before the next frame.
     settled_at: Option<f64>,
     /// See [`Self::is_settled`].
     is_settled: bool,
@@ -101,12 +103,22 @@ impl MainWindow {
         &self.now
     }
 
+    /// Gives the window another size. That can take some frames.
+    pub(crate) fn change(&mut self, wanted: WindowSize) {
+        let size = self.fitting(wanted.usable(), &wanted.monitors).into();
+        self.wanted = Some(WindowSize { size, ..wanted });
+        self.maximize = false;
+        self.made_for = None;
+        self.settled_at = None;
+        self.is_settled = false;
+    }
+
     pub(crate) fn set_monitors(&mut self, monitors: Monitors) {
         self.monitors = monitors;
     }
 
-    /// Whether the window has had its first size for a while, or the user does something already. What is in it may be
-    /// moved around until then.
+    /// Whether the window has had the size from the start, or from a layout, for a while, or the user does something
+    /// already. What is in it may be moved around until then.
     pub(crate) fn is_settled(&self) -> bool {
         self.is_settled
     }
@@ -116,9 +128,15 @@ impl MainWindow {
     pub(crate) fn follow(&mut self, ctx: &Context) -> bool {
         let (time, acts, has_size, maximized, fullscreen) = ctx.input(|input| {
             let acts = input.events.iter().any(|event| {
+                // Not when something is released: that can belong to the click that has chosen a layout.
                 matches!(
                     event,
-                    Event::PointerButton { .. } | Event::Key { .. } | Event::Touch { .. }
+                    Event::PointerButton { pressed: true, .. }
+                        | Event::Key { pressed: true, .. }
+                        | Event::Touch {
+                            phase: TouchPhase::Start,
+                            ..
+                        }
                 )
             });
             let window = input.viewport();
@@ -153,7 +171,45 @@ impl MainWindow {
         }
         let changed = now != self.now;
         self.now = now;
+        self.ask_for_wanted(ctx);
         changed
+    }
+
+    /// Asks the system for the size that a layout wants, until the window has it or is settled.
+    fn ask_for_wanted(&mut self, ctx: &Context) {
+        let Some(wanted) = self.wanted.take().filter(|_| !self.is_settled) else {
+            return;
+        };
+        let difference = Vec2::from(wanted.size) - Vec2::from(self.now.size);
+        let has_size = difference.abs().max_elem() < 1.0;
+        match (self.now.maximized, wanted.maximized) {
+            (true, true) => return,
+            // It gets its size when it is not maximized any more.
+            (true, false) => ctx.send_viewport_cmd(ViewportCommand::Maximized(false)),
+            (false, false) if has_size => return,
+            (false, is_maximized) => {
+                let size = Vec2::from(wanted.size) / ctx.zoom_factor();
+                if !has_size {
+                    ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+                }
+                if is_maximized {
+                    ctx.send_viewport_cmd(ViewportCommand::Maximized(true));
+                }
+            }
+        }
+        // The system may not do it at once, or not at all.
+        self.wanted = Some(wanted);
+        ctx.request_repaint();
+    }
+
+    /// The size that a window of this size should have that was made for these monitors. It is smaller if there are others
+    /// now, and the window is too large for them.
+    fn fitting(&self, size: Vec2, made_for: &[[i32; 4]]) -> Vec2 {
+        if self.monitors.all.is_empty() || made_for == self.monitors.all {
+            size
+        } else {
+            size.min(self.monitors.space * SHARE)
+        }
     }
 
     /// Makes the window smaller if it was made for other monitors and is too large for these.
@@ -164,8 +220,8 @@ impl MainWindow {
         let Some(made_for) = self.made_for.take() else {
             return;
         };
-        let fitting = size.min(self.monitors.space * SHARE);
-        if fitting == size || made_for == self.monitors.all {
+        let fitting = self.fitting(size, &made_for);
+        if fitting == size {
             return;
         }
         let fitting = fitting / ctx.zoom_factor();

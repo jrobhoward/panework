@@ -52,6 +52,13 @@
 - A floating panel can't leave the shell's window. To use two monitors, that window has to be stretched across both.
 - Tabs that are together can only be minimized together, and a floating window only as a whole. To minimize one panel
   alone, it has to be dragged out first.
+- A saved layout has the places of panels, but not what is in them. A chart that was changed stays changed in all
+  layouts that have it.
+- Copies of panels that are hidden, because only another layout has them, count towards the limit of 100 copies.
+- If changes in a copy are discarded, it is taken out of all saved layouts.
+- On X11, KWin keeps a window on one monitor when it gets larger while the program runs. A layout across two monitors
+  only gets its size there if the program starts with it. On Wayland, switching works too.
+- Layouts belong to the account of the operating system. Operators who share one also share its layouts.
 - A floating panel can cover the strip with the minimized panels, as it can cover the status bar. The View menu brings
   panels back too, except for copies, which are not in it.
 - A minimized panel that was docked comes back beside its old neighbours, with the same share of their room. If that
