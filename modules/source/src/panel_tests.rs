@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use historian_data::{AlarmState, SECOND, TagList, Time, Values};
 use modshell_sdk::egui::{Key, Modifiers};
@@ -383,4 +384,155 @@ fn page____password_is_entered____connects_now_and_after_a_restart() {
     assert_eq!(tag_names(&mut test), ["Tank/Level"]);
     assert_eq!(keychain.passwords.lock().unwrap().len(), 1);
     assert!(keychain.reads.load(Ordering::Relaxed) > 0);
+}
+
+const DESCRIBE: &str = "Units and descriptions of tags can be changed";
+
+fn select_tags(test: &mut Harness<Source>, names: &[&str]) {
+    let items = names.iter().map(|name| SelectionItem {
+        kind: historian_data::TAG.to_owned(),
+        data: name.as_bytes().to_vec(),
+    });
+    test.select(&items.collect::<Vec<_>>());
+}
+
+#[test]
+fn tag_page____calculated_tag____is_shown_and_can_not_be_changed() {
+    let mut test = harness();
+    let names = tag_names(&mut test);
+    select_tags(&mut test, &[&names[0]]);
+    assert_eq!(test.properties_pages(), [TAG_PAGE]);
+
+    test.wait_until(|test| test.panel(TAG_PAGE).shows("Description"));
+
+    let page = test.panel(TAG_PAGE);
+    assert!(page.shows(&names[0]) && page.shows("the plant is made up"));
+}
+
+#[test]
+fn tag_page____not_opened____does_not_look_for_a_database() {
+    let mut test = harness();
+    connect(&mut test, 1, "");
+    let state = test.save();
+    let mut test = harness();
+    test.restore(&state).unwrap();
+
+    select_tags(&mut test, &["Tank"]);
+    test.pass(Duration::from_millis(300));
+    assert_eq!(test.status(), None);
+
+    test.panel(TAG_PAGE);
+    test.wait_until(|test| test.panel(TAG_PAGE).shows("no connection to the database"));
+}
+
+#[test]
+fn page____tags_can_be_changed____counts_at_once_and_is_saved() {
+    let mut test = harness();
+    connect(&mut test, 1, "");
+    assert!(!test.save().is_empty());
+    let mut page = test.panel(PAGE);
+    enter(&mut page, "Database", "other");
+
+    page.click(DESCRIBE);
+
+    // What was typed for the connection does not count yet, and is still there.
+    assert!(test.panel(PAGE).shows("other"));
+    let state: serde_json::Value = serde_json::from_slice(&test.save()).unwrap();
+    assert_eq!(state["settings"]["describe"], true);
+    assert_eq!(state["settings"]["postgres"]["database"], "postgres");
+    test.panel(PAGE).click(DESCRIBE);
+    let state: serde_json::Value = serde_json::from_slice(&test.save()).unwrap();
+    assert_eq!(state["settings"]["describe"], false);
+}
+
+/// Connected to a database with two tags, of which the first is selected, and with the page for it.
+fn with_database(server: &Server, rights: &str) -> Harness<Source> {
+    server.run_sql("postgres", historian_postgres::SCHEMA);
+    server.run_sql(
+        "postgres",
+        "INSERT INTO historian.tag (name, unit) VALUES ('Tank/Level', '%'), ('Tank/Pressure', '');",
+    );
+    server.run_sql("postgres", rights);
+    let mut test = harness();
+    connect(&mut test, server.port(), "");
+    test.wait_until(|test| test.panel(PAGE).shows("Connected."));
+    select_tags(&mut test, &["Tank/Level"]);
+    test.wait_until(|test| test.panel(TAG_PAGE).shows("Description"));
+    test
+}
+
+fn units(test: &mut Harness<Source>) -> Vec<String> {
+    let tags = TagList::decode(&ask(test, TAGS, b"").unwrap()).unwrap();
+    tags.tags.into_iter().map(|tag| tag.unit).collect()
+}
+
+#[test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+fn tag_page____unit_is_typed____others_hear_of_it_and_it_stays() {
+    let server = Server::start();
+    let mut test = with_database(&server, "");
+    test.panel(TAG_PAGE).click("Options…");
+    assert!(test.is_open(PAGE));
+    test.panel(PAGE).click(DESCRIBE);
+    test.take_changes();
+
+    enter(&mut test.panel(TAG_PAGE), "Unit", "bar");
+    // It is saved for the first one.
+    select_tags(&mut test, &["Tank/Pressure"]);
+    test.wait_until(|test| !test.take_changes().is_empty());
+
+    assert_eq!(units(&mut test), ["bar", ""]);
+    assert!(!test.panel(TAG_PAGE).shows("bar"));
+    assert!(test.notices().is_empty());
+    let state = test.save();
+    let mut test = harness();
+    test.restore(&state).unwrap();
+    assert_eq!(units(&mut test), ["bar", ""]);
+}
+
+#[test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+fn tag_page____user_may_only_read____says_why_it_is_not_saved() {
+    let server = Server::start();
+    // The user of the tests may do everything, so it gives up its own right.
+    let rights = "ALTER DATABASE postgres SET role = 'pg_read_all_data';";
+    let mut test = with_database(&server, rights);
+    test.panel(PAGE).click(DESCRIBE);
+
+    let mut page = test.panel(TAG_PAGE);
+    enter(&mut page, "Unit", "bar");
+    page.press_key(Key::Enter, Modifiers::NONE);
+    test.wait_until(|test| test.panel(TAG_PAGE).shows("Not saved"));
+
+    let text = test.panel(TAG_PAGE).text();
+    assert!(text.contains("permission denied for table tag"), "{text}");
+    assert_eq!(units(&mut test), ["%", ""]);
+    // With another tag selected, the page can't say it.
+    select_tags(&mut test, &["Tank/Pressure"]);
+    enter(&mut test.panel(TAG_PAGE), "Description", "At the top");
+    select_tags(&mut test, &[]);
+    test.wait_until(|test| !test.notices().is_empty());
+    let notice = &test.notices()[0];
+    assert!(
+        notice
+            .text
+            .starts_with("The properties of Tank/Pressure are not saved: "),
+        "{notice:?}"
+    );
+}
+
+#[test]
+#[ignore = "needs the programs of Postgres, see docs/POSTGRES.md"]
+fn tag_page____tag_was_deleted____says_so() {
+    let server = Server::start();
+    let mut test = with_database(&server, "");
+    test.panel(PAGE).click(DESCRIBE);
+    server.run_sql("postgres", "DELETE FROM historian.tag;");
+
+    let mut page = test.panel(TAG_PAGE);
+    enter(&mut page, "Unit", "bar");
+    page.press_key(Key::Enter, Modifiers::NONE);
+
+    let problem = "Not saved: the database does not have this tag.";
+    test.wait_until(|test| test.panel(TAG_PAGE).shows(problem));
 }

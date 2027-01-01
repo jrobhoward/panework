@@ -9,6 +9,7 @@
   ],
   "requires": [{ "service": "shell.status", "version": "^1.0" }],
   "contributes": {
-    "settings": [{ "id": "source.settings", "title": "Historian" }]
+    "settings": [{ "id": "source.settings", "title": "Historian" }],
+    "properties": [{ "id": "source.tag", "kind": "historian.tag", "title": "Tag" }]
   }
 }

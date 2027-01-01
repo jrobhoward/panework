@@ -92,6 +92,11 @@
 - `source` reads only the tables that `docs/POSTGRES.md` describes. All charts share one connection, so a slow answer
   delays the others. The server gives up after 30 seconds. A server that vanishes without a word is noticed after about
   40 seconds.
+- Of the tables in Postgres, `source` can change only the unit and the description of a tag. Tags can't be added,
+  renamed or deleted in the shell. Others who have a chart open see a new unit only when it asks for values again.
+- Tags that are only known from bulkhead have no unit, and the page for them can't add one until they are in the database.
+- What was typed as a property and is still in its field is lost if the program is closed, or if the page is never shown
+  again. If several tags are selected, their properties are not shown.
 - Current values from bulkhead have no times of their own, are kept in memory only, and come over HTTP without encryption.
   `BULKHEAD.md` has all limits.
 - `cluster` needs the key of an operator of bulkhead, which can also stop, replace and remove apps. bulkhead has no key
@@ -120,7 +125,7 @@
 - The options are a window within the shell's window. They can't be moved to another monitor alone.
 - Settings are only kept with the rest of a module's saved state. They can't be exported, and nothing sets them for all
   users of a computer.
-- The Problems menu names slow panels, but not slow settings pages.
+- The Problems menu names slow panels, but not slow pages in the options.
 - On Wayland, the icon from `program.json` is only in the About window. The desktop shows the one of an installed
   `.desktop` file, and the shell does not install one.
 - On Linux, "As the system" needs a desktop that says through the XDG desktop portal whether it is light or dark.
@@ -138,8 +143,8 @@
   its memory, unless it is a copy of a panel that can be open several times. Its module stays loaded.
 - Popups and menus that a module draws itself can't reach beyond its panel. One that is larger than the panel is cut
   off. The menu for what is selected can, since the shell draws it.
-- The menu for what is selected has only commands of modules, without submenus. Only `notes`, `tags` and `trend` have
-  one. Text fields have none, so Copy and Paste need the keys.
+- The menu for what is selected has only commands of modules and "Properties", without submenus. Only `notes`, `tags`
+  and `trend` have one. Text fields have none, so Copy and Paste need the keys.
 - That menu needs the right button of the mouse, Shift+F10 or the Menu key. A long touch does not open it. With a key,
   it opens in the corner of the panel, and not at the selected item, since the shell does not know where that is.
 - Not passed on to modules: pinch zoom, touch, pasted images, middle-click paste, and

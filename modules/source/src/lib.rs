@@ -10,6 +10,9 @@
 //! The alarms of that node are the service `historian.alarms`. If they can't be had any more, a notification says so.
 //!
 //! A thread finds the values, since that can take a while. Requests wait in line there.
+//!
+//! The page for what is selected shows the unit and the description of a tag. They can be changed if the tag comes from
+//! a database, and if the user has allowed that on the page with options.
 #![forbid(unsafe_code)]
 
 mod alarms;
@@ -20,6 +23,7 @@ mod postgres;
 mod reduce;
 mod settings;
 mod simulation;
+mod tag_page;
 mod worker;
 
 use std::collections::HashMap;
@@ -30,7 +34,7 @@ use historian_data::{
 };
 use modshell_sdk::egui::{CentralPanel, ScrollArea, Ui};
 use modshell_sdk::status_line::NoticeLevel;
-use modshell_sdk::{Host, Reply, ServiceError, StateError, UiModule, export_module};
+use modshell_sdk::{Host, Reply, SelectionItem, ServiceError, StateError, UiModule, export_module};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
@@ -38,10 +42,12 @@ use crate::alarms::Watch;
 use crate::bulkhead::Follower;
 use crate::keychain::{Keychain, SystemKeychain};
 use crate::live::Live;
-use crate::settings::{Choice, Page, Settings};
+use crate::settings::{Choice, Origin, Page, Settings};
+use crate::tag_page::{Access, Outcome, TagPage, Wish};
 use crate::worker::{Connection, News, Subject, Worker};
 
 const PAGE: &str = "source.settings";
+const TAG_PAGE: &str = "source.tag";
 /// Version of the saved state. A later one may look different.
 const STATE_VERSION: u32 = 1;
 
@@ -49,6 +55,8 @@ struct Source {
     settings: Settings,
     keychain: Arc<dyn Keychain>,
     page: Page,
+    /// The properties of the selected tag.
+    tag_page: TagPage,
     worker: Option<Worker>,
     /// How the connection is. `None` if there is none to be had.
     connection: Option<Connection>,
@@ -90,18 +98,44 @@ struct State {
 
 impl UiModule for Source {
     fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
-        if panel_id != PAGE {
-            ui.label(format!("The source module has no panel {panel_id:?}."));
-            return;
+        let area = ScrollArea::vertical().auto_shrink(false);
+        match panel_id {
+            PAGE => {
+                let choice = CentralPanel::default().show(ui, |ui| {
+                    let connections = (self.connection.as_ref(), self.node.as_ref());
+                    area.show(ui, |ui| self.page.show(ui, &self.settings, connections))
+                        .inner
+                });
+                if let Some(choice) = choice.inner {
+                    self.change(choice, host);
+                }
+            }
+            TAG_PAGE => {
+                if self.tag_page.needs_tags() {
+                    let number = self.ask(Subject::Tags, host);
+                    self.tag_page.asked(number);
+                }
+                let access = match self.settings.origin {
+                    Origin::Calculated => Access::Calculated,
+                    Origin::Postgres if self.settings.describe => Access::Allowed,
+                    Origin::Postgres => Access::Forbidden,
+                };
+                let wish = CentralPanel::default().show(ui, |ui| {
+                    area.show(ui, |ui| self.tag_page.show(ui, access)).inner
+                });
+                if let Some(wish) = wish.inner {
+                    self.fulfil(wish, host);
+                    // The page has been drawn already.
+                    ui.ctx().request_repaint();
+                }
+            }
+            _ => drop(ui.label(format!("The source module has no panel {panel_id:?}."))),
         }
-        let choice = CentralPanel::default().show(ui, |ui| {
-            let connections = (self.connection.as_ref(), self.node.as_ref());
-            let area = ScrollArea::vertical().auto_shrink(false);
-            area.show(ui, |ui| self.page.show(ui, &self.settings, connections))
-                .inner
-        });
-        if let Some(choice) = choice.inner {
-            self.change(choice, host);
+    }
+
+    fn selection_changed(&mut self, items: &[SelectionItem], host: &Host) {
+        for wish in self.tag_page.select(items) {
+            self.fulfil(wish, host);
         }
     }
 
@@ -127,10 +161,7 @@ impl UiModule for Source {
                     self.node = Some(connection);
                     self.say(host);
                 }
-                bulkhead::News::Tags => {
-                    // Fails only if nobody uses the service.
-                    let _ = host.service_changed(SERVICE);
-                }
+                bulkhead::News::Tags => self.tell_of_change(host),
             }
         }
         while let Some(news) = self.watch.as_ref().and_then(Watch::next) {
@@ -141,6 +172,8 @@ impl UiModule for Source {
                 Ok(Some(News::Answer(number, answer))) => {
                     if let Some(reply) = self.waiting.remove(&number) {
                         reply.send(answer.map_err(ServiceError::new));
+                    } else if let Some(outcome) = self.tag_page.hear(number, &answer) {
+                        self.follow_up(outcome, host);
                     }
                 }
                 Ok(Some(News::Connection(connection))) => self.follow(connection, host),
@@ -149,6 +182,9 @@ impl UiModule for Source {
                     // The thread has panicked. Those who wait get an error, and the next request starts another one.
                     self.worker = None;
                     self.waiting.clear();
+                    for outcome in self.tag_page.interrupt("the module had a problem") {
+                        self.follow_up(outcome, host);
+                    }
                 }
             }
         }
@@ -180,6 +216,7 @@ impl Source {
             settings: Settings::default(),
             keychain,
             page: Page::default(),
+            tag_page: TagPage::default(),
             worker: None,
             connection: None,
             live: Arc::default(),
@@ -197,11 +234,50 @@ impl Source {
     }
 
     fn start(&mut self, subject: Subject, reply: Reply, host: &Host) {
+        let number = self.ask(subject, host);
+        self.waiting.insert(number, reply);
+    }
+
+    /// Returns the number that the answer will have.
+    fn ask(&mut self, subject: Subject, host: &Host) -> u64 {
         self.count += 1;
         let number = self.count;
-        self.waiting.insert(number, reply);
         self.follow_node(host);
         self.worker(None, host).ask(number, subject);
+        number
+    }
+
+    /// Does what the user wants on the page for tags.
+    fn fulfil(&mut self, wish: Wish, host: &Host) {
+        match wish {
+            Wish::Save(name, change) => {
+                let subject = Subject::Describe(name.clone(), change.clone());
+                let number = self.ask(subject, host);
+                self.tag_page.saving(number, name, change);
+            }
+            Wish::ShowOptions => {
+                // The manifest has this page.
+                let _ = host.show_panel(PAGE);
+            }
+        }
+    }
+
+    fn follow_up(&mut self, outcome: Outcome, host: &Host) {
+        match outcome {
+            Outcome::Nothing => {}
+            Outcome::Changed => self.tell_of_change(host),
+            Outcome::Refused(problem) => {
+                // The page still says it once the tag is selected again.
+                let _ = host.notify(NoticeLevel::Warning, &problem);
+            }
+        }
+    }
+
+    /// Says that there are other tags or values than before, to everybody and to the own page.
+    fn tell_of_change(&mut self, host: &Host) {
+        self.tag_page.expect_others();
+        // Fails only if nobody uses the service.
+        let _ = host.service_changed(SERVICE);
     }
 
     fn worker(&mut self, password: Option<String>, host: &Host) -> &Worker {
@@ -305,6 +381,11 @@ impl Source {
     /// Takes the values from somewhere else. Those who wait get an error, and ask again since the service has changed.
     fn change(&mut self, choice: Choice, host: &Host) {
         match choice {
+            Choice::Describe(describe) => {
+                self.settings.describe = describe;
+                self.tag_page.give_up();
+                return;
+            }
             Choice::Stored {
                 origin,
                 postgres,
@@ -314,6 +395,7 @@ impl Source {
                 self.settings.postgres = postgres;
                 self.worker = None;
                 self.waiting.clear();
+                self.tag_page.reset();
                 self.connection = None;
                 self.worker(password, host);
             }
@@ -333,8 +415,7 @@ impl Source {
         }
         self.follow_node(host);
         self.say(host);
-        // Fails only if nobody uses the service.
-        let _ = host.service_changed(SERVICE);
+        self.tell_of_change(host);
     }
 
     fn follow(&mut self, connection: Connection, host: &Host) {
@@ -344,7 +425,7 @@ impl Source {
             Some(Connection::Connected { .. }) => {
                 if matches!(before, Some(Connection::Missing { .. })) {
                     // Whoever has asked meanwhile got an error.
-                    let _ = host.service_changed(SERVICE);
+                    self.tell_of_change(host);
                 }
             }
             Some(Connection::Missing {

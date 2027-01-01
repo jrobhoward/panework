@@ -15,6 +15,7 @@ use crate::live::Live;
 use crate::postgres::{self, Access};
 use crate::settings::{Origin, Settings};
 use crate::simulation::Simulation;
+use crate::tag_page::Change;
 
 /// What a module wants to know, with a number for the answer.
 pub(crate) type Question = (u64, Subject);
@@ -23,6 +24,8 @@ pub(crate) type Question = (u64, Subject);
 pub(crate) enum Subject {
     Tags,
     Values(ValuesRequest),
+    /// To change the tag with this name.
+    Describe(String, Change),
 }
 
 /// What comes from the thread.
@@ -182,6 +185,11 @@ fn calculate(mut questions: UnboundedReceiver<Question>, outlet: &Outlet) {
                 let series = tags.map(|tag| simulation.series(tag, range, points, now()));
                 let series = series.collect();
                 outlet.send_values(number, &request, Values { series });
+            }
+            // The page does not offer that.
+            Subject::Describe(..) => {
+                let problem = "the plant is made up".to_owned();
+                outlet.send(News::Answer(number, Err(problem)));
             }
         }
     }

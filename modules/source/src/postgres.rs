@@ -202,6 +202,16 @@ impl Desk<'_> {
                     let values = reader.values(&request).await;
                     values.map(|values| outlet.send_values(number, &request, values))
                 }
+                Subject::Describe(name, change) => {
+                    let (unit, description) =
+                        (change.unit.as_deref(), change.description.as_deref());
+                    let found = reader.describe(&name, unit, description).await;
+                    found.map(|found| {
+                        let problem = "the database does not have this tag".to_owned();
+                        let answer = found.then(Vec::new).ok_or(problem);
+                        outlet.send(News::Answer(number, answer));
+                    })
+                }
             };
             if let Err(problem) = answered {
                 outlet.send(News::Answer(number, Err(problem.to_string())));

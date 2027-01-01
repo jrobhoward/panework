@@ -16,6 +16,8 @@ pub(crate) struct Settings {
     pub(crate) origin: Origin,
     /// Kept while the values are calculated.
     pub(crate) postgres: Postgres,
+    /// Whether the units and descriptions of tags in a database can be changed here.
+    pub(crate) describe: bool,
     /// Where current values come from, in addition to those.
     pub(crate) bulkhead: bulkhead::Settings,
 }
@@ -50,6 +52,8 @@ pub(crate) enum Choice {
         password: Option<String>,
     },
     Current(bulkhead::Settings),
+    /// Whether tags can be changed.
+    Describe(bool),
 }
 
 impl Page {
@@ -76,6 +80,7 @@ impl Page {
         let mut draft = self.draft.take().unwrap_or_else(|| settings.clone());
         // That is none of its business.
         draft.bulkhead.clone_from(&settings.bulkhead);
+        draft.describe = settings.describe;
         ui.label("Where the values come from");
         let calculated = ui.radio_value(
             &mut draft.origin,
@@ -95,6 +100,17 @@ impl Page {
             // Otherwise it says something about another database.
             if draft == *settings {
                 ui.label(connection.map_or_else(String::new, ToString::to_string));
+            }
+            ui.add_space(8.0);
+            let title = "Units and descriptions of tags can be changed";
+            let describe = ui.checkbox(&mut draft.describe, title);
+            if describe
+                .on_hover_text("In the panel View/Properties.")
+                .changed()
+            {
+                let describe = mem::replace(&mut draft.describe, settings.describe);
+                self.draft = (draft != *settings).then_some(draft);
+                return Some(Choice::Describe(describe));
             }
         }
         if is_wanted {

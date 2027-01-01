@@ -76,6 +76,10 @@ Notable changes to modshell. The format follows
   it, so it can reach beyond the panel. Shift+F10 and the Menu key open it too. A module asks for the menu with
   `Host::show_context_menu`, and manifests list their commands in `context_menus`, by the kind of item. The harness has
   `right_click`, `menu` and `choose` for tests of it.
+- `View/Properties` is a panel of the shell that shows what modules know about the selected item. They list their pages
+  for that in the manifest, as `properties`, by the kind of item. The user chooses if there are several. Menus for what
+  is selected lead there too. The harness has `properties_pages`.
+- The unit and the description of a tag can be changed there, if the values come from Postgres and the options allow it.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.

@@ -36,6 +36,13 @@ think of `value_minute`: triggers keep it up to date, also if values are changed
   GRANT SELECT ON ALL TABLES IN SCHEMA historian TO reader;
   ```
 
+- **Units and descriptions.** They can be changed in the shell, which the next section describes. That is the only thing
+  that the module writes, in a transaction of its own for each change. The user needs one more right for that:
+
+  ```sql
+  GRANT UPDATE (unit, description) ON historian.tag TO reader;
+  ```
+
 ## Made-up values for trials
 
 This creates the tables in an empty database and fills them, with ten tags below `Trial` and a value for each second:
@@ -72,6 +79,12 @@ network can read the values. Somebody who pretends to be the server can also ask
 
 If the connection is lost, the status line says so, and the charts keep what they show. The module tries again after a
 second, and then less and less often, up to every 30 seconds.
+
+`View/Properties` shows the unit and the description of the tag that is selected. They can be changed there if "Units
+and descriptions of tags can be changed" is turned on, on the page "Historian". It is off at first. A new text is saved
+with Enter, or when its field is left, also by selecting another tag. Escape brings the old one back. Charts show a new
+unit at once. Other programs that are open see it when they next ask for values. If the database refuses the change, the
+page says why and keeps the text. If another tag is selected by then, a notification says it.
 
 ## How values are reduced
 
