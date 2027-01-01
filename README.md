@@ -3,7 +3,7 @@
 > **A personal research project, not production software.** It is free to use, and questions, comments and ideas are
 > welcome as issues, but there is no support, and an answer is not certain. The APIs, the module contract and the file
 > formats change without notice. There are no releases, and no plans to publish it on crates.io. The project may stop
-> and be archived at any time.
+> and be archived at any time. Use it at your own risk.
 
 panework is a prototype of a modular shell for desktop programs, in the spirit of the NetBeans Platform. The shell
 itself has no features. It gives modules a window with docked panels, menus, shortcuts, dialogs, options and saved
@@ -30,6 +30,7 @@ programs that people use with them. What one needs often decides what the other 
 
 So far, modules show the nodes of a [cluster](docs/CLUSTER.md) and can switch its primary over, and the historian gets
 [current values and alarms](docs/BULKHEAD.md) from an app that runs on bulkhead. The shell itself does not depend on it.
+Some of this needs branches of bulkhead that are prototypes, and not merged yet.
 
 ## What it does
 
@@ -177,7 +178,7 @@ The rustdoc of `UiModule` and `Host` says what else a module can do (`cargo doc 
 | [`docs/NETBEANS.md`](docs/NETBEANS.md) | A comparison with the NetBeans Platform |
 | [`CHANGELOG.md`](CHANGELOG.md) | What changed |
 
-`cargo xtask check` runs all checks. It also needs `cargo-deny`, and Rust 1.95 and 1.99.
+`cargo xtask check` runs all checks. It also needs `cargo-deny`, and Rust 1.95 and 1.99. There is no CI.
 
 ## License
 

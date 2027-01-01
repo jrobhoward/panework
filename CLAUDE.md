@@ -39,8 +39,8 @@ window keeps its size, panels can be minimized into a strip, layouts can be save
 a menu with the commands of all modules. Nobody has gone through its gate at a desk yet. Phase 20 (properties of what is
 selected, and alarms that are told without their panel) passed on Linux without a screen. Nobody has tried it at a desk
 yet. The phases after it are not decided.
-`docs/NETBEANS.md` has the research behind it. CI is deferred until the user asks for it. Update this section and the
-commands below as that changes.
+`docs/NETBEANS.md` has the research behind it. There is no CI, and none is planned: `cargo xtask check` is
+the only gate. Update this section and the commands below as that changes.
 
 ## Working through the plan
 
@@ -196,8 +196,7 @@ only for `dev-dependencies`.
 `docs/LINUX.md` has the packages and a checklist for the first run on Linux. It also says how to run Vulkan's
 validation layers. Do that after changes to canvases or a wgpu version: the tests don't notice every mistake.
 
-CI runs on macOS, Linux and Windows. **Never set `RUSTFLAGS=-Dwarnings`** there: it applies to
-dependencies too. Pass `-Dwarnings` to clippy. Multi-line `run:` steps need `shell: bash` on Windows.
+**Never set `RUSTFLAGS=-Dwarnings`**: it applies to dependencies too. Pass `-Dwarnings` to clippy.
 
 ## Conventions
 

@@ -533,12 +533,13 @@ Each phase ends with something runnable. Stop and reassess if a gate fails.
 
 ### Phase 0: scaffold
 - [x] Create the workspace, `pw-abi` and `xtask`.
-- [ ] (Deferred until the prototype works locally) CI on macOS, Linux and Windows: build, test, `clippy`, `cargo deny check licenses`.
+- CI on macOS, Linux and Windows was planned here, and dropped on 2027-01-01: the project has no releases and no
+  support. `cargo xtask check` runs the checks on one computer.
 - [x] Open an empty shell window.
 - [x] Turn off egui's `default_fonts` in the shell, and supply a font under an accepted licence:
       Roboto 2.138, Apache-2.0. The SDK gives modules the same font.
 
-**Done when** CI is green on all three systems with an empty shell window.
+**Done when** the checks pass on all three systems with an empty shell window.
 
 ### Phase 1: one module in a real window (main risk)
 - [x] `panework`: `ATTACH`, `FRAME`, the thread-local state and an author-facing trait. It began with
@@ -1157,7 +1158,6 @@ Not decided. The sizes are rough guesses.
 | A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |
 | A panel in a window of its own (phase 9) | For two monitors. Stretching the shell's window across both works so far | Medium |
 | Values of apps over a connection that stays open | Wanted by the project owner in the long run. The current way brings changes within 0.2 seconds. The routes of apps in bulkhead need answers that go on, or WebSockets, first. Phase 18 does this only for the state of the cluster | Large |
-| CI | Needed before the repository becomes public (open question 8). CI could also build one bundle for all systems, see section 9 | Small |
 | The historian on macOS and Windows | `source` was never built there. Needs such computers | Unknown |
 
 ## 8. Tests
@@ -1165,13 +1165,13 @@ Not decided. The sizes are rough guesses.
 - **ABI:** encode/decode round trips; reject a wrong `size`, wrong `abi` or truncated message.
 - **Manifest:** duplicates, missing dependencies, cycles, unknown fields.
 - **Headless integration:** load real module libraries, send events, assert on state and meshes, as the
-  spike did. Needs no display, so it runs in CI on all three systems.
+  spike did. Needs no display, so it can run on all three systems.
 - **Panels of a module:** in its own directory, with the harness of the SDK. `docs/TESTING.md` says which kind of test
   is for what.
 - **Harness and shell:** the same steps run in both, with one list of results.
 - **Boundary safety:** the host checks index ranges, vertex byte length, texture sizes and unknown
   texture IDs before painting. Fuzz `FrameOut` decoding.
-- **Manual checklist:** IME, clipboard, focus, multi-monitor. CI can't cover these well.
+- **Manual checklist:** IME, clipboard, focus, multi-monitor. Tests can't cover these well.
 
 ## 9. After the prototype
 
@@ -1189,9 +1189,9 @@ rustbridge 3.2, and from compiling the crates for `wasm32-unknown-unknown`.
 1. **One bundle for all systems** (small, first). The shell is one program for each system. A module does not need a
    bundle for each: one `.rbp` holds a library for each of up to seven targets, which are Linux, macOS and Windows on
    x86-64 and ARM64, and FreeBSD on x86-64. The shell picks its own already, and refuses a bundle without one.
-   `cargo xtask bundle` only puts in the library for the system it runs on. Missing are builds on each system, which is
-   work for CI, then `rustbridge bundle combine`, and the signature after that. Each target adds the size of its
-   library, about 3 to 7 MB for the modules of today. `rustbridge bundle slim` makes smaller ones for one system.
+   `cargo xtask bundle` only puts in the library for the system it runs on. Missing are builds on each system, by hand
+   since there is no CI, then `rustbridge bundle combine`, and the signature after that. Each target adds the size of
+   its library, about 3 to 7 MB for the modules of today. `rustbridge bundle slim` makes smaller ones for one system.
 2. **Modules in WebAssembly** (large). One file for all systems, and a sandbox, so authors would not have to be
    trusted. The contract suits this, since only bytes cross the boundary: `pw-abi`, `pw-manifest` and
    `pw-rules` compile for it as they are. `panework` does not, because rustbridge brings in Tokio with its
@@ -1265,7 +1265,7 @@ Defaults apply unless changed.
 7. **Should accessibility use the change of `abi` in phase 7?** It changes the contract too (see
    `FINDINGS.md`), so doing both at once would break modules only once. Phase 7 kept `abi` at 1, and phases 10 to 16
    should too. Default: decide before people outside the project write modules, since all others can be built again.
-8. **When does the repository become public?** Default: not before it has the CI from phase 0. The `README.md`
-   says since 2027-01-01 that it is a research project without support.
+8. **When does the repository become public?** Default: when the project owner says so. It does not wait for CI,
+   which was dropped on 2027-01-01. The `README.md` says since then that it is a research project without support.
 9. **Do operators share an account of the operating system?** Decided on 2026-12-31: no, each has one of their own. The
    shell keeps its data with the account, so each has their own layouts already, and nothing is asked at the start.
