@@ -16,8 +16,27 @@ The UI is built on [egui](https://github.com/emilk/egui), and modules are loaded
 The question behind it: can modules that are built on their own share one window, without sharing a Rust ABI or an egui
 version? They can, at a small cost for each frame. [`FINDINGS.md`](FINDINGS.md) has the results and measurements.
 
+![A panework window with the nodes of a bulkhead cluster, a turning 3D scene and a live chart. The primary hands over to the standby, is then killed, and the other node takes over.](assets/panework_screencast.gif)
+
+Panels of three modules in one window, in real time. The one on the left shows three nodes of bulkhead. First, alpha
+hands over to beta after a question. Then beta is killed, and alpha takes over. The cubes are drawn by a module with its
+own version of wgpu, and the values in the chart are made up. It was recorded on Linux, and a script moved the pointer.
+
+## Together with bulkhead
+
+[bulkhead](https://github.com/jrobhoward/bulkhead) is a clustered application server by the same author, and a personal
+research project too. The two are expected to evolve together: bulkhead runs the apps, and panework is a place for the
+programs that people use with them. What one needs often decides what the other gets next.
+
+So far, modules show the nodes of a [cluster](docs/CLUSTER.md) and can switch its primary over, and the historian gets
+[current values and alarms](docs/BULKHEAD.md) from an app that runs on bulkhead. The shell itself does not depend on it.
+
 ## What it does
 
+- **The UI is meant to be the same on every system.** The frame around the window belongs to the system. Inside it, egui
+  draws everything, menus too, with a font that comes along, so that a panel looks and behaves the same on Linux, macOS
+  and Windows. File dialogs are still those of the system, and shortcuts use Cmd instead of Ctrl on macOS. The systems
+  were not compared side by side yet.
 - **Modules are independent.** Each has its own lock file, and can use another egui or wgpu version than the shell. Only
   bytes and C types cross the boundary.
 - **A manifest says what a module adds**: panels, commands, menus, shortcuts, pages with options or properties. The shell
