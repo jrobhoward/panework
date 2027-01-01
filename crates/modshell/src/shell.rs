@@ -6,7 +6,7 @@ use eframe::glow::Context as Glow;
 use eframe::{App, Frame};
 use egui::epaint::MarginF32;
 use egui::{
-    CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Popup, Pos2, RawInput, Ui,
+    CentralPanel, Context, Event, Id, Key, Margin, Modifiers, Popup, Pos2, RawInput, Ui, Vec2,
     ViewportCommand, WidgetText,
 };
 use egui_dock::tab_viewer::OnCloseResponse;
@@ -24,6 +24,7 @@ use crate::dialogs::Asked;
 use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
 use crate::layout::{Layout, Positions};
+use crate::main_window::{MainWindow, Monitors, WindowSize};
 use crate::menu::{Action, Menus};
 use crate::notices::Notices;
 use crate::options::{self, Options};
@@ -52,10 +53,13 @@ const APPEARANCE_FILE: &str = "appearance.json";
 pub(crate) struct Shell {
     menus: Menus,
     shortcuts: Shortcuts,
+    main_window: MainWindow,
     /// The open tabs, by panel ID.
     dock: DockState<String>,
-    /// Where the restored windows belong, until the first frame was drawn.
+    /// Where the restored windows belong, until the shell's window has its size.
     positions: Option<Positions>,
+    /// The size of the shell's window for which they were put there.
+    placed_in: Option<Vec2>,
     panels: Panels,
     /// The open panels that are often slow, by ID.
     slow: BTreeSet<String>,
@@ -189,6 +193,7 @@ impl Shell {
         let exists = |id: &str| catalogue.panel_info(id).is_some();
         let titles = layout.as_ref().map(|layout| layout.titles().clone());
         let titles = titles.unwrap_or_default();
+        let main_window = layout.as_ref().map(Layout::main_window);
         let restored = layout.map(|layout| layout.into_dock(exists));
         let (dock, positions) =
             restored.unwrap_or_else(|| (DockState::new(Vec::new()), Positions::default()));
@@ -198,8 +203,10 @@ impl Shell {
         let mut shell = Self {
             menus: Menus::new(&catalogue),
             shortcuts: Shortcuts::new(catalogue.manifests()),
+            main_window: MainWindow::new(main_window.unwrap_or_default()),
             dock,
             positions: Some(positions),
+            placed_in: None,
             panels: Panels {
                 catalogue,
                 created: HashMap::new(),
@@ -257,7 +264,8 @@ impl Shell {
         let known = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         let known = known.map(|panel| panel.id.clone()).collect();
         let title = |id: &str| catalogue.own_title(id);
-        let layout = Layout::of(&self.dock, self.window_frame, known, title).encode();
+        let window = self.main_window.size().clone();
+        let layout = Layout::of(window, &self.dock, self.window_frame, known, title).encode();
         for (file, contents) in [
             (LAYOUT_FILE, layout),
             (APPEARANCE_FILE, self.appearance.encode()),
@@ -273,7 +281,7 @@ impl Shell {
     }
 
     /// Saves some time after the user did something, so that a crash can't lose much.
-    fn save_later(&mut self, ctx: &Context) {
+    fn save_later(&mut self, ctx: &Context, resized: bool) {
         if self.state.is_none() {
             return;
         }
@@ -282,7 +290,10 @@ impl Shell {
             let changes =
                 |event: &Event| !matches!(event, Event::PointerMoved(_) | Event::PointerGone);
             let has_files = !input.raw.dropped_files.is_empty();
-            (input.time, has_files || input.events.iter().any(changes))
+            (
+                input.time,
+                resized || has_files || input.events.iter().any(changes),
+            )
         });
         if changed && self.save_at.is_none() {
             self.save_at = Some(now + SAVE_DELAY);
@@ -299,6 +310,7 @@ impl Shell {
 
     /// Draws one frame. Kept apart from [`App`] so that tests can call it without a window.
     pub(crate) fn draw(&mut self, ui: &mut Ui) {
+        let resized = self.main_window.follow(ui.ctx());
         // Taken out of the input before any panel sees it.
         let shift_f6 = ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::F6));
         let f6 = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F6));
@@ -389,7 +401,7 @@ impl Shell {
         self.show_about(ui.ctx(), current);
         self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
-        self.save_later(ui.ctx());
+        self.save_later(ui.ctx(), resized);
         if !self.was_drawn {
             self.was_drawn = true;
             if self.panels.catalogue.has_module_to_start() {
@@ -811,9 +823,22 @@ impl Shell {
             .style(dock_style(ui))
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut self.panels);
-        if let Some(positions) = self.positions.take() {
+        self.place_windows(ui.ctx());
+    }
+
+    /// Puts restored windows back after the first frame, and again if the shell's window gets its size only later. Each
+    /// time, egui has moved them so that they fit.
+    fn place_windows(&mut self, ctx: &Context) {
+        if self.placed_in.is_some() && self.main_window.is_settled() {
+            self.positions = None;
+        }
+        let size = ctx.viewport_rect().size();
+        if let Some(positions) = &self.positions
+            && self.placed_in != Some(size)
+        {
             positions.apply(&mut self.dock);
-            ui.ctx().request_repaint();
+            self.placed_in = Some(size);
+            ctx.request_repaint();
         }
     }
 
@@ -999,6 +1024,7 @@ impl App for Shell {
     }
 
     fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
+        self.main_window.set_monitors(Monitors::of(frame));
         self.follow_file_dialogs(|dialog| file_dialog::open(dialog, ctx, frame));
         self.before_frame(ctx);
     }
@@ -1021,6 +1047,14 @@ impl App for Shell {
         self.save();
         self.panels.catalogue.close();
     }
+}
+
+/// The size that the window had when the layout was saved, for a new window. [`Shell::new`] says what is wrong if the
+/// layout can't be used.
+pub(crate) fn window_size(state: &StateDir) -> WindowSize {
+    let layout = state.read(LAYOUT_FILE).ok().flatten();
+    let layout = layout.and_then(|layout| Layout::decode(&layout).ok());
+    layout.map_or_else(WindowSize::default, |layout| layout.main_window())
 }
 
 /// Something that was saved. A file that can't be used is moved away, since saving would replace it.

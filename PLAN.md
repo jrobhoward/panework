@@ -984,12 +984,13 @@ changes, the shell does not draw. The shell has no word of bulkhead in its code.
 by itself.
 
 ### Phase 19: everything where the operator left it
-**State:** in progress. The project owner asked for it on 2026-12-31.
+**State:** in progress. The project owner asked for it on 2026-12-31. The window keeps its size. That was tried on Linux
+with real windows that nobody could see (`FINDINGS.md`), and by nobody at a desk yet. The rest is not started.
 
 Operators have an arrangement that they prefer, and expect it when they start the program. Three things are in the way:
 
-- **The window always starts with 1024 × 700 points.** The panels are saved, but the window around them is not. That
-  also damages what is saved: egui keeps floating panels within the window. In a test, one at (1500, 700) was moved to
+- **The window always started with 1024 × 700 points.** The panels were saved, but the window around them was not. That
+  also damaged what was saved: egui keeps floating panels within the window. In a test, one at (1500, 700) was moved to
   (464, 380) at the next start, and was saved there.
 - **A panel can't be put away.** The triangle beside the tabs folds a panel where it is. It still takes up room there,
   and is open again after a restart.
@@ -1000,9 +1001,11 @@ Operators have an arrangement that they prefer, and expect it when they start th
 shell ignores. The shell gets one more service, `shell.menus`. A module that requires it is refused by an older shell,
 with the reason, like for any other service. Nothing else here concerns modules.
 
-- [ ] **The window** has the size that it had, and is maximized if it was. The size from before it was maximized is
+- [x] **The window** has the size that it had, and is maximized if it was. The size from before it was maximized is
       kept too. It is part of the layout, since the places of floating panels make sense only with it. Where the window
-      is stays up to the system: on Wayland, a program can neither know nor choose that.
+      is stays up to the system: on Wayland, a program can neither know nor choose that. If the monitors are others than
+      before, a window that is too large for them gets smaller. eframe can keep the size of a window too, but makes it
+      fit on one monitor, and has a file of its own for it.
 - [ ] **A strip for minimized panels**, at the bottom of the window. The triangle sends a floating panel there, and a
       click on its name brings it back to where it was, in the same size. A panel in the strip is not closed: its module
       goes on, it keeps its mark if it is modified, and it is still in the strip after a restart. If a command or a

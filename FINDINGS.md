@@ -290,6 +290,32 @@ These are single runs, not series. With a wrong key for one node, the other two 
 
 Not tried: a window, nodes on other computers, a slow network, clocks that differ, and more than one pair.
 
+### The size of the window
+The shell was started several times in a row with the same saved state, and its window was resized, maximized and closed
+in between. The windows were real, but nobody could see them: KWin 6.6.7 ran with `--virtual`, which needs no screen,
+with one or two monitors of 1920 × 1080. Its scripts moved the window and told its size. X11 was the Xwayland of the
+same KWin. This was on Linux only. Nobody has tried it at a desk yet, and no other desktop was tried.
+
+| Case | Wayland | X11 |
+|---|---|---|
+| Before: window of 2400 × 972, started again | 1024 × 700, and a floating panel moved from (1500, 600) to (524, 400) | not tried |
+| 3800 × 1000 across two monitors, started again twice | the same size, and the floating panel at (3200, 600) stays | the same |
+| Maximized, started again | maximized, and a floating panel outside of the normal size stays | the same |
+| No longer maximized after that | the size from before | the same |
+| 3800 × 1000, but one of the two monitors is gone | 1728 × 972 | 1920 × 972, as KWin wants it |
+| The same with a monitor at 150 % | 1728 × 972 | not tried |
+| Four starts with the interface at 130 %, also at 150 % scale | the size stays the same | not tried |
+
+- **On Wayland, a smaller size that is asked for in the first frame is lost.** KWin answers that frame with the size
+  that the window had then. So the shell asks again until the window fits, for a second at most.
+- **On X11, a window can't be maximized before it is shown.** The shell asks for it with the first frame. Until then,
+  the window is small, and egui moves floating panels. So they are put back whenever the size changes within the first
+  second, unless the user has done something.
+- **winit knows little about monitors on Wayland.** It has each of them twice, rounds a scale of 150 % up to 2, and does
+  not say whether one is rotated. So the shell saves which monitors there were, and touches the size only if they are
+  others now.
+- Asking for the monitors takes 5 µs in each frame, and 18 µs at most in 230 frames.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer

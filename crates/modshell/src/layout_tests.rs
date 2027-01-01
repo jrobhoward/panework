@@ -82,7 +82,7 @@ fn frame() -> MarginF32 {
 }
 
 fn saved(dock: &DockState<String>) -> Layout {
-    Layout::of(dock, frame(), tabs(&["a"]), |id| {
+    Layout::of(WindowSize::default(), dock, frame(), tabs(&["a"]), |id| {
         // The others have the title from the manifest.
         (id != "a").then(|| format!("Title of {id}"))
     })
@@ -134,12 +134,13 @@ fn into_dock____all_panels_gone____is_empty() {
 }
 
 #[test]
-fn decode____without_titles____is_accepted() {
+fn decode____from_an_older_shell____is_accepted() {
     let older = r#"{ "version": 1, "main": null, "windows": [], "known": ["a"] }"#;
 
     let layout = Layout::decode(older.as_bytes()).unwrap();
 
     assert!(layout.knows("a") && layout.titles().is_empty());
+    assert_eq!(layout.main_window(), WindowSize::default());
     let saved = saved(&sample());
     assert_eq!(saved.titles()["b"], "Title of b");
     assert!(!saved.titles().contains_key("a"));
@@ -183,6 +184,7 @@ proptest! {
     ) {
         let layout = Layout {
             version: VERSION,
+            main_window: None,
             main,
             windows: vec![Window { position, size, area: window }],
             known: Vec::new(),

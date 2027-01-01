@@ -92,6 +92,15 @@
 - Tests of a module with the harness of the SDK know nothing of its looks, its speed, its library or the GPU, and what
   other modules answer is made up by the test. `TESTING.md` has more.
 - Other repositories can't test several built modules together yet. The helpers for that expect this repository.
+- The shell keeps the size of its window, but not its place. The system decides where it opens. On Wayland, a program
+  can't know where its window is. On other systems it could, but the shell does not do it.
+- If the shell's window gets smaller, floating panels move so that they stay within it. They don't go back when it gets
+  larger again.
+- If the monitors are others than at the last time, a window that is too large for them gets smaller. On Wayland, this
+  can be wrong for monitors that are turned by 90 degrees, or have different scales such as 125 % and 150 %, because
+  winit does not say enough about them. With the same monitors as before, the size is not touched.
+- On macOS, egui does not say whether the window is maximized, so it starts as a large window instead. A window in full
+  screen starts as a normal one on all systems. On Windows and macOS, the window is at most as large as one monitor.
 - The options are a window within the shell's window. They can't be moved to another monitor alone.
 - Settings are only kept with the rest of a module's saved state. They can't be exported, and nothing sets them for all
   users of a computer.

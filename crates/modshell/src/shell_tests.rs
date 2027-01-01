@@ -1043,6 +1043,114 @@ fn restart____saved____layout_and_notes_are_back() {
     assert_eq!(window.text().as_deref(), Some("kept"));
 }
 
+/// Where floating panels are saved, and how large they are.
+fn floating(window: &mut Window) -> serde_json::Value {
+    window.shell.save();
+    let state = window.shell.state.as_ref().unwrap();
+    let layout = state.read(LAYOUT_FILE).unwrap().unwrap();
+    let layout: serde_json::Value = serde_json::from_slice(&layout).unwrap();
+    let windows = layout["windows"].as_array().unwrap().iter();
+    windows
+        .map(|window| serde_json::json!([window["position"], window["size"]]))
+        .collect()
+}
+
+/// With the search in a floating panel that fits only into a large window.
+fn window_with_floating_panel(state: StateDir) -> Window {
+    let modules = ModulesDir::new().with_module("notes").with_module("search");
+    let mut window = Window::with_state(modules, Some(state));
+    window.size = vec2(1600.0, 1100.0);
+    window.shell.open_tab("search.results".to_owned());
+    window.frame(vec![]);
+    let dock = &mut window.shell.dock;
+    let tab = dock.find_tab_from(|id| id == "search.results").unwrap();
+    let place = Rect::from_min_size(pos2(900.0, 500.0), vec2(600.0, 500.0));
+    dock.detach_tab(tab, place);
+    window.wait();
+    window
+}
+
+#[test]
+fn restart____window_was_resized____gets_the_size_again() {
+    let dir = TempDir::new().unwrap();
+    let state = StateDir::new(dir.path());
+    let mut window = Window::with_state(ModulesDir::new(), Some(state.clone()));
+    window.size = vec2(1600.0, 1100.0);
+    window.frame(vec![]);
+
+    drop(window.restart());
+
+    let viewport = window_size(&state).apply(egui::ViewportBuilder::default());
+    assert_eq!(viewport.inner_size, Some(vec2(1600.0, 1100.0)));
+    assert_eq!(viewport.maximized, Some(false));
+}
+
+#[test]
+fn window_size____nothing_usable_saved____is_the_default() {
+    let dir = TempDir::new().unwrap();
+    let state = StateDir::new(dir.path());
+    assert_eq!(window_size(&state), WindowSize::default());
+    state.write(LAYOUT_FILE, b"junk").unwrap();
+
+    let size = window_size(&state);
+
+    assert_eq!(size, WindowSize::default());
+    // The shell reads it again, and keeps it under another name.
+    assert!(state.read(LAYOUT_FILE).unwrap().is_some());
+}
+
+#[test]
+fn draw____window_was_resized____is_saved_after_a_while() {
+    let dir = TempDir::new().unwrap();
+    let state = StateDir::new(dir.path());
+    let mut window = Window::with_state(ModulesDir::new(), Some(state.clone()));
+    window.frame(vec![]);
+    window.time += SAVE_DELAY;
+    window.frame(vec![]);
+    assert_eq!(window.shell.save_at, None);
+
+    window.size = vec2(1600.0, 1100.0);
+    window.frame(vec![]);
+    window.time += SAVE_DELAY;
+    window.frame(vec![]);
+
+    let viewport = window_size(&state).apply(egui::ViewportBuilder::default());
+    assert_eq!(viewport.inner_size, Some(vec2(1600.0, 1100.0)));
+}
+
+#[test]
+fn restart____window_grows_after_the_first_frames____floating_panels_go_back() {
+    let dir = TempDir::new().unwrap();
+    let mut window = window_with_floating_panel(StateDir::new(dir.path()));
+    let before = floating(&mut window);
+
+    let mut window = window.restart();
+    // As on X11, where the system makes the window as large as it was only after it is shown.
+    window.size = vec2(800.0, 600.0);
+    window.wait();
+    assert_ne!(floating(&mut window), before);
+    window.size = vec2(1600.0, 1100.0);
+    window.wait();
+
+    assert_eq!(floating(&mut window), before);
+}
+
+#[test]
+fn restart____user_makes_the_window_larger____floating_panels_stay_where_they_are() {
+    let dir = TempDir::new().unwrap();
+    let window = window_with_floating_panel(StateDir::new(dir.path()));
+    let mut window = window.restart();
+    window.size = vec2(800.0, 600.0);
+    window.wait();
+    let moved = floating(&mut window);
+
+    window.time += 5.0;
+    window.size = vec2(1600.0, 1100.0);
+    window.wait();
+
+    assert_eq!(floating(&mut window), moved);
+}
+
 #[test]
 fn restart____panel_was_closed____stays_closed_and_loads_nothing() {
     let dir = TempDir::new().unwrap();

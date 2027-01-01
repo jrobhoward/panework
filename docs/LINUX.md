@@ -143,6 +143,9 @@ apart from saved notes.
 | 63 | The first node is started again: a notification says that it is back, and within about ten seconds the view shows it as the standby | | |
 | 64 | "Switch over…" asks first. "Cancel" changes nothing. "Hand over" makes `alpha` the primary within a second | | |
 | 65 | The gate of phase 18: after a restart of modshell with the view closed, killing a node still leads to a notification. While nothing changes, `top` shows no work of modshell | | |
+| 66 | The window resized, then closed and started again: it has the same size. The same with the window stretched across two monitors, and with a floating panel on the second one | | |
+| 67 | The window maximized, closed and started again: it is maximized. "Restore" in the title bar gives the size from before | | |
+| 68 | The window as wide as two monitors, closed, one monitor turned off, started again: it fits on the one that is left | | |
 
 ## What is known not to work
 

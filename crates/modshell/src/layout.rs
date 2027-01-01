@@ -6,9 +6,11 @@
 use std::collections::{BTreeMap, HashSet};
 
 use egui::epaint::MarginF32;
-use egui::{Pos2, Vec2};
+use egui::{Pos2, Rect, Vec2};
 use egui_dock::{DockState, Node, NodeIndex, Split, Surface, SurfaceIndex, TabIndex, Tree};
 use serde::{Deserialize, Serialize};
+
+use crate::main_window::WindowSize;
 
 const VERSION: u32 = 1;
 /// How often areas can be divided. The space `egui_dock` needs doubles with each level.
@@ -23,6 +25,9 @@ const MAX_POSITION: f32 = 10_000.0;
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Layout {
     version: u32,
+    /// The size of the shell's window. Older files have none.
+    #[serde(default)]
+    main_window: Option<WindowSize>,
     /// `None` if all panels are closed or in windows of their own.
     main: Option<Area>,
     windows: Vec<Window>,
@@ -36,15 +41,16 @@ pub(crate) struct Layout {
 
 /// Where restored windows belong.
 #[derive(Debug, Default)]
-pub(crate) struct Positions(Vec<(SurfaceIndex, Pos2)>);
+pub(crate) struct Positions(Vec<(SurfaceIndex, Rect)>);
 
 impl Positions {
     /// Puts the windows there. Needed before the first frame and again after it: egui moves a new window
-    /// so that it fits on the screen, but guesses its size at first.
+    /// so that it fits on the screen, but guesses its size at first. Also needed if the shell's window grows after
+    /// that.
     pub(crate) fn apply(&self, dock: &mut DockState<String>) {
-        for (surface, position) in &self.0 {
+        for (surface, place) in &self.0 {
             if let Some(Surface::Window(_, state)) = dock.get_surface_mut(*surface) {
-                state.set_position(*position);
+                state.set_position(place.min).set_size(place.size());
             }
         }
     }
@@ -79,6 +85,7 @@ impl Layout {
     /// Describes `dock`. `known` are the IDs of all panels. `frame` is the space that a window
     /// has around its content.
     pub(crate) fn of(
+        main_window: WindowSize,
         dock: &DockState<String>,
         frame: MarginF32,
         known: Vec<String>,
@@ -109,11 +116,17 @@ impl Layout {
         }
         Self {
             version: VERSION,
+            main_window: Some(main_window),
             main,
             windows,
             known,
             titles,
         }
+    }
+
+    /// The size that the shell's window had.
+    pub(crate) fn main_window(&self) -> WindowSize {
+        self.main_window.clone().unwrap_or_default()
     }
 
     /// The titles that modules had set for open panels, by ID.
@@ -157,11 +170,10 @@ impl Layout {
             area.build(&mut dock[surface], NodeIndex::root());
             let limit = Pos2::new(MAX_POSITION, MAX_POSITION);
             let position = Pos2::from(window.position).clamp(Pos2::ZERO, limit);
-            positions.0.push((surface, position));
-            if let Some(state) = dock.get_window_state_mut(surface) {
-                let (min, max) = WINDOW_SIZE;
-                state.set_size(Vec2::from(window.size).clamp(Vec2::splat(min), Vec2::splat(max)));
-            }
+            let (min, max) = WINDOW_SIZE;
+            let size = Vec2::from(window.size).clamp(Vec2::splat(min), Vec2::splat(max));
+            let place = Rect::from_min_size(position, size);
+            positions.0.push((surface, place));
         }
         positions.apply(&mut dock);
         (dock, positions)

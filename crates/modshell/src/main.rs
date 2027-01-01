@@ -10,6 +10,7 @@ mod dialogs;
 mod file_dialog;
 mod fonts;
 mod layout;
+mod main_window;
 mod menu;
 mod notices;
 mod options;
@@ -59,10 +60,10 @@ fn main() -> Result<()> {
     let (modules, trust) = (args.modules()?, args.trust()?);
     let program = args.program()?;
     let state = StateDir::new(args.state(&program.id)?);
-    let mut viewport = ViewportBuilder::default()
+    let viewport = ViewportBuilder::default()
         .with_title(&program.name)
-        .with_app_id(&program.id)
-        .with_inner_size([1024.0, 700.0]);
+        .with_app_id(&program.id);
+    let mut viewport = shell::window_size(&state).apply(viewport);
     if let Some(icon) = &program.icon {
         viewport = viewport.with_icon(Arc::clone(icon));
     }
