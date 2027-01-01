@@ -21,6 +21,7 @@ fn valid() -> Value {
                   "needs": "notes.note", "shortcut": "Mod+Shift+F" }
             ],
             "menus": [{ "path": "Edit/Find", "command": "search.open" }],
+            "context_menus": [{ "kind": "notes.note", "command": "search.open" }],
             "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }],
             "settings": [{ "id": "search.settings", "title": "Search" }]
         }
@@ -45,6 +46,8 @@ fn parse____valid____returns_contents() {
     let shortcut = contributes.commands[0].shortcut.as_ref();
     assert_eq!(shortcut.unwrap().to_string(), "Mod+Shift+F");
     assert!(contributes.menus[0].parts().eq(["Edit", "Find"]));
+    assert_eq!(contributes.context_menus[0].kind, "notes.note");
+    assert_eq!(contributes.context_menus[0].command, "search.open");
     assert_eq!(contributes.settings[0].id, "search.settings");
     assert_eq!(contributes.settings[0].title, "Search");
 }
@@ -102,6 +105,17 @@ fn parse____later_format____names_the_version() {
 #[case::menu_without_item("/contributes/menus/0/path", json!("Edit"), "2 to 5 parts")]
 #[case::empty_menu_part("/contributes/menus/0/path", json!("Edit//Find"), "menu")]
 #[case::deep_menu("/contributes/menus/0/path", json!("a/b/c/d/e/f"), "2 to 5 parts")]
+#[case::context_menu_for_nothing("/contributes/context_menus/0/kind", json!(""), "item ID")]
+#[case::unknown_command_in_a_context_menu(
+    "/contributes/context_menus/0/command",
+    json!("x"),
+    "the menu for notes.note runs the command \"x\", which the module does not have"
+)]
+#[case::repeated_context_menu(
+    "/contributes/context_menus",
+    json!([{ "kind": "k", "command": "search.open" }, { "kind": "k", "command": "search.open" }]),
+    "listed twice in the menu for k"
+)]
 #[case::bad_version("/version", json!("one"), "can't be read")]
 #[case::unknown_dock("/contributes/panels/0/dock", json!("top"), "can't be read")]
 #[case::repeated_panel(

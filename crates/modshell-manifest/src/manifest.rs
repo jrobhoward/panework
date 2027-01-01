@@ -83,6 +83,9 @@ pub struct Contributions {
     /// Menu items, each of which runs a command.
     #[serde(default)]
     pub menus: Vec<MenuItem>,
+    /// Commands in the menu for a kind of item, which a right click opens.
+    #[serde(default)]
+    pub context_menus: Vec<ContextMenuItem>,
     /// Panels, shown as tabs.
     #[serde(default)]
     pub panels: Vec<PanelInfo>,
@@ -117,6 +120,16 @@ pub struct Command {
 pub struct MenuItem {
     /// The menu, any submenus and the item, separated by `/`, such as `Edit/Find`.
     pub path: String,
+    /// ID of a command of the same module.
+    pub command: String,
+}
+
+/// An entry in the menu for what is selected. Its text is the title of the command.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct ContextMenuItem {
+    /// The kind of item that the menu is for, such as `notes.note`. It can belong to another module.
+    pub kind: String,
     /// ID of a command of the same module.
     pub command: String,
 }
@@ -220,6 +233,7 @@ impl ModuleManifest {
         let Contributions {
             commands,
             menus,
+            context_menus,
             panels,
             settings,
         } = &self.contributes;
@@ -272,12 +286,27 @@ impl ModuleManifest {
         for page in settings {
             check_text("title", &page.title)?;
         }
+        let has_command = |id: &String| commands.iter().any(|command| command.id == *id);
         for menu in menus {
             menu.validate()?;
-            if !commands.iter().any(|command| command.id == menu.command) {
+            if !has_command(&menu.command) {
                 return invalid(format!(
                     "the menu item {:?} runs the command {:?}, which the module does not have",
                     menu.path, menu.command
+                ));
+            }
+        }
+        for (index, item) in context_menus.iter().enumerate() {
+            let ContextMenuItem { kind, command } = item;
+            check_id("item", kind)?;
+            if !has_command(command) {
+                return invalid(format!(
+                    "the menu for {kind} runs the command {command:?}, which the module does not have"
+                ));
+            }
+            if context_menus[..index].contains(item) {
+                return invalid(format!(
+                    "the command {command} is listed twice in the menu for {kind}"
                 ));
             }
         }
