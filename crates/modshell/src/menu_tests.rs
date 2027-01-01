@@ -52,7 +52,7 @@ fn new____no_modules____has_the_items_of_the_shell() {
 
     assert_eq!(
         outline(&menus.items),
-        "File[Save -] Edit[Undo Redo Find -] View[Reset layout] Tools[Options…] Help[Find command… - About]"
+        "File[Save -] Edit[Undo Redo Find -] View[Minimize Reset layout] Tools[Options…] Help[Find command… - About]"
     );
 }
 

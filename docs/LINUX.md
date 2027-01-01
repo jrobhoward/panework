@@ -146,6 +146,9 @@ apart from saved notes.
 | 66 | The window resized, then closed and started again: it has the same size. The same with the window stretched across two monitors, and with a floating panel on the second one | | |
 | 67 | The window maximized, closed and started again: it is maximized. "Restore" in the title bar gives the size from before | | |
 | 68 | The window as wide as two monitors, closed, one monitor turned off, started again: it fits on the one that is left | | |
+| 69 | The triangle beside the tabs of a floating panel: its name is in a strip at the bottom. A click on it brings the panel back to where it was, in the same size. The same with the program closed and started in between | | |
+| 70 | The same with several docked panels, brought back in another order: all are where they were | | |
+| 71 | `View/Minimize`, and "Minimize" after a right click on a tab. Then only with the keyboard: F6 until no panel has the focus, Tab to the strip, Enter | | |
 
 ## What is known not to work
 

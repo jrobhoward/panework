@@ -1,5 +1,7 @@
 //! Parts of the shell's window with tabs, as they are saved.
 
+use std::mem;
+
 use egui::epaint::MarginF32;
 use egui::{Pos2, Rect, Vec2};
 use egui_dock::{DockState, Node, NodeIndex, Split, SurfaceIndex, TabIndex, Tree};
@@ -7,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 /// How often areas can be divided. The space `egui_dock` needs doubles with each level.
 const MAX_DEPTH: usize = 10;
+/// Smallest and largest share of the first part.
+const FRACTION: (f32, f32) = (0.05, 0.95);
 /// Smallest and largest size of a window, and farthest position, in points.
 const WINDOW_SIZE: (f32, f32) = (80.0, 10_000.0);
 const MAX_POSITION: f32 = 10_000.0;
@@ -36,6 +40,19 @@ pub(crate) struct Window {
     pub(crate) area: Area,
 }
 
+/// Where a panel is, seen from what is beside it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Neighbour {
+    /// The panels beside it.
+    panels: Vec<String>,
+    /// Whether they are beside it, and not above or below.
+    columns: bool,
+    /// Whether the panel is left of them or above them.
+    first: bool,
+    /// Share of the first part, as in [`Area::Split`].
+    fraction: f32,
+}
+
 impl Window {
     /// Like [`Area::retain`].
     pub(crate) fn retain(self, keep: &mut impl FnMut(&String) -> bool) -> Option<Self> {
@@ -52,14 +69,14 @@ impl Window {
         Some(Self {
             position: (rect + frame).min.into(),
             size: (rect + frame).size().into(),
-            area: Area::of(tree, NodeIndex::root())?,
+            area: Area::of(tree)?,
         })
     }
 
     /// Adds the window to `dock`. Returns where it belongs, which has to be told to `egui_dock`.
     pub(crate) fn build(&self, dock: &mut DockState<String>) -> (SurfaceIndex, Rect) {
         let surface = dock.add_window(self.area.first_tabs());
-        self.area.build(&mut dock[surface], NodeIndex::root());
+        self.area.replace(&mut dock[surface]);
         let limit = Pos2::new(MAX_POSITION, MAX_POSITION);
         let position = Pos2::from(self.position).clamp(Pos2::ZERO, limit);
         let (min, max) = WINDOW_SIZE;
@@ -70,7 +87,11 @@ impl Window {
 
 impl Area {
     /// `None` if there are no tabs.
-    pub(crate) fn of(tree: &Tree<String>, index: NodeIndex) -> Option<Self> {
+    pub(crate) fn of(tree: &Tree<String>) -> Option<Self> {
+        Self::at(tree, NodeIndex::root())
+    }
+
+    fn at(tree: &Tree<String>, index: NodeIndex) -> Option<Self> {
         if index.0 >= tree.len() {
             return None;
         }
@@ -85,8 +106,8 @@ impl Area {
             Node::Horizontal(split) => (true, split),
             Node::Vertical(split) => (false, split),
         };
-        let first = Self::of(tree, index.left());
-        let second = Self::of(tree, index.right());
+        let first = Self::at(tree, index.left());
+        let second = Self::at(tree, index.right());
         match (first, second) {
             (Some(first), Some(second)) => Some(Self::Split {
                 columns,
@@ -125,7 +146,7 @@ impl Area {
                 match (first, second) {
                     (Some(first), Some(second)) => Some(Self::Split {
                         columns,
-                        fraction: fraction.clamp(0.05, 0.95),
+                        fraction: fraction.clamp(FRACTION.0, FRACTION.1),
                         parts: Box::new((first, second)),
                     }),
                     (first, second) => first.or(second),
@@ -146,6 +167,92 @@ impl Area {
         }
     }
 
+    /// What is around the panel, from the inside to the outside. `None` if it is not here.
+    pub(crate) fn neighbours(&self, panel_id: &str) -> Option<Vec<Neighbour>> {
+        let (columns, fraction, parts) = match self {
+            Self::Tabs { panels, .. } => {
+                return panels.iter().any(|id| id == panel_id).then(Vec::new);
+            }
+            Self::Split {
+                columns,
+                fraction,
+                parts,
+            } => (*columns, *fraction, parts),
+        };
+        let first = parts.0.neighbours(panel_id);
+        let (mut neighbours, other, first) = match first {
+            Some(neighbours) => (neighbours, &parts.1, true),
+            None => (parts.1.neighbours(panel_id)?, &parts.0, false),
+        };
+        neighbours.push(Neighbour {
+            panels: other.panels().into_iter().cloned().collect(),
+            columns,
+            first,
+            fraction,
+        });
+        Some(neighbours)
+    }
+
+    /// Puts `new` beside the nearest of its old neighbours that are still here. Returns it if there are none, or if
+    /// everything would be divided too often.
+    pub(crate) fn insert(&mut self, new: Self, neighbours: &[Neighbour]) -> Result<(), Self> {
+        if self.depth() + new.depth() >= MAX_DEPTH {
+            return Err(new);
+        }
+        let here = self.panels();
+        let nearest = neighbours.iter().find_map(|neighbour| {
+            let panels = neighbour.panels.iter();
+            let panels: Vec<String> = panels.filter(|id| here.contains(id)).cloned().collect();
+            (!panels.is_empty()).then_some((neighbour, panels))
+        });
+        let Some((neighbour, panels)) = nearest else {
+            return Err(new);
+        };
+        let old = self.smallest_with(&panels);
+        let none = Self::Tabs {
+            panels: Vec::new(),
+            active: 0,
+        };
+        let parts = (new, mem::replace(old, none));
+        let parts = if neighbour.first {
+            parts
+        } else {
+            (parts.1, parts.0)
+        };
+        *old = Self::Split {
+            columns: neighbour.columns,
+            fraction: neighbour.fraction.clamp(FRACTION.0, FRACTION.1),
+            parts: Box::new(parts),
+        };
+        Ok(())
+    }
+
+    /// The smallest part that has all of these panels, which have to be here.
+    fn smallest_with(&mut self, panels: &[String]) -> &mut Self {
+        let has_all = |area: &Self| {
+            let here = area.panels();
+            panels.iter().all(|id| here.contains(&id))
+        };
+        let in_first = match &*self {
+            Self::Split { parts, .. } if has_all(&parts.0) => Some(true),
+            Self::Split { parts, .. } if has_all(&parts.1) => Some(false),
+            _ => None,
+        };
+        match (self, in_first) {
+            (Self::Split { parts, .. }, Some(true)) => parts.0.smallest_with(panels),
+            (Self::Split { parts, .. }, Some(false)) => parts.1.smallest_with(panels),
+            (area, _) => area,
+        }
+    }
+
+    /// How often it is divided at most.
+    fn depth(&self) -> usize {
+        match self {
+            Self::Tabs { .. } => 0,
+            Self::Split { parts, .. } => 1 + parts.0.depth().max(parts.1.depth()),
+        }
+    }
+
     /// The tabs of the first area that is not divided.
     pub(crate) fn first_tabs(&self) -> Vec<String> {
         match self {
@@ -154,8 +261,14 @@ impl Area {
         }
     }
 
+    /// Makes this the whole `tree`.
+    pub(crate) fn replace(&self, tree: &mut Tree<String>) {
+        *tree = Tree::new(self.first_tabs());
+        self.build(tree, NodeIndex::root());
+    }
+
     /// Divides the node at `index`, which has the first tabs already.
-    pub(crate) fn build(&self, tree: &mut Tree<String>, index: NodeIndex) {
+    fn build(&self, tree: &mut Tree<String>, index: NodeIndex) {
         match self {
             Self::Tabs { active, .. } => {
                 // Can't fail, since `active` was checked. The first tab would be shown otherwise.
@@ -175,3 +288,7 @@ impl Area {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "area_tests.rs"]
+mod area_tests;

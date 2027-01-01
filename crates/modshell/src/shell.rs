@@ -10,10 +10,7 @@ use egui::{
     ViewportCommand, WidgetText,
 };
 use egui_dock::tab_viewer::OnCloseResponse;
-use egui_dock::{
-    DockArea, DockState, LeafNode, NodeIndex, NodePath, Split, Style, Surface, SurfaceIndex,
-    TabViewer,
-};
+use egui_dock::{DockArea, DockState, LeafNode, NodeIndex, NodePath, Split, Style, TabViewer};
 use modshell_host::{
     Catalogue, Dialog, DialogContent, HostError, NoticeLevel, Panel, SLOW_FRAME, StateDir,
 };
@@ -22,14 +19,13 @@ use tracing::error;
 
 use crate::about::About;
 use crate::appearance::Appearance;
-use crate::area::Window;
 use crate::command_search::{CommandSearch, Outcome};
 use crate::dialogs::Asked;
 use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
 use crate::layout::{Layout, Positions, Restored};
 use crate::main_window::{MainWindow, Monitors, WindowSize};
-use crate::menu::{Action, Menus};
+use crate::menu::{Action, MINIMIZE, Menus};
 use crate::notices::Notices;
 use crate::options::{self, Options};
 use crate::pointer;
@@ -38,7 +34,7 @@ use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 use crate::status_bar;
-use crate::strip::{Minimized, Strip};
+use crate::strip::Strip;
 #[cfg(target_os = "linux")]
 use crate::system_theme::SystemTheme;
 
@@ -124,6 +120,8 @@ struct Panels {
     created: HashMap<String, Result<Panel, HostError>>,
     /// The tabs that the user wants to close.
     to_close: Vec<String>,
+    /// The panel that the user wants to minimize, from the menu of its tab.
+    to_minimize: Option<String>,
 }
 
 impl fmt::Debug for Shell {
@@ -231,6 +229,7 @@ impl Shell {
                 catalogue,
                 created: HashMap::new(),
                 to_close: Vec::new(),
+                to_minimize: None,
             },
             slow: BTreeSet::new(),
             slow_frame: SLOW_FRAME,
@@ -380,8 +379,9 @@ impl Shell {
         let bar = egui::Panel::top("menu bar");
         let current = self.current();
         let offered = self.offered(current.as_deref());
+        let in_tab = self.is_in_tab(current.as_deref());
         let catalogue = &self.panels.catalogue;
-        let can_run = |action: &Action| can_run(catalogue, &offered, action);
+        let can_run = |action: &Action| can_run(catalogue, &offered, in_tab, action);
         let menus = bar.show(ui, |ui| {
             self.menus.show(ui, &problems, &self.shortcuts, &can_run)
         });
@@ -504,7 +504,12 @@ impl Shell {
         })
     }
 
-    /// Does what the user wants. Standard commands are for the panel `current`.
+    /// Whether this is a panel with a tab. Settings pages have none.
+    fn is_in_tab(&self, panel_id: Option<&str>) -> bool {
+        panel_id.is_some_and(|panel_id| self.dock.find_tab_from(|id| id == panel_id).is_some())
+    }
+
+    /// Does what the user wants. Standard commands are for the panel `current`, and so is minimizing.
     fn run(&mut self, ctx: &Context, action: &Action, current: Option<&str>) {
         let catalogue = &self.panels.catalogue;
         match action {
@@ -517,11 +522,18 @@ impl Shell {
                 self.options.open();
                 ctx.request_repaint();
             }
+            Action::Minimize => {
+                if let Some(panel_id) = current {
+                    self.minimize(ctx, panel_id);
+                }
+            }
             Action::ResetLayout => self.reset_layout(ctx),
             Action::ShowAbout => self.about = Some(About::new(ctx, &self.program)),
             Action::FindCommand => {
-                let offered = self.offered(self.current().as_deref());
-                let can_run = |action: &Action| can_run(catalogue, &offered, action);
+                let current = self.current();
+                let offered = self.offered(current.as_deref());
+                let in_tab = self.is_in_tab(current.as_deref());
+                let can_run = |action: &Action| can_run(catalogue, &offered, in_tab, action);
                 let search = CommandSearch::new(ctx, catalogue, &self.shortcuts, &can_run);
                 self.search = Some(search);
             }
@@ -862,7 +874,7 @@ impl Shell {
             .secondary_button_context_menu(false)
             .show_inside(ui, &mut self.panels);
         self.place_windows(ui.ctx());
-        self.minimize_folded(ui.ctx());
+        self.minimize_chosen(ui.ctx());
     }
 
     /// Shows the minimized panels, and returns the ID of the one that the user wants back. Call it before the panels are
@@ -871,28 +883,30 @@ impl Shell {
         self.strip.show(ui, |id| self.panels.title_with_mark(id))
     }
 
-    /// Puts away what the user has folded in this frame with the triangle beside the tabs.
-    fn minimize_folded(&mut self, ctx: &Context) {
+    /// Puts away what the user has folded in this frame with the triangle beside the tabs, or chosen in the menu of a tab.
+    fn minimize_chosen(&mut self, ctx: &Context) {
         let is_folded =
-            |leaf: &LeafNode<String>, path: NodePath| leaf.collapsed && !path.surface.is_main();
-        let folded = self
-            .dock
-            .iter_leaves()
-            .find_map(|(path, leaf)| is_folded(leaf, path).then_some(path));
+            |(path, leaf): (NodePath, &LeafNode<String>)| leaf.collapsed.then_some(path);
+        let folded = self.dock.iter_leaves().find_map(is_folded);
         if let Some(path) = folded {
-            self.minimize_window(ctx, path.surface);
+            self.minimize_tabs(ctx, path);
+        }
+        if let Some(panel_id) = self.panels.to_minimize.take() {
+            self.minimize(ctx, &panel_id);
         }
     }
 
-    /// Puts a floating window into the strip, with all panels in it.
-    fn minimize_window(&mut self, ctx: &Context, surface: SurfaceIndex) {
-        let tree = self.dock.get_surface(surface).and_then(Surface::node_tree);
-        let Some(window) = tree.and_then(|tree| Window::of(tree, self.window_frame)) else {
-            return;
-        };
-        self.dock.remove_surface(surface);
-        self.strip.add(Minimized::Window(window));
-        ctx.request_repaint();
+    /// Puts a panel into the strip, with the tabs beside it.
+    fn minimize(&mut self, ctx: &Context, panel_id: &str) {
+        if let Some(path) = self.dock.find_tab_from(|id| id == panel_id) {
+            self.minimize_tabs(ctx, path.node_path());
+        }
+    }
+
+    fn minimize_tabs(&mut self, ctx: &Context, path: NodePath) {
+        if self.strip.minimize(&mut self.dock, path, self.window_frame) {
+            ctx.request_repaint();
+        }
     }
 
     /// Takes a panel out of the strip, and puts it where it was. Returns whether it was there.
@@ -904,10 +918,13 @@ impl Shell {
         // The others may have been moved since then.
         let positions = positions.filter(|_| !self.main_window.is_settled());
         let mut positions = positions.unwrap_or_default();
-        minimized.restore(&mut self.dock, &mut positions);
+        let without_place = minimized.restore(&mut self.dock, &mut positions);
         positions.apply(&mut self.dock);
         self.positions = Some(positions);
         self.placed_in = None;
+        for panel_id in without_place {
+            self.open_tab(panel_id);
+        }
         true
     }
 
@@ -1079,10 +1096,11 @@ enum Stop {
 }
 
 /// Whether an action is possible now. `offered` are the standard commands of the panel that the user works in.
-fn can_run(catalogue: &Catalogue, offered: &[Standard], action: &Action) -> bool {
+fn can_run(catalogue: &Catalogue, offered: &[Standard], in_tab: bool, action: &Action) -> bool {
     match action {
         Action::RunCommand(command_id) => catalogue.can_run_command(command_id),
         Action::Standard(standard) => offered.contains(standard),
+        Action::Minimize => in_tab,
         Action::ShowPanel(_)
         | Action::OpenMenus
         | Action::FindCommand
@@ -1177,6 +1195,15 @@ impl TabViewer for Panels {
             self.to_close.push(panel_id.clone());
         }
         OnCloseResponse::Ignore
+    }
+
+    /// More items for the menu of a tab. The shell does it after the tabs were drawn.
+    fn context_menu(&mut self, ui: &mut Ui, panel_id: &mut String, _path: NodePath) {
+        let [_, minimize] = MINIMIZE;
+        if ui.button(minimize).clicked() {
+            self.to_minimize = Some(panel_id.clone());
+            ui.close();
+        }
     }
 
     /// Only called for tabs that can be seen, so a panel in the background loads nothing.

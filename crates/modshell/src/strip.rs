@@ -1,10 +1,11 @@
 //! The panels that the user has put away. They are not in the dock, but not closed either.
 
+use egui::epaint::MarginF32;
 use egui::{Button, Ui};
-use egui_dock::DockState;
+use egui_dock::{DockState, NodeIndex, NodePath, Surface, Tree};
 use serde::{Deserialize, Serialize};
 
-use crate::area::Window;
+use crate::area::{Area, Neighbour, Window};
 use crate::layout::Positions;
 
 /// Most characters of a title on a button.
@@ -20,11 +21,71 @@ pub(crate) struct Strip(Vec<Minimized>);
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Minimized {
     Window(Window),
+    /// Tabs that were not in a window of their own.
+    Docked {
+        area: Area,
+        /// What was around them, from the inside to the outside. Those in the strip count too.
+        neighbours: Vec<Neighbour>,
+    },
 }
 
 impl Strip {
+    #[cfg(test)]
     pub(crate) fn add(&mut self, minimized: Minimized) {
         self.0.push(minimized);
+    }
+
+    /// Takes the tabs at `path` out of `dock`. Those in a floating window come with the whole window. `frame` is the space
+    /// that a window has around its content. Returns whether that was possible.
+    pub(crate) fn minimize(
+        &mut self,
+        dock: &mut DockState<String>,
+        path: NodePath,
+        frame: MarginF32,
+    ) -> bool {
+        let minimized = if path.surface.is_main() {
+            self.take_docked(dock.main_surface_mut(), path.node)
+        } else {
+            let tree = dock.get_surface(path.surface).and_then(Surface::node_tree);
+            let window = tree.and_then(|tree| Window::of(tree, frame));
+            if window.is_some() {
+                dock.remove_surface(path.surface);
+            }
+            window.map(Minimized::Window)
+        };
+        let Some(minimized) = minimized else {
+            return false;
+        };
+        self.0.push(minimized);
+        true
+    }
+
+    fn take_docked(&self, main: &mut Tree<String>, node: NodeIndex) -> Option<Minimized> {
+        let leaf = main.leaf(node).ok()?;
+        let area = Area::Tabs {
+            panels: leaf.tabs.clone(),
+            active: leaf.active.0,
+        };
+        let neighbours = self.as_if_docked(main)?.neighbours(leaf.tabs.first()?)?;
+        main.remove_leaf(node);
+        if let Some(rest) = Area::of(main) {
+            // egui_dock remembers that something in it was folded.
+            rest.replace(main);
+        }
+        Some(Minimized::Docked { area, neighbours })
+    }
+
+    /// Describes `main` as if nothing was minimized. Otherwise, two neighbours would not know of each other if both are.
+    fn as_if_docked(&self, main: &Tree<String>) -> Option<Area> {
+        let mut all = Area::of(main)?;
+        // The last one comes first, since the others may have been beside it.
+        for minimized in self.0.iter().rev() {
+            if let Minimized::Docked { area, neighbours } = minimized {
+                // One that was beside nothing of this is not missed.
+                let _ = all.insert(area.clone(), neighbours);
+            }
+        }
+        Some(all)
     }
 
     /// The IDs of all panels in it.
@@ -85,19 +146,45 @@ impl Minimized {
     fn panels(&self) -> Vec<&String> {
         match self {
             Self::Window(window) => window.area.panels(),
+            Self::Docked { area, .. } => area.panels(),
         }
     }
 
     fn retain(self, keep: &mut impl FnMut(&String) -> bool) -> Option<Self> {
         match self {
             Self::Window(window) => window.retain(keep).map(Self::Window),
+            Self::Docked { area, neighbours } => {
+                let area = area.retain(keep)?;
+                Some(Self::Docked { area, neighbours })
+            }
         }
     }
 
     /// Puts the panels back into `dock`. Those in a window of their own also have a place in `positions` afterwards.
-    pub(crate) fn restore(self, dock: &mut DockState<String>, positions: &mut Positions) {
-        match self {
-            Self::Window(window) => positions.add(window.build(dock)),
+    /// Returns the panels for which there is no place, because nothing of what was beside them is there.
+    pub(crate) fn restore(
+        self,
+        dock: &mut DockState<String>,
+        positions: &mut Positions,
+    ) -> Vec<String> {
+        let (area, neighbours) = match self {
+            Self::Window(window) => {
+                positions.add(window.build(dock));
+                return Vec::new();
+            }
+            Self::Docked { area, neighbours } => (area, neighbours),
+        };
+        let main = dock.main_surface_mut();
+        let Some(mut all) = Area::of(main) else {
+            area.replace(main);
+            return Vec::new();
+        };
+        match all.insert(area, &neighbours) {
+            Ok(()) => {
+                all.replace(main);
+                Vec::new()
+            }
+            Err(area) => area.panels().into_iter().cloned().collect(),
         }
     }
 }

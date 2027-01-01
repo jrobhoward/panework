@@ -1,7 +1,7 @@
 #![allow(non_snake_case)]
 
 use egui::{Context, Frame, Id, Pos2, RawInput, Rect, Ui, WidgetText, pos2, vec2};
-use egui_dock::{DockArea, TabViewer};
+use egui_dock::{DockArea, NodeIndex, TabViewer};
 use proptest::prelude::*;
 
 use super::*;
@@ -241,7 +241,8 @@ proptest! {
             // Another one may have brought it back already.
             if let Some(minimized) = strip.take(id) {
                 prop_assert!(dock.find_tab(id).is_none());
-                minimized.restore(&mut dock, &mut positions);
+                let without_place = minimized.restore(&mut dock, &mut positions);
+                prop_assert!(without_place.is_empty());
             }
             prop_assert!(dock.find_tab(id).is_some());
         }

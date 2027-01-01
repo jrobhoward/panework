@@ -50,6 +50,13 @@
 - Tabs that don't fit have no scroll bar, because of a fault in egui_dock 0.23. The mouse wheel scrolls them.
 - The size and place of the shell's own window are not saved.
 - A floating panel can't leave the shell's window. To use two monitors, that window has to be stretched across both.
+- Tabs that are together can only be minimized together, and a floating window only as a whole. To minimize one panel
+  alone, it has to be dragged out first.
+- A floating panel can cover the strip with the minimized panels, as it can cover the status bar. The View menu brings
+  panels back too, except for copies, which are not in it.
+- A minimized panel that was docked comes back beside its old neighbours, with the same share of their room. If that
+  room changed in the meantime, the panel has another size than before. If none of them is docked any more, it goes where
+  its manifest wants it.
 - Without `--trusted-key`, bundles are not checked for who made them. Whoever can write to the modules
   directory can then run code in the shell. The shell logs a warning.
 - Modules are found when the shell starts. Changes to the directory need a restart.

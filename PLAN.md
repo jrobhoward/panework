@@ -985,7 +985,8 @@ by itself.
 
 ### Phase 19: everything where the operator left it
 **State:** in progress. The project owner asked for it on 2026-12-31. The window keeps its size. That was tried on Linux
-with real windows that nobody could see (`FINDINGS.md`), and by nobody at a desk yet. The rest is not started.
+with real windows that nobody could see (`FINDINGS.md`), and by nobody at a desk yet. Panels can be minimized into a
+strip. The rest is not started.
 
 Operators have an arrangement that they prefer, and expect it when they start the program. Three things are in the way:
 
@@ -1006,13 +1007,14 @@ with the reason, like for any other service. Nothing else here concerns modules.
       is stays up to the system: on Wayland, a program can neither know nor choose that. If the monitors are others than
       before, a window that is too large for them gets smaller. eframe can keep the size of a window too, but makes it
       fit on one monitor, and has a file of its own for it.
-- [ ] **A strip for minimized panels**, at the bottom of the window. The triangle sends a floating panel there, and a
+- [x] **A strip for minimized panels**, at the bottom of the window. The triangle sends a floating panel there, and a
       click on its name brings it back to where it was, in the same size. A panel in the strip is not closed: its module
       goes on, it keeps its mark if it is modified, and it is still in the strip after a restart. If a command or a
       module shows it, it comes back too. This works without the mouse.
-- [ ] **Docked panels** go to the strip as well. They are harder, since their neighbours may have been moved or closed
-      in the meantime. Then they go where their manifest wants them. `egui_dock` has nothing for any of this, but says
-      when a panel was folded, so the shell can take it out of the dock and remember its place.
+- [x] **Docked panels** go to the strip as well. They are harder, since their neighbours may have been moved or closed
+      in the meantime. If one was moved, the panel goes beside it there. If none of them is docked any more, it goes
+      where its manifest wants it. `egui_dock` has nothing for any of this, but says when a panel was folded, so the
+      shell can take it out of the dock and remember its place.
 - [ ] **Named layouts.** The user saves the current one under a name, switches between them, and chooses the one that
       the program starts with. Without a choice, it starts as it was left. Each has its size of the window. A panel
       with changes that are not saved stays open when switching, as with "Reset layout". Whether the program has to ask

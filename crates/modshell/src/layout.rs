@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use egui::Rect;
 use egui::epaint::MarginF32;
-use egui_dock::{DockState, NodeIndex, Surface, SurfaceIndex, Tree};
+use egui_dock::{DockState, Surface, SurfaceIndex};
 use serde::{Deserialize, Serialize};
 
 use crate::area::{Area, Window};
@@ -100,7 +100,7 @@ impl Layout {
         let mut windows = Vec::new();
         for surface in dock.iter_surfaces() {
             match surface {
-                Surface::Main(tree) => main = Area::of(tree, NodeIndex::root()),
+                Surface::Main(tree) => main = Area::of(tree),
                 Surface::Window(tree, _) => windows.extend(Window::of(tree, frame)),
                 Surface::Empty => {}
             }
@@ -154,8 +154,7 @@ impl Layout {
             ..
         } = Restored::default();
         if let Some(area) = self.main.and_then(|area| area.retain(&mut keep)) {
-            *dock.main_surface_mut() = Tree::new(area.first_tabs());
-            area.build(dock.main_surface_mut(), NodeIndex::root());
+            area.replace(dock.main_surface_mut());
         }
         for window in self.windows.into_iter().take(MAX_WINDOWS) {
             if let Some(window) = window.retain(&mut keep) {

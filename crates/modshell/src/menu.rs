@@ -11,6 +11,8 @@ use crate::standard::Standard;
 pub(crate) const VIEW: &str = "View";
 /// The item for the window with options, and its menu.
 pub(crate) const OPTIONS: [&str; 2] = ["Tools", "Options…"];
+/// The item that puts the current panel into the strip, and its menu.
+pub(crate) const MINIMIZE: [&str; 2] = [VIEW, "Minimize"];
 /// The item that puts all panels back to where their manifests want them, and its menu.
 pub(crate) const RESET_LAYOUT: [&str; 2] = [VIEW, "Reset layout"];
 /// The item that says what the program is, and its menu.
@@ -32,6 +34,8 @@ pub(crate) enum Action {
     FindCommand,
     /// Opens the window with options.
     ShowOptions,
+    /// Puts the panel that the user works in into the strip.
+    Minimize,
     /// Puts all panels back to where their manifests want them.
     ResetLayout,
     /// Says what the program is.
@@ -117,13 +121,14 @@ impl Menus {
         }
         for (path, action) in [
             (OPTIONS, Action::ShowOptions),
-            (RESET_LAYOUT, Action::ResetLayout),
+            (MINIMIZE, Action::Minimize),
             (ABOUT, Action::ShowAbout),
         ] {
             let [menu, _] = path;
             separate(&mut items, menu);
             insert(&mut items, &path, action);
         }
+        insert(&mut items, &RESET_LAYOUT, Action::ResetLayout);
         // The usual order. The others go between, in the order the modules were found.
         items.sort_by_key(|item| match item.title.as_str() {
             "File" => 0,

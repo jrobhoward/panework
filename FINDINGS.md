@@ -316,6 +316,19 @@ same KWin. This was on Linux only. Nobody has tried it at a desk yet, and no oth
   others now.
 - Asking for the monitors takes 5 µs in each frame, and 18 µs at most in 230 frames.
 
+### Minimized panels
+Tried in the same way, on Linux with Xwayland only, with real clicks (XTEST) on the triangles and the strip. A floating
+panel and a docked one were minimized, the program was started again, and both were brought back, in both orders. Before
+and after, the pictures of the window were the same, except for the color of the title that has the focus. Nobody has
+tried it at a desk yet.
+
+- **`egui_dock` 0.23 has no strip, but enough to build one.** The triangle sets `collapsed` on the tabs, which can be
+  read. Its own way to minimize a floating window can't be read or saved, so the shell turns that off.
+- **Places have to be remembered as if nothing was minimized.** If two neighbours are minimized one after the other, the
+  second one is alone by then, and would not know of the first. So the shell first puts the minimized ones back in its
+  description, and looks for the neighbours there. A test with random divisions, and random orders of minimizing and
+  bringing back, always ends with the arrangement from before.
+
 ## Tests of modules
 
 Phase 16 added a harness with which a module tests its panels in its own directory. Measured on the Linux computer
