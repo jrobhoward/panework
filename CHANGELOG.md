@@ -65,6 +65,8 @@ Notable changes to modshell. The format follows
   icon and directory for data it has. `Help/About` shows that and the modules.
 - The window has the size that it had when the program ended, and is maximized if it was. Floating panels stay where
   they were. Before, the window always started with the same size, and floating panels outside of it were moved.
+- The triangle beside the tabs of a floating panel puts it into a strip at the bottom of the window. A click on its name
+  there brings it back to where it was, also after the program was started again.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file.

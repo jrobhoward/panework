@@ -6,6 +6,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::shell::dock_style;
+use crate::strip::Minimized;
 
 struct Viewer;
 
@@ -47,7 +48,11 @@ fn draw(dock: &mut DockState<String>) {
 
 /// Builds and draws the state like the shell does.
 fn restore(layout: Layout, exists: impl Fn(&str) -> bool) -> DockState<String> {
-    let (mut dock, positions) = layout.into_dock(exists);
+    let Restored {
+        mut dock,
+        positions,
+        ..
+    } = layout.restore(exists);
     let ctx = Context::default();
     draw_with(&ctx, &mut dock);
     positions.apply(&mut dock);
@@ -82,14 +87,25 @@ fn frame() -> MarginF32 {
 }
 
 fn saved(dock: &DockState<String>) -> Layout {
-    Layout::of(WindowSize::default(), dock, frame(), tabs(&["a"]), |id| {
-        // The others have the title from the manifest.
-        (id != "a").then(|| format!("Title of {id}"))
-    })
+    saved_with(dock, &Strip::default())
+}
+
+fn saved_with(dock: &DockState<String>, strip: &Strip) -> Layout {
+    Layout::of(
+        WindowSize::default(),
+        dock,
+        strip,
+        frame(),
+        tabs(&["a"]),
+        |id| {
+            // The others have the title from the manifest.
+            (id != "a").then(|| format!("Title of {id}"))
+        },
+    )
 }
 
 #[test]
-fn into_dock____saved_repeatedly____stays_the_same() {
+fn restore____saved_repeatedly____stays_the_same() {
     let first = saved(&sample());
     assert_eq!(first.windows[0].position, [100.0, 120.0]);
     assert_eq!(first.windows[0].size, [300.0, 200.0]);
@@ -105,7 +121,7 @@ fn into_dock____saved_repeatedly____stays_the_same() {
 }
 
 #[test]
-fn into_dock____window_near_the_corner____stays_there() {
+fn restore____window_near_the_corner____stays_there() {
     let mut first = saved(&sample());
     first.windows[0].position = [480.0, 380.0];
 
@@ -116,7 +132,28 @@ fn into_dock____window_near_the_corner____stays_there() {
 }
 
 #[test]
-fn into_dock____panels_are_gone____leaves_out_their_areas() {
+fn restore____panels_were_minimized____are_in_the_strip_with_their_titles() {
+    let window = Window {
+        position: [20.0, 30.0],
+        size: [300.0, 200.0],
+        area: Area::Tabs {
+            panels: tabs(&["x", "y", "f"]),
+            active: 1,
+        },
+    };
+    let mut strip = Strip::default();
+    strip.add(Minimized::Window(window));
+    let layout = Layout::decode(&saved_with(&sample(), &strip).encode().unwrap()).unwrap();
+    assert_eq!(layout.titles()["x"], "Title of x");
+
+    let restored = layout.restore(|id| id != "x");
+
+    // One of them is gone, and another one is open.
+    assert_eq!(restored.strip.panels().collect::<Vec<_>>(), ["y"]);
+}
+
+#[test]
+fn restore____panels_are_gone____leaves_out_their_areas() {
     let saved = saved(&sample());
 
     let dock = restore(saved, |id| matches!(id, "b" | "c"));
@@ -125,7 +162,7 @@ fn into_dock____panels_are_gone____leaves_out_their_areas() {
 }
 
 #[test]
-fn into_dock____all_panels_gone____is_empty() {
+fn restore____all_panels_gone____is_empty() {
     let saved = saved(&sample());
 
     let dock = restore(saved, |_| false);
@@ -141,6 +178,7 @@ fn decode____from_an_older_shell____is_accepted() {
 
     assert!(layout.knows("a") && layout.titles().is_empty());
     assert_eq!(layout.main_window(), WindowSize::default());
+    assert_eq!(layout.minimized, Strip::default());
     let saved = saved(&sample());
     assert_eq!(saved.titles()["b"], "Title of b");
     assert!(!saved.titles().contains_key("a"));
@@ -176,22 +214,39 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
 
     #[test]
-    fn into_dock____any_description____can_be_drawn(
+    fn restore____any_description____can_be_drawn(
         main in prop::option::of(area()),
         window in area(),
+        minimized in area(),
         position: [f32; 2],
         size: [f32; 2],
     ) {
+        let minimized = Minimized::Window(Window { position, size, area: minimized });
+        let mut strip = Strip::default();
+        strip.add(minimized.clone());
+        strip.add(minimized);
         let layout = Layout {
             version: VERSION,
             main_window: None,
             main,
             windows: vec![Window { position, size, area: window }],
+            minimized: strip,
             known: Vec::new(),
             titles: BTreeMap::new(),
         };
 
-        let dock = restore(layout, |id| id != "a");
+        let Restored { mut dock, mut positions, mut strip } = layout.restore(|id| id != "a");
+        let in_strip: Vec<String> = strip.panels().cloned().collect();
+        for id in &in_strip {
+            // Another one may have brought it back already.
+            if let Some(minimized) = strip.take(id) {
+                prop_assert!(dock.find_tab(id).is_none());
+                minimized.restore(&mut dock, &mut positions);
+            }
+            prop_assert!(dock.find_tab(id).is_some());
+        }
+        positions.apply(&mut dock);
+        draw(&mut dock);
 
         let open = open(&dock);
         let unique: HashSet<&&str> = open.iter().collect();

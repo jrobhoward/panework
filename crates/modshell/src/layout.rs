@@ -7,11 +7,12 @@ use std::collections::{BTreeMap, HashSet};
 
 use egui::Rect;
 use egui::epaint::MarginF32;
-use egui_dock::{DockState, NodeIndex, Surface, SurfaceIndex};
+use egui_dock::{DockState, NodeIndex, Surface, SurfaceIndex, Tree};
 use serde::{Deserialize, Serialize};
 
 use crate::area::{Area, Window};
 use crate::main_window::WindowSize;
+use crate::strip::Strip;
 
 const VERSION: u32 = 1;
 /// Most windows that are opened again.
@@ -27,6 +28,9 @@ pub(crate) struct Layout {
     /// `None` if all panels are closed or in windows of their own.
     main: Option<Area>,
     windows: Vec<Window>,
+    /// The panels that the user has put away. Older files have none.
+    #[serde(default)]
+    minimized: Strip,
     /// All panels there were, open or not. A panel that is not among them is new.
     known: Vec<String>,
     /// Titles that modules have set for open panels, so that tabs have them before the modules are loaded.
@@ -35,11 +39,36 @@ pub(crate) struct Layout {
     titles: BTreeMap<String, String>,
 }
 
+/// The panels as they were when they were saved.
+pub(crate) struct Restored {
+    pub(crate) dock: DockState<String>,
+    pub(crate) positions: Positions,
+    pub(crate) strip: Strip,
+}
+
+impl Default for Restored {
+    /// Without any panel.
+    fn default() -> Self {
+        let mut dock = DockState::new(Vec::new());
+        // egui_dock calls it "Collapse leaf". Only screen readers say it.
+        "Minimize".clone_into(&mut dock.translations.accessibility.collapse_button);
+        Self {
+            dock,
+            positions: Positions::default(),
+            strip: Strip::default(),
+        }
+    }
+}
+
 /// Where restored windows belong.
 #[derive(Debug, Default)]
 pub(crate) struct Positions(Vec<(SurfaceIndex, Rect)>);
 
 impl Positions {
+    pub(crate) fn add(&mut self, window: (SurfaceIndex, Rect)) {
+        self.0.push(window);
+    }
+
     /// Puts the windows there. Needed before the first frame and again after it: egui moves a new window
     /// so that it fits on the screen, but guesses its size at first. Also needed if the shell's window grows after
     /// that.
@@ -58,11 +87,13 @@ impl Layout {
     pub(crate) fn of(
         main_window: WindowSize,
         dock: &DockState<String>,
+        strip: &Strip,
         frame: MarginF32,
         known: Vec<String>,
         title: impl Fn(&str) -> Option<String>,
     ) -> Self {
         let open = dock.iter_all_tabs().map(|(_, id)| id);
+        let open = open.chain(strip.panels());
         let titles = open.filter_map(|id| Some((id.clone(), title(id)?)));
         let titles = titles.collect();
         let mut main = None;
@@ -79,6 +110,7 @@ impl Layout {
             main_window: Some(main_window),
             main,
             windows,
+            minimized: strip.clone(),
             known,
             titles,
         }
@@ -112,23 +144,32 @@ impl Layout {
     }
 
     /// Builds the state again, without panels that `exists` rejects.
-    pub(crate) fn into_dock(self, exists: impl Fn(&str) -> bool) -> (DockState<String>, Positions) {
+    pub(crate) fn restore(self, exists: impl Fn(&str) -> bool) -> Restored {
         let mut seen = HashSet::new();
         // egui needs a unique ID for each tab.
         let mut keep = |id: &String| exists(id) && seen.insert(id.clone());
-        let mut dock = DockState::new(Vec::new());
+        let Restored {
+            mut dock,
+            mut positions,
+            ..
+        } = Restored::default();
         if let Some(area) = self.main.and_then(|area| area.retain(&mut keep)) {
-            dock = DockState::new(area.first_tabs());
+            *dock.main_surface_mut() = Tree::new(area.first_tabs());
             area.build(dock.main_surface_mut(), NodeIndex::root());
         }
-        let mut positions = Positions::default();
         for window in self.windows.into_iter().take(MAX_WINDOWS) {
             if let Some(window) = window.retain(&mut keep) {
-                positions.0.push(window.build(&mut dock));
+                positions.add(window.build(&mut dock));
             }
         }
         positions.apply(&mut dock);
-        (dock, positions)
+        let mut strip = self.minimized;
+        strip.retain(keep);
+        Restored {
+            dock,
+            positions,
+            strip,
+        }
     }
 }
 

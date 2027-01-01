@@ -38,6 +38,10 @@ fn split_height() -> f32 {
     MENU_BAR + (600.0 - MENU_BAR - status_bar::HEIGHT) * ABOVE_BOTTOM
 }
 
+/// Panels that are minimized.
+#[path = "shell_strip_tests.rs"]
+mod strip_tests;
+
 /// The shell without a window.
 struct Window {
     ctx: Context,

@@ -12,7 +12,7 @@ const WINDOW_SIZE: (f32, f32) = (80.0, 10_000.0);
 const MAX_POSITION: f32 = 10_000.0;
 
 /// A part of the window.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Area {
     Tabs {
@@ -29,7 +29,7 @@ pub(crate) enum Area {
 }
 
 /// A window within the shell's window.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Window {
     pub(crate) position: [f32; 2],
     pub(crate) size: [f32; 2],
@@ -130,6 +130,18 @@ impl Area {
                     }),
                     (first, second) => first.or(second),
                 }
+            }
+        }
+    }
+
+    /// The IDs of all panels in it.
+    pub(crate) fn panels(&self) -> Vec<&String> {
+        match self {
+            Self::Tabs { panels, .. } => panels.iter().collect(),
+            Self::Split { parts, .. } => {
+                let mut panels = parts.0.panels();
+                panels.extend(parts.1.panels());
+                panels
             }
         }
     }

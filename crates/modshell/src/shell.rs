@@ -10,7 +10,10 @@ use egui::{
     ViewportCommand, WidgetText,
 };
 use egui_dock::tab_viewer::OnCloseResponse;
-use egui_dock::{DockArea, DockState, NodeIndex, Split, Style, TabViewer};
+use egui_dock::{
+    DockArea, DockState, LeafNode, NodeIndex, NodePath, Split, Style, Surface, SurfaceIndex,
+    TabViewer,
+};
 use modshell_host::{
     Catalogue, Dialog, DialogContent, HostError, NoticeLevel, Panel, SLOW_FRAME, StateDir,
 };
@@ -19,11 +22,12 @@ use tracing::error;
 
 use crate::about::About;
 use crate::appearance::Appearance;
+use crate::area::Window;
 use crate::command_search::{CommandSearch, Outcome};
 use crate::dialogs::Asked;
 use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
-use crate::layout::{Layout, Positions};
+use crate::layout::{Layout, Positions, Restored};
 use crate::main_window::{MainWindow, Monitors, WindowSize};
 use crate::menu::{Action, Menus};
 use crate::notices::Notices;
@@ -34,6 +38,7 @@ use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 use crate::status_bar;
+use crate::strip::{Minimized, Strip};
 #[cfg(target_os = "linux")]
 use crate::system_theme::SystemTheme;
 
@@ -56,6 +61,8 @@ pub(crate) struct Shell {
     main_window: MainWindow,
     /// The open tabs, by panel ID.
     dock: DockState<String>,
+    /// The panels that the user has put away.
+    strip: Strip,
     /// Where the restored windows belong, until the shell's window has its size.
     positions: Option<Positions>,
     /// The size of the shell's window for which they were put there.
@@ -156,6 +163,15 @@ impl Panels {
         panel.frame_time().filter(|_| panel.error().is_none())
     }
 
+    /// The title of its tab, which says whether something is not saved yet.
+    fn title_with_mark(&self, panel_id: &str) -> String {
+        let mut title = self.catalogue.panel_title(panel_id);
+        if self.catalogue.is_modified(panel_id) {
+            title.push_str(" *");
+        }
+        title
+    }
+
     /// Whether it is a copy of a panel that can be open several times.
     fn is_copy(&self, panel_id: &str) -> bool {
         let info = self.catalogue.panel_info(panel_id);
@@ -194,10 +210,13 @@ impl Shell {
         let titles = layout.as_ref().map(|layout| layout.titles().clone());
         let titles = titles.unwrap_or_default();
         let main_window = layout.as_ref().map(Layout::main_window);
-        let restored = layout.map(|layout| layout.into_dock(exists));
-        let (dock, positions) =
-            restored.unwrap_or_else(|| (DockState::new(Vec::new()), Positions::default()));
-        for (_, id) in dock.iter_all_tabs() {
+        let restored = layout.map(|layout| layout.restore(exists));
+        let Restored {
+            dock,
+            positions,
+            strip,
+        } = restored.unwrap_or_default();
+        for id in dock.iter_all_tabs().map(|(_, id)| id).chain(strip.panels()) {
             catalogue.restore_panel(id, titles.get(id).map_or("", String::as_str));
         }
         let mut shell = Self {
@@ -205,6 +224,7 @@ impl Shell {
             shortcuts: Shortcuts::new(catalogue.manifests()),
             main_window: MainWindow::new(main_window.unwrap_or_default()),
             dock,
+            strip,
             positions: Some(positions),
             placed_in: None,
             panels: Panels {
@@ -239,7 +259,7 @@ impl Shell {
         };
         for panel_id in open {
             // It can be in the layout all the same, if that was edited by hand.
-            if shell.dock.find_tab(&panel_id).is_none() {
+            if shell.dock.find_tab(&panel_id).is_none() && !shell.strip.contains(&panel_id) {
                 shell.open_tab(panel_id);
             }
         }
@@ -265,7 +285,15 @@ impl Shell {
         let known = known.map(|panel| panel.id.clone()).collect();
         let title = |id: &str| catalogue.own_title(id);
         let window = self.main_window.size().clone();
-        let layout = Layout::of(window, &self.dock, self.window_frame, known, title).encode();
+        let layout = Layout::of(
+            window,
+            &self.dock,
+            &self.strip,
+            self.window_frame,
+            known,
+            title,
+        );
+        let layout = layout.encode();
         for (file, contents) in [
             (LAYOUT_FILE, layout),
             (APPEARANCE_FILE, self.appearance.encode()),
@@ -359,6 +387,7 @@ impl Shell {
         });
         let menus = menus.inner;
         self.show_status(ui);
+        let wanted = self.show_strip(ui);
         self.panels.catalogue.find_dragged_files();
         self.draw_panels(ui);
         if self.options.show(ui.ctx(), &self.panels.catalogue) {
@@ -381,6 +410,9 @@ impl Shell {
         {
             // The command may still lead to another one.
             self.show_panel(ui.ctx(), panel_id);
+        }
+        if let Some(panel_id) = wanted {
+            self.show_panel(ui.ctx(), &panel_id);
         }
         for action in menus.chosen.into_iter().chain(found) {
             self.run(ui.ctx(), &action, current.as_deref());
@@ -598,6 +630,7 @@ impl Shell {
             if let Some(path) = self.dock.find_tab(&panel_id) {
                 self.dock.remove_tab(path);
             }
+            self.strip.retain(|id| *id != panel_id);
             if self.panels.is_copy(&panel_id) {
                 self.panels.catalogue.close_panel(&panel_id);
                 self.panels.created.remove(&panel_id);
@@ -812,6 +845,8 @@ impl Shell {
             let mut manifests = self.panels.catalogue.manifests();
             let message = if manifests.next().is_none() {
                 "There are no modules."
+            } else if self.strip.panels().next().is_some() {
+                "All panels are minimized. A click on a name below brings one back."
             } else {
                 "No panel is open. The View menu lists them."
             };
@@ -822,8 +857,58 @@ impl Shell {
         DockArea::new(&mut self.dock)
             .style(dock_style(ui))
             .show_leaf_close_all_buttons(false)
+            // egui_dock would minimize a window to its title. The strip is for that.
+            .secondary_button_on_modifier(false)
+            .secondary_button_context_menu(false)
             .show_inside(ui, &mut self.panels);
         self.place_windows(ui.ctx());
+        self.minimize_folded(ui.ctx());
+    }
+
+    /// Shows the minimized panels, and returns the ID of the one that the user wants back. Call it before the panels are
+    /// drawn, since it takes room from them.
+    fn show_strip(&self, ui: &mut Ui) -> Option<String> {
+        self.strip.show(ui, |id| self.panels.title_with_mark(id))
+    }
+
+    /// Puts away what the user has folded in this frame with the triangle beside the tabs.
+    fn minimize_folded(&mut self, ctx: &Context) {
+        let is_folded =
+            |leaf: &LeafNode<String>, path: NodePath| leaf.collapsed && !path.surface.is_main();
+        let folded = self
+            .dock
+            .iter_leaves()
+            .find_map(|(path, leaf)| is_folded(leaf, path).then_some(path));
+        if let Some(path) = folded {
+            self.minimize_window(ctx, path.surface);
+        }
+    }
+
+    /// Puts a floating window into the strip, with all panels in it.
+    fn minimize_window(&mut self, ctx: &Context, surface: SurfaceIndex) {
+        let tree = self.dock.get_surface(surface).and_then(Surface::node_tree);
+        let Some(window) = tree.and_then(|tree| Window::of(tree, self.window_frame)) else {
+            return;
+        };
+        self.dock.remove_surface(surface);
+        self.strip.add(Minimized::Window(window));
+        ctx.request_repaint();
+    }
+
+    /// Takes a panel out of the strip, and puts it where it was. Returns whether it was there.
+    fn restore(&mut self, panel_id: &str) -> bool {
+        let Some(minimized) = self.strip.take(panel_id) else {
+            return false;
+        };
+        let positions = self.positions.take();
+        // The others may have been moved since then.
+        let positions = positions.filter(|_| !self.main_window.is_settled());
+        let mut positions = positions.unwrap_or_default();
+        minimized.restore(&mut self.dock, &mut positions);
+        positions.apply(&mut self.dock);
+        self.positions = Some(positions);
+        self.placed_in = None;
+        true
     }
 
     /// Puts restored windows back after the first frame, and again if the shell's window gets its size only later. Each
@@ -851,7 +936,7 @@ impl Shell {
             return;
         }
         let find = |dock: &DockState<String>| dock.find_tab_from(|id| id == panel_id);
-        if find(&self.dock).is_none() {
+        if find(&self.dock).is_none() && !self.restore(panel_id) {
             self.open_tab(panel_id.to_owned());
         }
         let Some(path) = find(&self.dock) else {
@@ -873,12 +958,14 @@ impl Shell {
     /// them. Copies of panels stay open, since closing one is for good. So do panels with changes that are not saved.
     fn reset_layout(&mut self, ctx: &Context) {
         let focused = self.current();
-        let old = mem::replace(&mut self.dock, DockState::new(Vec::new()));
+        let empty = Restored::default();
+        let old = mem::replace(&mut self.dock, empty.dock);
+        let strip = mem::replace(&mut self.strip, empty.strip);
         let catalogue = &self.panels.catalogue;
         let panels = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         let open = panels.filter(|panel| panel.open).map(|panel| &panel.id);
         let mut open: Vec<String> = open.cloned().collect();
-        for (_, id) in old.iter_all_tabs() {
+        for id in old.iter_all_tabs().map(|(_, id)| id).chain(strip.panels()) {
             let stays = self.panels.is_copy(id) || catalogue.is_modified(id);
             if stays && !open.contains(id) {
                 open.push(id.clone());
@@ -1080,11 +1167,7 @@ impl TabViewer for Panels {
     }
 
     fn title(&mut self, panel_id: &mut String) -> WidgetText {
-        let mut title = self.catalogue.panel_title(panel_id);
-        if self.catalogue.is_modified(panel_id) {
-            title.push_str(" *");
-        }
-        title.into()
+        self.title_with_mark(panel_id).into()
     }
 
     /// Only notes it. The shell closes the tab in the next frame, and may have to ask first.

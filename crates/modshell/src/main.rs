@@ -22,6 +22,7 @@ mod shell;
 mod shortcuts;
 mod standard;
 mod status_bar;
+mod strip;
 #[cfg(target_os = "linux")]
 mod system_theme;
 
