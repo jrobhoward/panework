@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use pw_abi::{FrameIn, FrameOut};
+use pw_abi::{FrameIn, FrameOut, UiOutput};
 
 use crate::egui::{Context, FontData, FontDefinitions, FontFamily, FullOutput, Ui};
 use crate::input::{InputState, keep_selection};
-use crate::output;
+use crate::{output, taken_keys};
 
 const ROBOTO: &str = "Roboto";
 const MONO: &str = "JetBrains Mono";
@@ -35,6 +35,8 @@ impl PanelContext {
 
     /// The first half of [`PanelContext::run`]. Tests look at the result.
     pub(crate) fn draw(&mut self, input: FrameIn, draw: impl FnMut(&mut Ui)) -> FullOutput {
+        // Whatever a module has asked for outside of a frame.
+        taken_keys::take();
         let mut raw_input = self.input.raw_input(input);
         keep_selection(&self.ctx, &mut raw_input.events);
         self.ctx.run_ui(raw_input, draw)
@@ -42,7 +44,12 @@ impl PanelContext {
 
     /// The second half. egui's textures get out of step without it.
     pub(crate) fn convert(&self, output: FullOutput) -> FrameOut {
-        output::convert(&self.ctx, output)
+        let mut frame = output::convert(&self.ctx, output);
+        let keys = taken_keys::take();
+        if !keys.is_empty() {
+            frame.outputs.push(UiOutput::TakeKeys(keys));
+        }
+        frame
     }
 
     /// Has egui describe its widgets, as for a screen reader.

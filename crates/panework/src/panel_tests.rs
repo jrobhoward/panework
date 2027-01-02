@@ -410,7 +410,7 @@ fn copied_after_press(pos: [f32; 2]) -> Option<String> {
 fn copied_text(frame: &FrameOut) -> Option<String> {
     frame.outputs.iter().find_map(|output| match output {
         UiOutput::CopyText(text) => Some(text.clone()),
-        UiOutput::OpenUrl(_) => None,
+        UiOutput::OpenUrl(_) | UiOutput::TakeKeys(_) => None,
     })
 }
 

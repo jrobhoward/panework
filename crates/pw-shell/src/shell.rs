@@ -556,7 +556,10 @@ impl Shell {
         let mut pressed = Vec::new();
         if is_free {
             let offered = self.offered(focused.as_deref());
-            pressed = ui.input_mut(|input| self.shortcuts.take(&mut input.events, &offered));
+            let panel = focused.as_deref().and_then(|panel_id| self.panel(panel_id));
+            let taken = panel.map_or(&[][..], Panel::taken_keys);
+            let shortcuts = &self.shortcuts;
+            pressed = ui.input_mut(|input| shortcuts.take(&mut input.events, &offered, taken));
         }
         if self.menus.is_open() {
             let is_left = self.menus.has_focus() && focused.is_some();

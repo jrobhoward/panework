@@ -253,6 +253,13 @@ impl Stage for Shell {
                 let can = catalogue.can_run_in_panel(id, StandardCommand::Undo);
                 can.to_string()
             }
+            See::Takes(keys) => {
+                let taken = self.panel.taken_keys().iter();
+                taken
+                    .map(ToString::to_string)
+                    .any(|one| one == keys)
+                    .to_string()
+            }
         }
     }
 }

@@ -10,7 +10,7 @@ use pw_service::{Message, Method};
 
 use crate::egui::Rect;
 use crate::reply::Ticket;
-use crate::{CallError, DropZone, RequestId, ServiceError, Waker, drag};
+use crate::{CallError, DropZone, RequestId, ServiceError, Waker, drag, taken_keys};
 
 /// The shell, as seen by a module. Cheap to clone.
 ///
@@ -225,6 +225,18 @@ impl Host {
             // Fails only outside of a panel, and nothing is dragged there.
             let _ = check(code);
         })
+    }
+
+    /// Has the shell leave some keys to the panel that is being drawn, instead of using them as shortcuts. They are written
+    /// as in a manifest, such as `Mod+F`. This is for panels with keys of their own, such as an editor with those of Vim.
+    ///
+    /// Call it from [`UiModule::ui`](crate::UiModule::ui) in every frame in which the keys would mean something. They
+    /// arrive as events of egui while the panel has the keyboard focus. Everywhere else, they stay shortcuts.
+    ///
+    /// Some keys stay with the shell in any case: F6, F10 and `Mod+Shift+P`, each with or without Shift if it has none.
+    /// With them, the user can leave every panel. Older shells use all keys as shortcuts.
+    pub fn take_keys(&self, keys: &[&str]) {
+        taken_keys::add(keys);
     }
 
     /// A part of the panel to draw into with the GPU. Call it from [`UiModule::ui`](crate::UiModule::ui) each

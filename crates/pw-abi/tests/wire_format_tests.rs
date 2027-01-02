@@ -318,6 +318,7 @@ fn primitive____part_of_an_index____is_malformed() {
 #[rstest]
 #[case(UiOutput::CopyText("é".into()), b"\x00\x02\xc3\xa9")]
 #[case(UiOutput::OpenUrl("a".into()), b"\x01\x01a")]
+#[case(UiOutput::TakeKeys(vec!["F3".into()]), b"\x02\x01\x02F3")]
 fn ui_output____each_variant____has_pinned_encoding(
     #[case] output: UiOutput,
     #[case] bytes: &[u8],

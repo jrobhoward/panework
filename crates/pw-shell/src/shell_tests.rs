@@ -50,6 +50,9 @@ mod entries_tests;
 /// Files that modules open.
 #[path = "shell_files_tests.rs"]
 mod files_tests;
+/// Keys that panels take for themselves.
+#[path = "shell_keys_tests.rs"]
+mod keys_tests;
 /// Layouts with names.
 #[path = "shell_layouts_tests.rs"]
 mod layouts_tests;

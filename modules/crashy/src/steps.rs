@@ -12,6 +12,7 @@ pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version"
         "commands": [
             { "id": "crashy.panic", "title": "T" }, { "id": "a.drag-other", "title": "T" },
             { "id": "a.later", "title": "T" }, { "id": "a.animate", "title": "T" },
+            { "id": "a.take-keys", "title": "T" },
             { "id": "a.needy", "title": "T", "needs": "crashy.text" },
             { "id": "a.announce", "title": "T" }, { "id": "a.select", "title": "T" },
             { "id": "a.deselect", "title": "T" }, { "id": "a.run-needy", "title": "T" },
@@ -107,6 +108,8 @@ pub(crate) enum See {
     DrawnLater,
     /// Whether a panel can undo something.
     CanUndo(&'static str),
+    /// Whether the panel `a.main` takes keys that are a shortcut elsewhere.
+    Takes(&'static str),
 }
 
 /// The shell, or what stands in for it.
@@ -280,6 +283,12 @@ const STEPS: &[Entry] = &[
     act(Step::Undo("a.main"), "Undo in a.main"),
     act(Step::Run("offer-nothing"), "done"),
     see(See::CanUndo("a.main"), "false"),
+    see(See::Takes("Mod+F"), "false"),
+    act(Step::Run("take-keys"), "done"),
+    see(See::Takes("Mod+F"), "true"),
+    see(See::Takes("Mod+G"), "false"),
+    // The user needs it to leave the panel.
+    see(See::Takes("F6"), "false"),
     act(Step::Run("modify"), NOT_FOUND),
     act(Step::Run("open-copy"), COPY),
     // The panels of a module share its state. The first click also moves the pointer from one to the other.

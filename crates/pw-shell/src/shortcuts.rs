@@ -158,8 +158,15 @@ impl Shortcuts {
     /// Takes the shortcuts out of the events, so that no panel sees them. Returns what to do.
     ///
     /// Those of the shell itself are among them. `offered` are the standard commands that the panel with the focus can
-    /// do. It gets the keys of the others, like any other key. A key that is held down runs most commands once.
-    pub(crate) fn take(&self, events: &mut Vec<Event>, offered: &[Standard]) -> Vec<Action> {
+    /// do. It gets the keys of the others, like any other key, and also those in `taken`, which it wants to have itself. A
+    /// key that is held down runs most commands once.
+    pub(crate) fn take(
+        &self,
+        events: &mut Vec<Event>,
+        offered: &[Standard],
+        taken: &[Shortcut],
+    ) -> Vec<Action> {
+        let taken: Vec<KeyboardShortcut> = taken.iter().filter_map(keys).collect();
         let mut actions = Vec::new();
         events.retain(|event| {
             let Event::Key {
@@ -173,6 +180,9 @@ impl Shortcuts {
                 return true;
             };
             let is_pressed = |keys: &KeyboardShortcut| is_pressed(*keys, *key, *modifiers);
+            if taken.iter().any(is_pressed) {
+                return true;
+            }
             let mut offered = offered.iter();
             if let Some(standard) = offered.find(|one| one.keys().iter().any(is_pressed)) {
                 if !repeat || standard.repeats() {

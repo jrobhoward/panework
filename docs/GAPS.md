@@ -45,6 +45,7 @@
 - If a module fails, its task vanishes from the status bar, but a thread that it started goes on.
 - A notification that is gone can't be read again. There is no list of old ones.
 - Notifications cover the lower right corner of the window, and what is below them can't be clicked.
+- The menus show a shortcut also while the panel with the keyboard has taken its keys. The menu item still works.
 - `editor` opens only files in UTF-8, and none of more than 64 MiB. It does not wrap long lines. It reads and writes files
   while the shell waits, which holds up the window on a slow network drive. Changes that are not saved are lost if the
   program crashes.

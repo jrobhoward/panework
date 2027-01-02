@@ -5,6 +5,7 @@
 //!
 //! - `panic` panics.
 //! - `cycle` asks the service `peer.relay` to run the same command, which this module is still busy with.
+//! - `take-keys` has the panels take the keys for Find, and try to take F6.
 //! - `animate` makes the panels ask for a new frame all the time.
 //! - `slow` makes each frame take 20 ms longer, until it is run again.
 //! - `later` starts a thread that asks for a redraw after a moment.
@@ -94,6 +95,7 @@ struct Crashy {
     /// How often a service or the selection has changed.
     changes: u32,
     animate: bool,
+    take_keys: bool,
     slow: bool,
     panic_on_drop: bool,
     drag_other: bool,
@@ -178,6 +180,9 @@ impl UiModule for Crashy {
             if place.secondary_clicked() || self.keep_menu {
                 self.answer = answer(host.show_context_menu().map(|()| String::new()));
             }
+            if self.take_keys {
+                host.take_keys(&["Mod+F", "F6"]);
+            }
             if self.animate || self.keep_menu {
                 ui.ctx().request_repaint();
             }
@@ -210,6 +215,7 @@ impl UiModule for Crashy {
             Some("panic-on-drop") => return self.panic_on_drop = true,
             Some("drag-other") => return self.drag_other = true,
             Some("animate") => return self.animate = true,
+            Some("take-keys") => return self.take_keys = true,
             Some("slow") => return self.slow = !self.slow,
             Some("picture") => return self.show_picture = true,
             Some("later") => {

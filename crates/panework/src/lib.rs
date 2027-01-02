@@ -54,6 +54,7 @@ mod plugin;
 mod reply;
 mod request;
 pub mod status_line;
+mod taken_keys;
 #[cfg(feature = "testing")]
 pub mod testing;
 #[cfg(feature = "egui-035")]

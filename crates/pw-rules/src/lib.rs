@@ -1,5 +1,5 @@
-//! What panework allows its modules: requests, dialogs, tasks, notifications, titles of panels, the selection, and
-//! menus and properties for it.
+//! What panework allows its modules: requests, dialogs, tasks, notifications, titles of panels, keys, the selection,
+//! and menus and properties for it.
 //!
 //! The shell uses it, and so does the harness for tests of modules in `panework`. So both refuse the same things.
 //! Nothing here draws anything or calls a module.
@@ -12,6 +12,7 @@ mod properties;
 mod requests;
 mod selected;
 mod status_line;
+mod taken_keys;
 mod text;
 
 use pw_abi::{commands, dialogs as dialogs_abi, menus as menus_abi, status_line as status_abi};
@@ -25,6 +26,7 @@ pub use crate::properties::properties_pages;
 pub use crate::requests::{Provider, Requests};
 pub use crate::selected::{Selected, read_drag};
 pub use crate::status_line::{Notice, Outcome, Refusal, StatusLine, Task, over};
+pub use crate::taken_keys::taken_keys;
 pub use crate::text::{one_line, shorten};
 
 /// The services that the shell provides itself.

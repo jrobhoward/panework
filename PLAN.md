@@ -319,7 +319,7 @@ struct FrameOut {
     repaint_after_ms: Option<u64>,    // None = no repaint needed
     outputs: Vec<UiOutput>,           // each encoded on its own
 }
-enum UiOutput { CopyText(String), OpenUrl(String) } // the last one of each kind counts
+enum UiOutput { CopyText(String), OpenUrl(String), TakeKeys(Vec<String>) } // the last one of each kind counts
 ```
 
 **What can be added without another `abi`.** `postcard` does not say which field is which, so the format has places for
@@ -1412,7 +1412,7 @@ and says why. A person looks at all modules with high contrast.
       computer, also while scrolling and typing.
 
 **Second part: keys of Vim, and colours for the syntax**
-- [ ] Vim uses keys with Ctrl that are shortcuts of the shell, such as Ctrl+F. So a panel can say which of them it takes
+- [x] Vim uses keys with Ctrl that are shortcuts of the shell, such as Ctrl+F. So a panel can say which of them it takes
       while it has the keyboard focus. This comes with each frame and not from the manifest, since it depends on an option
       of the module. All other shortcuts go on to work, such as Ctrl+S. The shell never gives away the keys that leave a
       panel: F6, F10 and `Mod+Shift+P`.

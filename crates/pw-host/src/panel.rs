@@ -11,7 +11,8 @@ use egui::{
 };
 use pw_abi::message::Drag;
 use pw_abi::{FrameIn, FrameOut, ImeArea, UiOutput, ime_purpose};
-use pw_rules::is_click;
+use pw_manifest::Shortcut;
+use pw_rules::{is_click, taken_keys};
 use tracing::{debug, error, warn};
 
 use crate::frame_times::FrameTimes;
@@ -60,6 +61,8 @@ struct Drawn {
     meshes: Vec<(Rect, Arc<Mesh>)>,
     cursor: CursorIcon,
     ime: Option<IMEOutput>,
+    /// Shortcuts that the module wants to have as keys.
+    taken: Vec<Shortcut>,
 }
 
 impl fmt::Debug for Panel {
@@ -129,6 +132,12 @@ impl Panel {
     #[must_use]
     pub fn has_text_field(&self) -> bool {
         self.has_text_field
+    }
+
+    /// The shortcuts that the panel gets as keys while it has the keyboard focus, as its last frame said.
+    #[must_use]
+    pub fn taken_keys(&self) -> &[Shortcut] {
+        self.drawn.as_ref().map_or(&[], |drawn| &drawn.taken)
     }
 
     /// The place in the window where the user has clicked with the secondary button, if that was in a text field and the
@@ -417,7 +426,7 @@ impl Panel {
         }
         self.unused = frame.textures_free;
 
-        let Outputs { text, url } = Outputs::last_of_each(frame.outputs);
+        let Outputs { text, url, keys } = Outputs::last_of_each(frame.outputs);
         if let Some(text) = text {
             ctx.copy_text(text);
         }
@@ -443,6 +452,7 @@ impl Panel {
             meshes,
             cursor: cursor_icon(frame.cursor),
             ime: frame.ime.and_then(|area| ime_output(area, offset)),
+            taken: taken_keys(&keys),
         })
     }
 }
@@ -463,6 +473,7 @@ impl Drawn {
 struct Outputs {
     text: Option<String>,
     url: Option<String>,
+    keys: Vec<String>,
 }
 
 impl Outputs {
@@ -473,6 +484,7 @@ impl Outputs {
             match output {
                 UiOutput::CopyText(text) => last.text = Some(text),
                 UiOutput::OpenUrl(url) => last.url = Some(url),
+                UiOutput::TakeKeys(keys) => last.keys = keys,
             }
         }
         last

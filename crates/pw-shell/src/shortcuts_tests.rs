@@ -57,7 +57,7 @@ fn take____several_events____takes_only_shortcuts() {
         released.clone(),
     ];
 
-    let commands = shortcuts.take(&mut events, &[]);
+    let commands = shortcuts.take(&mut events, &[], &[]);
 
     assert_eq!(commands, [run("a.1"), run("a.0")]);
     assert_eq!(events, [typed, released]);
@@ -72,7 +72,7 @@ fn take____held_down____is_taken_but_runs_nothing() {
     }
     let mut events = vec![event];
 
-    let commands = shortcuts.take(&mut events, &[]);
+    let commands = shortcuts.take(&mut events, &[], &[]);
 
     assert_eq!(commands, []);
     assert_eq!(events, []);
@@ -88,7 +88,7 @@ fn take____other_modifiers____leaves_the_key(#[case] modifiers: Modifiers) {
     let shortcuts = shortcuts(&[module("a", &["Mod+T".to_owned()])]);
     let mut events = vec![key(Key::T, true, modifiers)];
 
-    let commands = shortcuts.take(&mut events, &[]);
+    let commands = shortcuts.take(&mut events, &[], &[]);
 
     assert_eq!(commands, []);
     assert_eq!(events.len(), 1);
@@ -113,9 +113,9 @@ fn take____standard_command____only_if_the_panel_offers_it(
         .collect();
     let mut events = vec![key(pressed, true, modifiers)];
 
-    assert_eq!(shortcuts.take(&mut events, &others), []);
+    assert_eq!(shortcuts.take(&mut events, &others, &[]), []);
     assert_eq!(events.len(), 1);
-    let actions = shortcuts.take(&mut events, &[standard]);
+    let actions = shortcuts.take(&mut events, &[standard], &[]);
 
     assert_eq!(actions, [Action::Standard(standard)]);
     assert_eq!(events, []);
@@ -137,7 +137,7 @@ fn take____key_of_the_shell____is_taken_once(
     }
     let mut events = vec![key(pressed, true, modifiers), held];
 
-    let actions = Shortcuts::default().take(&mut events, &[]);
+    let actions = Shortcuts::default().take(&mut events, &[], &[]);
 
     assert_eq!(actions, [expected]);
     assert_eq!(events, []);
@@ -154,10 +154,25 @@ fn take____standard_command_held_down____only_undo_goes_on() {
     };
     let mut events = vec![held(Key::Z), held(Key::S)];
 
-    let actions = Shortcuts::default().take(&mut events, &Standard::ALL);
+    let actions = Shortcuts::default().take(&mut events, &Standard::ALL, &[]);
 
     assert_eq!(actions, [Action::Standard(Standard::Undo)]);
     assert_eq!(events, []);
+}
+
+#[test]
+fn take____panel_takes_keys____gets_them_and_no_others() {
+    let shortcuts = shortcuts(&[module("a", &["Mod+G".to_owned()])]);
+    let taken = ["Mod+F", "Mod+G"].map(|keys| Shortcut::try_from(keys.to_owned()).unwrap());
+    let pressed = [Key::F, Key::G, Key::S];
+    let mut events = pressed
+        .map(|one| key(one, true, Modifiers::COMMAND))
+        .to_vec();
+
+    let actions = shortcuts.take(&mut events, &Standard::ALL, &taken);
+
+    assert_eq!(actions, [Action::Standard(Standard::Save)]);
+    assert_eq!(events.len(), 2);
 }
 
 #[test]
@@ -170,7 +185,7 @@ fn new____same_keys____first_one_keeps_them() {
         key(Key::F5, true, Modifiers::NONE),
         key(Key::F4, true, Modifiers::NONE),
     ];
-    let commands = shortcuts.take(&mut events, &[]);
+    let commands = shortcuts.take(&mut events, &[], &[]);
 
     assert_eq!(commands, [run("a.0"), run("a.2")]);
     assert_eq!(shortcuts.text(&ctx, &run("a.1")), None);

@@ -276,6 +276,9 @@ pub enum UiOutput {
     CopyText(String),
     /// Open this address, which the user clicked.
     OpenUrl(String),
+    /// Give these keys to the panel while it has the keyboard focus, until its next frame. Without that, the shell uses
+    /// them as shortcuts. They are written as in a manifest, such as `Mod+F`. Older shells skip this.
+    TakeKeys(Vec<String>),
 }
 
 /// A whole texture, or a rectangle within an existing one.

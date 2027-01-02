@@ -21,11 +21,14 @@ fn last_of_each____many_outputs____opens_only_one_page() {
     let url = |name: &str| UiOutput::OpenUrl(name.to_owned());
     let text = |text: &str| UiOutput::CopyText(text.to_owned());
 
-    let outputs = Outputs::last_of_each(vec![url("a"), text("b"), url("c"), text("d")]);
+    let keys = UiOutput::TakeKeys(vec!["F3".to_owned()]);
+
+    let outputs = Outputs::last_of_each(vec![url("a"), text("b"), keys, url("c"), text("d")]);
 
     let expected = Outputs {
         text: Some("d".to_owned()),
         url: Some("c".to_owned()),
+        keys: vec!["F3".to_owned()],
     };
     assert_eq!(outputs, expected);
 }
@@ -81,6 +84,7 @@ fn show_again____input_method_was_interrupted____goes_on_from_there() {
         meshes: Vec::new(),
         cursor: CursorIcon::Text,
         ime: ime_output(area, Vec2::ZERO),
+        taken: Vec::new(),
     };
     assert!(drawn.ime.unwrap().should_interrupt_composition);
 

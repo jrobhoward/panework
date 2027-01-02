@@ -85,6 +85,9 @@ Notable changes to panework. The format follows
   a note in a tab. The search for commands and a double click still do that.
 - `File/Save as…`, or Ctrl+Shift+S, for panels that offer it with the new `StandardCommand::SaveAs`. It is in version 1.1
   of `shell.commands`. `File/Save note as text file…` has no shortcut any more, since a note stays a note.
+- A panel can have keys of its own that are shortcuts elsewhere, such as Ctrl+F in an editor with the keys of Vim. It
+  takes them with `Host::take_keys` while it has the keyboard. F6, F10 and Ctrl+Shift+P stay with the shell. In tests,
+  `TestPanel::takes` tells which ones a panel takes.
 - `editor`: an editor for text files in UTF-8, with line numbers and a tab for each file. It draws only the lines that can
   be seen. Files are written completely or not at all, keep the line ends of Windows, and are open again after a restart.
   If another program changes a file, the editor shows the new text. If there are changes that are not saved, the user

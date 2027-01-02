@@ -93,6 +93,7 @@ impl Stage for Stand {
                 format!("{}, {}", panel.title(), panel.is_modified())
             }
             See::CanUndo(id) => self.test.panel(id).can(StandardCommand::Undo).to_string(),
+            See::Takes(keys) => self.test.panel(MAIN).takes(keys).to_string(),
         }
     }
 }

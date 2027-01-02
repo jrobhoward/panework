@@ -3,8 +3,10 @@
 use std::time::Duration;
 
 use pw_abi::message::Drag;
-use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_source, scroll_unit, touch_phase};
-use pw_rules::{Drawing, is_click};
+use pw_abi::{
+    FrameIn, UiEvent, UiOutput, button, modifier, scroll_source, scroll_unit, touch_phase,
+};
+use pw_rules::{Drawing, is_click, taken_keys};
 
 use super::screen::{Screen, Widget};
 use super::{FRAME, Harness};
@@ -44,6 +46,8 @@ struct Drawn {
     redraws: u64,
     repaint_at: Option<f64>,
     drag: Option<Drag>,
+    /// The shortcuts that the panel takes from the shell.
+    taken: Vec<String>,
 }
 
 impl Default for View {
@@ -126,6 +130,11 @@ impl<M: UiModule> Harness<M> {
         drag::set(None);
         view.screen = Screen::new(&output);
         let frame = view.context.convert(output);
+        let taken = frame.outputs.iter().filter_map(|output| match output {
+            UiOutput::TakeKeys(keys) => Some(keys),
+            _ => None,
+        });
+        let taken = taken_keys(&taken.flatten().cloned().collect::<Vec<_>>());
         let delay = frame.repaint_after_ms;
         #[allow(clippy::cast_precision_loss, reason = "nobody waits for that long")]
         let repaint_at = delay.map(|delay| self.time + delay as f64 / 1000.0);
@@ -141,6 +150,7 @@ impl<M: UiModule> Harness<M> {
             redraws: redraws + u64::from(has_input),
             repaint_at,
             drag,
+            taken: taken.iter().map(ToString::to_string).collect(),
         });
         self.shell.check();
         true
@@ -577,6 +587,15 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
     #[must_use]
     pub fn can(&self, command: StandardCommand) -> bool {
         self.harness.shell.panel_states.can_run(&self.id, command)
+    }
+
+    /// Whether the panel gets these keys although they can be a shortcut, such as `Mod+F`. See
+    /// [`Host::take_keys`](crate::Host::take_keys).
+    #[must_use]
+    pub fn takes(&self, shortcut: &str) -> bool {
+        let drawn = self.harness.views.get(&self.id);
+        let drawn = drawn.and_then(|view| view.drawn.as_ref());
+        drawn.is_some_and(|drawn| drawn.taken.iter().any(|one| one == shortcut))
     }
 
     /// Has the panel do a standard command, as the shell's menu does.
