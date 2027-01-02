@@ -73,7 +73,7 @@ fn decode____more_bytes_than_needed____is_refused() {
     let mut bytes = request(1, 0, 1, 1).encode();
     bytes.push(0);
 
-    assert_eq!(ValuesRequest::decode(&bytes), Err(DataError::Unreadable));
+    assert_eq!(ValuesRequest::decode(&bytes), Err(MessageError::Unreadable));
 }
 
 #[rstest]

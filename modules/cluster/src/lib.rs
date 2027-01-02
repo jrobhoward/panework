@@ -20,7 +20,7 @@ mod watch;
 use std::collections::HashMap;
 
 use bulkhead_admin_client::Event;
-use cluster_data::{Cluster, MAX_EVENTS, SERVICE, STATE, SWITCHOVER};
+use cluster_data::{Cluster, MAX_EVENTS, Message, SERVICE, STATE, SWITCHOVER};
 use panework::egui::{CentralPanel, ScrollArea, Ui};
 use panework::{Host, Reply, ServiceError, StateError, UiModule, export_module};
 use serde::{Deserialize, Serialize};

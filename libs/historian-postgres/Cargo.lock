@@ -441,9 +441,8 @@ dependencies = [
 name = "historian-data"
 version = "0.1.0"
 dependencies = [
- "postcard",
+ "pw-service",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -795,6 +794,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "pw-service"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]

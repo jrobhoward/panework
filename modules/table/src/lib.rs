@@ -15,8 +15,8 @@ use std::ops::Range;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use historian_data::{
-    DataError, FOLLOWS, Fetch, Message, SERVICE, Time, VALUES, VIEW, Values, ValuesRequest, View,
-    follow, number,
+    FOLLOWS, Fetch, Message, MessageError, SERVICE, Time, VALUES, VIEW, Values, ValuesRequest,
+    View, follow, number,
 };
 use jiff::tz::TimeZone;
 use panework::egui::style::ScrollAnimation;
@@ -64,7 +64,7 @@ struct Shown {
 }
 
 impl Message for Shown {
-    fn check(&self) -> Result<(), DataError> {
+    fn check(&self) -> Result<(), MessageError> {
         self.view.check()
     }
 }
@@ -213,7 +213,7 @@ impl UiModule for Table {
             // The state from before the table could follow the time.
             let view = View::decode(state)?;
             let follows = false;
-            Ok::<_, DataError>(Shown { view, follows })
+            Ok::<_, MessageError>(Shown { view, follows })
         });
         let shown = shown.map_err(StateError::new)?;
         self.wants_end = shown.follows;

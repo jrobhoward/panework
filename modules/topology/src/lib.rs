@@ -12,7 +12,7 @@ mod text;
 
 use std::collections::BTreeSet;
 
-use cluster_data::{App, Cluster, Node, SERVICE, STATE, SWITCHOVER};
+use cluster_data::{App, Cluster, Message, Node, SERVICE, STATE, SWITCHOVER};
 use jiff::tz::TimeZone;
 use panework::dialogs::chosen_button;
 use panework::egui::{Button, CentralPanel, Grid, Panel, ScrollArea, Ui};

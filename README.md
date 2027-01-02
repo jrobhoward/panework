@@ -179,6 +179,7 @@ The rustdoc of `UiModule` and `Host` says what else a module can do (`cargo doc 
 | `crates/pw-shell` | The program |
 | `crates/pw-host` | Finds and loads modules, connects them, and shows their panels |
 | `crates/pw-markdown` | Draws texts in Markdown, for the shell and the SDK |
+| `crates/pw-service` | Describes the services of modules with types. The SDK and the crates in `libs/` use it |
 | `crates/pw-abi`, `pw-manifest`, `pw-rules` | The contract: types that cross the boundary, the format of `module.json`, and what modules may do |
 | `modules/`, `libs/` | The modules, and what several of them share |
 | [`PLAN.md`](PLAN.md) | The design, its reasons, and the phases of the work |

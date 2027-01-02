@@ -108,7 +108,7 @@ fn decode____broken_promise____says_which(
 
     let decoded = Cluster::decode(&cluster.encode());
 
-    assert_eq!(decoded, Err(DataError::Invalid(reason)));
+    assert_eq!(decoded, Err(MessageError::Invalid(reason)));
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn decode____more_than_one_message____is_refused() {
     let mut bytes = cluster().encode();
     bytes.push(0);
 
-    assert_eq!(Cluster::decode(&bytes), Err(DataError::Unreadable));
+    assert_eq!(Cluster::decode(&bytes), Err(MessageError::Unreadable));
 }
 
 proptest! {

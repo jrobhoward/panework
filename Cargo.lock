@@ -3337,6 +3337,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pw-service"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "proptest",
+ "rstest",
+ "serde",
+ "thiserror 2.0.27",
+]
+
+[[package]]
 name = "pw-shell"
 version = "0.1.0"
 dependencies = [

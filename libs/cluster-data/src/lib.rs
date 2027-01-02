@@ -23,7 +23,8 @@ mod compare;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
+
+pub use pw_service::{Message, MessageError};
 
 pub use crate::compare::Presence;
 
@@ -164,54 +165,21 @@ pub struct Event {
     pub text: String,
 }
 
-/// Why something from another module can't be used.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[non_exhaustive]
-pub enum DataError {
-    /// It is not what was expected.
-    #[error("the data can't be read")]
-    Unreadable,
-    /// It can be read, but does not make sense.
-    #[error("{0}")]
-    Invalid(&'static str),
-}
-
-impl Cluster {
-    /// Encodes it. The result is empty in the case, not known to happen, that this fails.
-    #[must_use]
-    pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).unwrap_or_default()
-    }
-
-    /// Reads what [`Cluster::encode`] returned.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DataError`] if this is something else, or if it does not keep to what the type promises.
-    pub fn decode(bytes: &[u8]) -> Result<Self, DataError> {
-        let (cluster, rest): (Self, _) =
-            postcard::take_from_bytes(bytes).map_err(|_| DataError::Unreadable)?;
-        if !rest.is_empty() {
-            return Err(DataError::Unreadable);
-        }
-        cluster.check()?;
-        Ok(cluster)
-    }
-
-    fn check(&self) -> Result<(), DataError> {
+impl Message for Cluster {
+    fn check(&self) -> Result<(), MessageError> {
         if self.nodes.len() > MAX_NODES {
-            return Err(DataError::Invalid("there are too many nodes"));
+            return Err(MessageError::Invalid("there are too many nodes"));
         }
         let names: BTreeSet<&str> = self.nodes.iter().map(|node| node.name.as_str()).collect();
         if names.len() != self.nodes.len() {
-            return Err(DataError::Invalid("two nodes have the same name"));
+            return Err(MessageError::Invalid("two nodes have the same name"));
         }
         if self.events.len() > MAX_EVENTS {
-            return Err(DataError::Invalid("there are too many events"));
+            return Err(MessageError::Invalid("there are too many events"));
         }
         let mut apps = self.nodes.iter().map(|node| &node.apps);
         if !apps.all(|apps| apps.is_sorted_by(|a, b| a.name < b.name)) {
-            return Err(DataError::Invalid("the apps are not sorted by name"));
+            return Err(MessageError::Invalid("the apps are not sorted by name"));
         }
         Ok(())
     }

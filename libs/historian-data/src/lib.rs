@@ -36,9 +36,9 @@ mod follow;
 mod parts;
 mod text;
 
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
+
+pub use pw_service::{Message, MessageError};
 
 pub use crate::alarms::{Alarm, AlarmList, AlarmState};
 pub use crate::fetch::Fetch;
@@ -149,114 +149,73 @@ pub struct View {
     pub to: Time,
 }
 
-/// Why something from another module can't be used.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[non_exhaustive]
-pub enum DataError {
-    /// It is not what was expected.
-    #[error("the data can't be read")]
-    Unreadable,
-    /// It can be read, but does not make sense.
-    #[error("{0}")]
-    Invalid(&'static str),
-}
-
-/// Something that modules send each other.
-pub trait Message: Serialize + DeserializeOwned {
-    /// Encodes it. The result is empty in the case, not known to happen, that this fails.
-    #[must_use]
-    fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).unwrap_or_default()
-    }
-
-    /// Reads what [`Message::encode`] returned.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DataError`] if this is something else, or if it does not keep to what the type promises.
-    fn decode(bytes: &[u8]) -> Result<Self, DataError> {
-        let (message, rest): (Self, _) =
-            postcard::take_from_bytes(bytes).map_err(|_| DataError::Unreadable)?;
-        if !rest.is_empty() {
-            return Err(DataError::Unreadable);
-        }
-        message.check()?;
-        Ok(message)
-    }
-
-    /// Whether it keeps to what the type promises.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DataError::Invalid`] if it does not.
-    fn check(&self) -> Result<(), DataError>;
-}
-
 impl Message for TagList {
-    fn check(&self) -> Result<(), DataError> {
+    fn check(&self) -> Result<(), MessageError> {
         if self.tags.is_sorted_by(|a, b| a.name < b.name) {
             Ok(())
         } else {
-            Err(DataError::Invalid("the tags are not sorted by name"))
+            Err(MessageError::Invalid("the tags are not sorted by name"))
         }
     }
 }
 
 impl Message for ValuesRequest {
-    fn check(&self) -> Result<(), DataError> {
+    fn check(&self) -> Result<(), MessageError> {
         check_range(self.from, self.to)?;
         if self.tags.len() > MAX_TAGS {
-            return Err(DataError::Invalid("there are too many tags"));
+            return Err(MessageError::Invalid("there are too many tags"));
         }
         if self.points == 0 || self.points > MAX_POINTS {
-            return Err(DataError::Invalid("the number of points is not possible"));
+            return Err(MessageError::Invalid(
+                "the number of points is not possible",
+            ));
         }
         Ok(())
     }
 }
 
 impl Message for Values {
-    fn check(&self) -> Result<(), DataError> {
+    fn check(&self) -> Result<(), MessageError> {
         self.series.iter().flatten().try_for_each(Series::check)
     }
 }
 
 impl Message for View {
-    fn check(&self) -> Result<(), DataError> {
+    fn check(&self) -> Result<(), MessageError> {
         check_range(self.from, self.to)?;
         if self.tags.len() > MAX_TAGS {
-            return Err(DataError::Invalid("there are too many tags"));
+            return Err(MessageError::Invalid("there are too many tags"));
         }
         Ok(())
     }
 }
 
 impl Series {
-    fn check(&self) -> Result<(), DataError> {
+    fn check(&self) -> Result<(), MessageError> {
         if self.low.len() != self.times.len() || self.high.len() != self.times.len() {
-            return Err(DataError::Invalid("some points have no value"));
+            return Err(MessageError::Invalid("some points have no value"));
         }
         if !self.times.is_sorted_by(|a, b| a < b) {
-            return Err(DataError::Invalid("the times are not in order"));
+            return Err(MessageError::Invalid("the times are not in order"));
         }
         let is_possible = |(low, high): (&f64, &f64)| {
             (low.is_nan() && high.is_nan()) || (low <= high && low.is_finite() && high.is_finite())
         };
         if !self.low.iter().zip(&self.high).all(is_possible) {
-            return Err(DataError::Invalid("a lowest value is above the highest"));
+            return Err(MessageError::Invalid("a lowest value is above the highest"));
         }
         Ok(())
     }
 }
 
 /// So that nobody has to think of overflows: differences and sums of such times always fit.
-fn check_range(from: Time, to: Time) -> Result<(), DataError> {
+fn check_range(from: Time, to: Time) -> Result<(), MessageError> {
     const LIMIT: Time = Time::MAX / 4;
     if from >= to {
-        return Err(DataError::Invalid("the time range is empty"));
+        return Err(MessageError::Invalid("the time range is empty"));
     }
     if from < -LIMIT || to > LIMIT {
-        return Err(DataError::Invalid("the time range is not possible"));
+        return Err(MessageError::Invalid("the time range is not possible"));
     }
     Ok(())
 }

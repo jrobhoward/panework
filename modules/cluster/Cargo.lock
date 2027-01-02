@@ -226,9 +226,8 @@ dependencies = [
 name = "cluster-data"
 version = "0.1.0"
 dependencies = [
- "postcard",
+ "pw-service",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -1083,6 +1082,15 @@ dependencies = [
  "pw-manifest",
  "semver",
  "serde",
+]
+
+[[package]]
+name = "pw-service"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]

@@ -102,7 +102,7 @@ These hold the design together. Do not break one without asking.
   they are built quickly. `search`, `scene` and `cluster` need another version of egui, wgpu or Rust, and have a workspace
   and a `Cargo.lock` of their own. At least one has to stay on another egui version. The root manifest must `exclude`
   `spike`, `modules` and each directory in `libs/`. `libs/` holds what several modules share. It must not depend on the
-  shell or on egui, and the shell must not depend on it.
+  shell or on egui, and the shell must not depend on it. Of the crates here, it uses only `pw-service`.
 
 ## FFI safety
 

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{DataError, Message, Time};
+use crate::{Message, MessageError, Time};
 
 /// The answer to [`ALARMS`](crate::ALARMS).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,11 +48,11 @@ impl AlarmState {
 }
 
 impl Message for AlarmList {
-    fn check(&self) -> Result<(), DataError> {
+    fn check(&self) -> Result<(), MessageError> {
         if self.alarms.is_sorted_by(|a, b| a.name < b.name) {
             Ok(())
         } else {
-            Err(DataError::Invalid("the alarms are not sorted by name"))
+            Err(MessageError::Invalid("the alarms are not sorted by name"))
         }
     }
 }

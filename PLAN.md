@@ -112,6 +112,7 @@ panework/
     pw-markdown/              draws texts in Markdown, for the shell and the SDK, on two egui versions
     pw-manifest/              module.json types, validation, dependency resolution
     pw-rules/                 what the shell allows its modules, also for tests of modules; no egui dependency
+    pw-service/               describes services with types, for the SDK and `libs/`; no egui dependency
     panework/                 what module authors use; wraps ABI, rustbridge and egui
     pw-host/                  catalogue, loader, services, UI bridge (library)
     pw-testing/               helpers for tests that load real modules

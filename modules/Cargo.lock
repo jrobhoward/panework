@@ -437,9 +437,8 @@ dependencies = [
 name = "cluster-data"
 version = "0.1.0"
 dependencies = [
- "postcard",
+ "pw-service",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -1229,9 +1228,8 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 name = "historian-data"
 version = "0.1.0"
 dependencies = [
- "postcard",
+ "pw-service",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -1999,6 +1997,15 @@ dependencies = [
  "pw-manifest",
  "semver",
  "serde",
+]
+
+[[package]]
+name = "pw-service"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]
