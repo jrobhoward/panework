@@ -57,7 +57,7 @@ fn new____no_modules____has_the_items_of_the_shell() {
     };
     assert_eq!(
         outline(&menus.items).replace(exit, "Exit"),
-        "File[Save Close - Exit] Edit[Undo Redo - Cut Copy Paste Select all - Find -] View[Minimize Layouts[Manage layouts…] Reset layout - Larger Smaller Normal size - Full screen] Tools[Modules… Options…] Help[Documentation Keyboard shortcuts Find command… - About]"
+        "File[Save Save as… Close - Exit] Edit[Undo Redo - Cut Copy Paste Select all - Find -] View[Minimize Layouts[Manage layouts…] Reset layout - Larger Smaller Normal size - Full screen] Tools[Modules… Options…] Help[Documentation Keyboard shortcuts Find command… - About]"
     );
 }
 
@@ -84,8 +84,28 @@ fn new____modules_add_new_things____are_together_at_the_top() {
     let menus = Menus::new(&catalogue);
 
     let outline = outline(&menus.items);
-    let expected = "File[New[Note Chart] - Save Close - Print a Print b - ";
+    let expected = "File[New[Note Chart] - Save Save as… Close - Print a Print b - ";
     assert!(outline.starts_with(expected), "{outline}");
+}
+
+#[test]
+fn set_recent____module_opens_files____has_them_below_open() {
+    let manifest = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2,
+        "contributes": { "files": [{ "title": "Text", "extensions": ["txt"] }] } }"#;
+    let modules = ModulesDir::new().with_broken_library("a", manifest);
+    let trust = pw_host::Trust::Anyone;
+    let catalogue = Catalogue::scan(&Context::default(), modules.path(), trust, None);
+    let mut menus = Menus::new(&catalogue);
+
+    for files in [&["/a", "/b"][..], &["/c"]] {
+        menus.set_recent(files.iter().map(Path::new));
+    }
+
+    let outline_with = outline(&menus.items);
+    let expected = "File[Open… Open recent[/c - Clear list] - Save Save as… Close - Exit]";
+    assert!(outline_with.starts_with(expected), "{outline_with}");
+    menus.set_recent(std::iter::empty());
+    assert!(outline(&menus.items).contains("Open recent[Clear list] -"));
 }
 
 #[test]
