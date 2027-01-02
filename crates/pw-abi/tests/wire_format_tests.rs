@@ -21,7 +21,7 @@ use pw_abi::status_line::{self, NewNotice, NewTask, NoticeLevel, TaskUpdate};
 use pw_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
     TexturePatch, TextureWrap, UiEvent, UiOutput, Vertex, backend, button, decode, decode_known,
-    encode, modifier, scroll_unit, status,
+    encode, modifier, scroll_unit, status, touch_phase,
 };
 use rstest::rstest;
 use serde::Serialize;
@@ -97,6 +97,15 @@ fn constants____abi_version_2____keep_their_values() {
         [scroll_unit::POINT, scroll_unit::LINE, scroll_unit::PAGE],
         [0, 1, 2]
     );
+    assert_eq!(
+        [
+            touch_phase::START,
+            touch_phase::MOVE,
+            touch_phase::END,
+            touch_phase::CANCEL
+        ],
+        [0, 1, 2, 3]
+    );
     // Spot checks along the list.
     assert_eq!(
         [
@@ -131,6 +140,12 @@ fn constants____abi_version_2____keep_their_values() {
 #[case(UiEvent::Paste("a".into()), b"\x08\x01a".to_vec())]
 #[case(UiEvent::ImePreedit("a".into()), b"\x09\x01a".to_vec())]
 #[case(UiEvent::ImeCommit("a".into()), b"\x0a\x01a".to_vec())]
+#[case(
+    UiEvent::Touch { device: 300, id: 1, phase: 2, pos: [1.0, 2.0], force: Some(1.0) },
+    [&[11, 0xac, 0x02, 1, 2][..], &ONE, &TWO, &[1], &ONE].concat()
+)]
+#[case(UiEvent::Zoom(2.0), [&[12][..], &TWO].concat())]
+#[case(UiEvent::Rotate(1.0), [&[13][..], &ONE].concat())]
 fn ui_event____each_variant____has_pinned_encoding(#[case] event: UiEvent, #[case] bytes: Vec<u8>) {
     assert_encoding(&event, &bytes);
 }
@@ -256,21 +271,6 @@ fn frame_out____all_fields____has_pinned_encoding() {
     );
 }
 
-#[rstest]
-#[case(UiOutput::CopyText("é".into()), b"\x00\x02\xc3\xa9")]
-#[case(UiOutput::OpenUrl("a".into()), b"\x01\x01a")]
-fn ui_output____each_variant____has_pinned_encoding(
-    #[case] output: UiOutput,
-    #[case] bytes: &[u8],
-) {
-    assert_encoding(&output, bytes);
-}
-
-/// A drawn frame with these bytes as outputs.
-fn with_outputs(outputs: &[&[u8]]) -> Vec<u8> {
-    let mut bytes = encode(&FrameOut::default()).unwrap();
-    assert_eq!(bytes.pop(), Some(0));
-    bytes.extend(encode(&outputs).unwrap());
 #[test]
 fn primitive____part_of_an_index____is_malformed() {
     let mut bytes = encode(&Primitive {
@@ -287,6 +287,21 @@ fn primitive____part_of_an_index____is_malformed() {
     assert_eq!(decode::<Primitive>(&bytes), Err(AbiError::Malformed));
 }
 
+#[rstest]
+#[case(UiOutput::CopyText("é".into()), b"\x00\x02\xc3\xa9")]
+#[case(UiOutput::OpenUrl("a".into()), b"\x01\x01a")]
+fn ui_output____each_variant____has_pinned_encoding(
+    #[case] output: UiOutput,
+    #[case] bytes: &[u8],
+) {
+    assert_encoding(&output, bytes);
+}
+
+/// A drawn frame with these bytes as outputs.
+fn with_outputs(outputs: &[&[u8]]) -> Vec<u8> {
+    let mut bytes = encode(&FrameOut::default()).unwrap();
+    assert_eq!(bytes.pop(), Some(0));
+    bytes.extend(encode(&outputs).unwrap());
     bytes
 }
 

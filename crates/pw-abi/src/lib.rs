@@ -34,6 +34,7 @@ pub use error::AbiError;
 pub use frame::{
     FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions, TexturePatch,
     TextureWrap, UiEvent, UiOutput, VERTEX_SIZE, Vertex, button, modifier, scroll_unit,
+    touch_phase,
 };
 pub use host_api::{
     CANVAS_BIT, Canvas, GetInstanceProcAddr, HostApi, Sink, VulkanDevice, backend, status,

@@ -1,8 +1,8 @@
-use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_unit};
+use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_unit, touch_phase};
 
 use crate::egui::{
     Context, Event, ImeEvent, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect,
-    TextEdit, Theme, ViewportId,
+    TextEdit, Theme, TouchDeviceId, TouchId, TouchPhase, ViewportId,
 };
 use crate::version;
 
@@ -110,6 +110,21 @@ fn event(event: UiEvent) -> Option<Event> {
             active_range_chars: None,
         }),
         UiEvent::ImeCommit(text) => Event::Ime(ImeEvent::Commit(text)),
+        UiEvent::Touch {
+            device,
+            id,
+            phase,
+            pos,
+            force,
+        } => Event::Touch {
+            device_id: TouchDeviceId(device),
+            id: TouchId(id),
+            phase: touch_phase(phase)?,
+            pos: pos.into(),
+            force,
+        },
+        UiEvent::Zoom(factor) => Event::Zoom(factor),
+        UiEvent::Rotate(radians) => Event::Rotate(radians),
     })
 }
 
@@ -130,6 +145,16 @@ fn pointer_button(value: u8) -> Option<PointerButton> {
         button::MIDDLE => PointerButton::Middle,
         button::EXTRA1 => PointerButton::Extra1,
         button::EXTRA2 => PointerButton::Extra2,
+        _ => return None,
+    })
+}
+
+fn touch_phase(value: u8) -> Option<TouchPhase> {
+    Some(match value {
+        touch_phase::START => TouchPhase::Start,
+        touch_phase::MOVE => TouchPhase::Move,
+        touch_phase::END => TouchPhase::End,
+        touch_phase::CANCEL => TouchPhase::Cancel,
         _ => return None,
     })
 }

@@ -40,6 +40,18 @@ pub mod scroll_unit {
     pub const PAGE: u8 = 2;
 }
 
+/// Values of [`UiEvent::Touch`]'s `phase`. Receivers ignore events with other values.
+pub mod touch_phase {
+    /// It was put down.
+    pub const START: u8 = 0;
+    /// It moved, or presses with another force.
+    pub const MOVE: u8 = 1;
+    /// It was lifted.
+    pub const END: u8 = 2;
+    /// The system has taken it away, for example for a gesture of its own.
+    pub const CANCEL: u8 = 3;
+}
+
 /// What a module needs to draw one frame of one panel. Lengths are in logical points.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FrameIn {
@@ -120,6 +132,25 @@ pub enum UiEvent {
     ImePreedit(String),
     /// The input method finished this text.
     ImeCommit(String),
+    /// A finger on a touch screen. A panel gets all events of the fingers that were put down in it, also when they leave
+    /// it. The first finger on the screen moves the pointer as well, and presses its primary button.
+    Touch {
+        /// Tells touch screens apart.
+        device: u64,
+        /// Tells fingers apart while they are down.
+        id: u64,
+        /// A value from [`touch_phase`].
+        phase: u8,
+        /// Where the finger is.
+        pos: [f32; 2],
+        /// From 0 to 1, if the device knows it.
+        force: Option<f32>,
+    },
+    /// Two fingers on a touchpad were moved apart or together. Above 1 is larger. For a touch screen, there are only the
+    /// fingers.
+    Zoom(f32),
+    /// Two fingers on a touchpad were turned, by this many radians. Above 0 is clockwise.
+    Rotate(f32),
 }
 
 /// Encodes each item of a list as bytes of its own, so that the receiver can skip those that came after it was built.
@@ -147,6 +178,30 @@ mod one_by_one {
     ) -> Result<Vec<T>, D::Error> {
         let items = Vec::<&Bytes>::deserialize(from)?.into_iter();
         Ok(items.filter_map(|item| decode_known(item).ok()).collect())
+    }
+}
+
+/// Encodes numbers as four bytes each, little-endian. `postcard` would take one to five, and much longer to do it: a chart
+/// has many thousands of them in every frame.
+mod plain_bytes {
+    use serde::de::{Deserialize, Deserializer, Error};
+    use serde::ser::Serializer;
+    use serde_bytes::Bytes;
+
+    pub(super) fn serialize<S: Serializer>(numbers: &[u32], to: S) -> Result<S::Ok, S::Error> {
+        let mut bytes = Vec::with_capacity(size_of_val(numbers));
+        for number in numbers {
+            bytes.extend_from_slice(&number.to_le_bytes());
+        }
+        to.serialize_bytes(&bytes)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<u32>, D::Error> {
+        let (numbers, rest) = <&Bytes>::deserialize(from)?.as_chunks();
+        if !rest.is_empty() {
+            return Err(D::Error::custom("part of a number is missing"));
+        }
+        Ok(numbers.iter().copied().map(u32::from_le_bytes).collect())
     }
 }
 
@@ -181,30 +236,6 @@ pub struct FrameOut {
     clippy::exhaustive_enums,
     reason = "only the shell reads it, and a shell that is older than a kind never sees it"
 )]
-/// Encodes numbers as four bytes each, little-endian. `postcard` would take one to five, and much longer to do it: a chart
-/// has many thousands of them in every frame.
-mod plain_bytes {
-    use serde::de::{Deserialize, Deserializer, Error};
-    use serde::ser::Serializer;
-    use serde_bytes::Bytes;
-
-    pub(super) fn serialize<S: Serializer>(numbers: &[u32], to: S) -> Result<S::Ok, S::Error> {
-        let mut bytes = Vec::with_capacity(size_of_val(numbers));
-        for number in numbers {
-            bytes.extend_from_slice(&number.to_le_bytes());
-        }
-        to.serialize_bytes(&bytes)
-    }
-
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<u32>, D::Error> {
-        let (numbers, rest) = <&Bytes>::deserialize(from)?.as_chunks();
-        if !rest.is_empty() {
-            return Err(D::Error::custom("part of a number is missing"));
-        }
-        Ok(numbers.iter().copied().map(u32::from_le_bytes).collect())
-    }
-}
-
 pub enum UiOutput {
     /// Put this text on the clipboard.
     CopyText(String),
@@ -277,6 +308,7 @@ pub struct Primitive {
     /// ID of the texture, or of a canvas with [`CANVAS_BIT`](crate::CANVAS_BIT).
     pub texture_id: u64,
     /// Three vertex numbers per triangle.
+    #[serde(with = "plain_bytes")]
     pub indices: Vec<u32>,
     /// Vertices of [`VERTEX_SIZE`] bytes each. See [`Vertex::to_le_bytes`].
     #[serde(with = "serde_bytes")]
@@ -308,7 +340,6 @@ pub struct Vertex {
 
 impl Vertex {
     /// Lays the vertex out as `x, y, u, v` in little-endian `f32`, then `r, g, b, a`.
-    #[serde(with = "plain_bytes")]
     #[must_use]
     pub fn to_le_bytes(self) -> [u8; VERTEX_SIZE] {
         let mut bytes = [0; VERTEX_SIZE];

@@ -51,6 +51,7 @@ fn search____part_of_a_text____finds_the_note() {
 - **Properties.** After `Harness::select`, `properties_pages` lists the pages that the module has for that. A test opens
   them like a panel too.
 - **The pointer** stays where it was last. `leave` moves it out of the panel.
+- **Two fingers** on a touch screen are moved apart or together with `pinch_at`.
 - **Threads.** `wait_until` goes on until something is there, for at most ten seconds. It tells the module only if a
   thread has called `Waker::wake`, so a test finds out if that is missing.
 - **Old content.** A panel is drawn only for a reason, as in the shell. `check_current` draws it once more without one,

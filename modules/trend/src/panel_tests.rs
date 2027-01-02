@@ -191,6 +191,28 @@ fn wheel_and_drag____on_the_plot____change_the_time_range() {
     assert!(moved.from < zoomed.from);
 }
 
+/// What is under the fingers stays there.
+#[test]
+fn pinch____on_the_plot____zooms_in_and_out_again() {
+    let mut test = with_chart(true);
+    let place = test.panel(FIRST).rect().center();
+    test.panel(FIRST).click("8 hours");
+    let before = selected(&test);
+
+    test.panel(FIRST).pinch_at(place, 2.0);
+    test.panel(FIRST).check_current();
+    test.panel(FIRST).drag_at(place, place);
+    let near = selected(&test);
+    test.panel(FIRST).pinch_at(place, 0.5);
+    test.panel(FIRST).drag_at(place, place);
+    let after = selected(&test);
+
+    let is_close = |a: Time, b: Time| (a - b).abs() < HOUR / 20;
+    assert!(is_close(near.to - near.from, 4 * HOUR), "{near:?}");
+    assert!(before.from < near.from && near.to < before.to);
+    assert!(is_close(after.from, before.from) && is_close(after.to, before.to));
+}
+
 #[test]
 fn now____is_on____goes_on_until_the_user_moves_the_chart() {
     let mut test = with_chart(true);

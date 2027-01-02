@@ -1,7 +1,7 @@
 //! A panel, as somebody who uses the module sees it.
 
 use pw_abi::message::Drag;
-use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_unit};
+use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_unit, touch_phase};
 use pw_rules::{Drawing, is_click};
 
 use super::screen::{Screen, Widget};
@@ -16,6 +16,8 @@ const SIZE: Vec2 = vec2(800.0, 600.0);
 const PAUSE: f64 = 1.0;
 /// How many frames the pointer needs from one place to another.
 const DRAG_FRAMES: u8 = 10;
+/// How far two fingers are apart at most, in points.
+const PINCH: f32 = 200.0;
 
 /// What the harness keeps for each panel.
 pub(super) struct View {
@@ -366,6 +368,69 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
             modifiers: self.harness.modifiers,
         }]);
         self.harness.settle();
+    }
+
+    /// Puts two fingers on the panel, to the left and right of a place, and moves them until they are `factor` times as
+    /// far apart. Above 1, that usually enlarges something.
+    ///
+    /// They are 200 points apart at most. As in the shell, the first finger also moves the pointer and presses its
+    /// button.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the fingers would be outside of the panel, or if `factor` is not above 0.
+    pub fn pinch_at(&mut self, place: Pos2, factor: f32) {
+        assert!(
+            factor > 0.0,
+            "the fingers can't be {factor} times as far apart"
+        );
+        let fingers = |distance: f32| [-0.5, 0.5].map(|side| place + vec2(side * distance, 0.0));
+        for finger in fingers(PINCH) {
+            self.check_place(finger);
+        }
+        let from = PINCH / factor.max(1.0);
+        let to = from * factor;
+        self.harness.time += PAUSE;
+        self.harness.shell.context_menus.close();
+        self.harness.focus = Some(self.id.clone());
+        self.touch(touch_phase::START, fingers(from));
+        for frame in 1..=DRAG_FRAMES {
+            let part = f32::from(frame) / f32::from(DRAG_FRAMES);
+            self.touch(touch_phase::MOVE, fingers(from + (to - from) * part));
+        }
+        self.touch(touch_phase::END, fingers(to));
+        self.harness.settle();
+    }
+
+    /// The same for some fingers, in one frame. The first one is also the pointer, as in the shell.
+    fn touch<const N: usize>(&mut self, phase: u8, fingers: [Pos2; N]) {
+        let mut events = Vec::new();
+        for (id, finger) in (0..).zip(fingers) {
+            let pos = finger.into();
+            events.push(UiEvent::Touch {
+                device: 0,
+                id,
+                phase,
+                pos,
+                force: None,
+            });
+            if id > 0 {
+                continue;
+            }
+            events.push(UiEvent::PointerMoved(pos));
+            if phase != touch_phase::MOVE {
+                events.push(UiEvent::PointerButton {
+                    pos,
+                    button: button::PRIMARY,
+                    pressed: phase == touch_phase::START,
+                    modifiers: self.harness.modifiers,
+                });
+            }
+            if phase == touch_phase::END {
+                events.push(UiEvent::PointerGone);
+            }
+        }
+        self.step(events);
     }
 
     /// Drags from one place in the panel to another one, in points from its corner.

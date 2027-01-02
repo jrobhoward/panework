@@ -6,8 +6,8 @@ use std::{fmt, mem};
 use egui::emath::GuiRounding as _;
 use egui::output::IMEOutput;
 use egui::{
-    Context, CursorIcon, Event, EventFilter, Id, Mesh, OpenUrl, Pos2, Rect, RichText, Sense, Shape,
-    TextureId, Ui, UiBuilder, Vec2, pos2,
+    Context, CursorIcon, Event, EventFilter, Id, InputState, Mesh, OpenUrl, Pos2, Rect, RichText,
+    Sense, Shape, TextureId, Ui, UiBuilder, Vec2, pos2,
 };
 use pw_abi::message::Drag;
 use pw_abi::{FrameIn, FrameOut, ImeArea, UiOutput};
@@ -196,10 +196,14 @@ impl Panel {
                 hovered: response.hovered(),
                 focused,
                 button_down: ui.input(|input| input.pointer.any_down()),
+                touched: ui.input(InputState::any_touches),
             };
+            let visible = rect.intersect(ui.clip_rect());
+            let is_here =
+                |pos| visible.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id());
             // Copied out, since the module must not run inside egui's lock.
             let events: Vec<Event> = ui.input(|input| input.events.clone());
-            let input = self.input.collect(&events, view);
+            let input = self.input.collect(&events, view, is_here);
             if input.pressed && !focused {
                 response.request_focus();
                 focused = true;

@@ -1,5 +1,8 @@
-use egui::{Event, ImeEvent, Modifiers, MouseWheelUnit, PointerButton, Pos2};
-use pw_abi::{UiEvent, button, modifier, scroll_unit};
+use egui::{
+    Event, ImeEvent, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchDeviceId, TouchId,
+    TouchPhase,
+};
+use pw_abi::{UiEvent, button, modifier, scroll_unit, touch_phase};
 
 /// How the shell sees a panel in the current frame.
 #[derive(Debug, Clone, Copy)]
@@ -12,6 +15,8 @@ pub(crate) struct PanelView {
     pub(crate) focused: bool,
     /// Whether any pointer button is still down after this frame's events.
     pub(crate) button_down: bool,
+    /// Whether any finger is still down after this frame's events.
+    pub(crate) touched: bool,
 }
 
 /// A place in no panel, so that letting go of a button there clicks nothing.
@@ -25,6 +30,8 @@ pub(crate) struct InputTracker {
     /// Buttons that were pressed in the panel and are still down, as bits. While there are any, the
     /// panel gets pointer events from outside too, so that dragging works.
     buttons: u8,
+    /// Fingers that were put down in the panel and are still there. It gets their events from outside too.
+    touches: Vec<(TouchDeviceId, TouchId)>,
 }
 
 #[derive(Debug, Default)]
@@ -35,14 +42,24 @@ pub(crate) struct PanelInput {
 }
 
 impl InputTracker {
-    pub(crate) fn collect(&mut self, events: &[Event], view: PanelView) -> PanelInput {
+    /// `is_here` says whether a place in the window is in the panel, with nothing in between. Only the pointer has
+    /// [`PanelView::hovered`], and the other fingers are elsewhere.
+    pub(crate) fn collect(
+        &mut self,
+        events: &[Event],
+        view: PanelView,
+        is_here: impl Fn(Pos2) -> bool,
+    ) -> PanelInput {
         let mut input = PanelInput::default();
         for event in events {
             let event = match event {
                 Event::PointerMoved(_)
                 | Event::PointerButton { .. }
                 | Event::PointerGone
-                | Event::MouseWheel { .. } => self.pointer_event(event, view),
+                | Event::MouseWheel { .. }
+                | Event::Zoom(_)
+                | Event::Rotate(_) => self.pointer_event(event, view),
+                Event::Touch { .. } => self.touch_event(event, view.origin, &is_here),
                 _ if view.focused || input.pressed => keyboard_event(event),
                 _ => None,
             };
@@ -65,6 +82,17 @@ impl InputTracker {
                 }
             }
             self.buttons = 0;
+        }
+        if !view.touched {
+            for (device, id) in self.touches.drain(..) {
+                input.events.push(UiEvent::Touch {
+                    device: device.0,
+                    id: id.0,
+                    phase: touch_phase::CANCEL,
+                    pos: NOWHERE,
+                    force: None,
+                });
+            }
         }
         // Something can also cover the panel while the pointer stays where it is.
         if self.inside && !view.hovered && self.buttons == 0 {
@@ -126,8 +154,54 @@ impl InputTracker {
                 },
                 modifiers: modifier_bits(*held),
             }),
+            Event::Zoom(factor) if view.hovered => Some(UiEvent::Zoom(*factor)),
+            Event::Rotate(radians) if view.hovered => Some(UiEvent::Rotate(*radians)),
             _ => None,
         }
+    }
+
+    /// A finger belongs to the panel in which it was put down, until it is lifted.
+    fn touch_event(
+        &mut self,
+        event: &Event,
+        origin: Pos2,
+        is_here: impl Fn(Pos2) -> bool,
+    ) -> Option<UiEvent> {
+        let Event::Touch {
+            device_id,
+            id,
+            phase,
+            pos,
+            force,
+        } = event
+        else {
+            return None;
+        };
+        let finger = (*device_id, *id);
+        let known = self.touches.iter().position(|other| *other == finger);
+        let phase = match (phase, known) {
+            (TouchPhase::Start, None) if is_here(*pos) => {
+                self.touches.push(finger);
+                touch_phase::START
+            }
+            (TouchPhase::Move, Some(_)) => touch_phase::MOVE,
+            (TouchPhase::End, Some(index)) => {
+                self.touches.remove(index);
+                touch_phase::END
+            }
+            (TouchPhase::Cancel, Some(index)) => {
+                self.touches.remove(index);
+                touch_phase::CANCEL
+            }
+            _ => return None,
+        };
+        Some(UiEvent::Touch {
+            device: device_id.0,
+            id: id.0,
+            phase,
+            pos: (*pos - origin).into(),
+            force: *force,
+        })
     }
 }
 

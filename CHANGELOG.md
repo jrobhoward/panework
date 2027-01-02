@@ -16,6 +16,8 @@ Notable changes to panework. The format follows
   refuses others, and says whether the module or the shell is too old. New kinds of input can be added from now on without
   such a change.
 - A service learns which module calls it, with `Request::caller`. In tests, `Harness::set_caller` chooses one.
+- Touch screens work in panels, with several fingers. A chart can be zoomed with two. So can it with a touchpad on macOS.
+  In tests, `TestPanel::pinch_at` does that.
 
 ### Added
 

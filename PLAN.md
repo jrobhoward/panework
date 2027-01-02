@@ -302,6 +302,8 @@ enum UiEvent { // positions relative to the panel's top-left corner
     Key { key: String, pressed: bool, repeat: bool, modifiers: u8 }, // key by name, not number
     Text(String), Copy, Cut, Paste(String),
     ImePreedit(String), ImeCommit(String),
+    Touch { device: u64, id: u64, phase: u8, pos: [f32; 2], force: Option<f32> },
+    Zoom(f32), Rotate(f32), // of a touchpad
 }
 struct FrameOut {
     textures_set: Vec<TexturePatch>,  // id, optional position, size, options, RGBA bytes
@@ -327,6 +329,11 @@ growth:
   field can't be added in the middle, or to a struct that is in the middle of another.
 
 What a module sends otherwise has to fill its bytes exactly.
+
+**Touch screens.** A finger belongs to the panel in which it was put down, until it is lifted. Two fingers can be in two
+panels. The first finger on the screen is also the pointer, so that modules need nothing for a tap or for dragging. egui
+makes zooming and turning out of two fingers itself. A touchpad sends `Zoom` and `Rotate` instead, and only on macOS:
+winit 0.30 has no such events on the other systems.
 
 Vertex layout, little-endian: `x, y, u, v` as `f32`, then premultiplied `r, g, b, a` as `u8`. Build it
 field by field. Don't copy epaint's struct memory, because its layout can differ by feature.
@@ -1307,7 +1314,7 @@ manifest says.
       says whether the module or the shell is too old.
 - [x] `Request::caller()` in the SDK, for answers at once and later. Tests of modules can choose the caller.
 - [x] The corners of triangles as plain bytes.
-- [ ] Touch, zoom and turning reach the panel where the fingers were put down.
+- [x] Touch, zoom and turning reach the panel where the fingers were put down.
 - [ ] The other details of input that were dropped.
 
 **Gate:** old bundles are refused with a reason that a user understands, and the shell goes on with the others. A chart

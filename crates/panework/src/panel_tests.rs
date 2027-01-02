@@ -1,6 +1,8 @@
 #![allow(non_snake_case)]
 
-use pw_abi::{CANVAS_BIT, UiEvent, UiOutput, button, cursor, modifier};
+use std::f32::consts::TAU;
+
+use pw_abi::{CANVAS_BIT, UiEvent, UiOutput, button, cursor, modifier, touch_phase};
 
 use crate::egui::{CentralPanel, FontId, Key, Rect, TextEdit, TextureId, pos2, vec2};
 
@@ -138,6 +140,53 @@ fn run____any_key_name____arrives_as_the_same_key() {
 }
 
 #[test]
+fn run____two_fingers____zoom_and_turn() {
+    let mut panel = PanelContext::new();
+    let finger = |id, phase, pos| UiEvent::Touch {
+        device: 1,
+        id,
+        phase,
+        pos,
+        force: None,
+    };
+    let down = vec![
+        // The first finger is the pointer too. Without one, egui sees no gesture.
+        UiEvent::PointerMoved([100.0, 100.0]),
+        finger(1, touch_phase::START, [100.0, 100.0]),
+        finger(2, touch_phase::START, [150.0, 100.0]),
+    ];
+    // Twice as far apart, and a quarter of a turn.
+    let moved = vec![finger(2, touch_phase::MOVE, [100.0, 200.0])];
+
+    panel.run(input(down), label);
+    // egui goes by where the pointer was before.
+    panel.run(input(vec![]), label);
+    let mut seen = None;
+    panel.run(input(moved), |ui| {
+        seen = ui.input(|input| Some((input.zoom_delta(), input.multi_touch()?.rotation_delta)));
+    });
+
+    let (zoom, turned) = seen.unwrap();
+    assert!((zoom - 2.0).abs() < 0.001, "{zoom}");
+    assert!((turned - TAU / 4.0).abs() < 0.001, "{turned}");
+}
+
+#[test]
+fn run____gestures_of_a_touchpad____zoom_and_turn() {
+    let mut panel = PanelContext::new();
+
+    let mut seen = None;
+    panel.run(
+        input(vec![UiEvent::Zoom(2.0), UiEvent::Rotate(0.5)]),
+        |ui| {
+            seen = Some(ui.input(|input| (input.zoom_delta(), input.rotation_delta())));
+        },
+    );
+
+    assert_eq!(seen, Some((2.0, 0.5)));
+}
+
+#[test]
 fn run____unknown_button_and_key____are_ignored() {
     let mut panel = PanelContext::new();
     let events = vec![
@@ -152,6 +201,13 @@ fn run____unknown_button_and_key____are_ignored() {
             pressed: true,
             repeat: false,
             modifiers: 0,
+        },
+        UiEvent::Touch {
+            device: 1,
+            id: 1,
+            phase: 200,
+            pos: [1.0, 1.0],
+            force: None,
         },
     ];
 

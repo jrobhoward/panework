@@ -165,9 +165,10 @@
   and `trend` have one. Text fields have none, so Copy and Paste need the keys.
 - That menu needs the right button of the mouse, Shift+F10 or the Menu key. A long touch does not open it. With a key,
   it opens in the corner of the panel, and not at the selected item, since the shell does not know where that is.
-- Not passed on to modules: pinch zoom, touch, pasted images, middle-click paste, and
-  the part of an input method's text being converted. Not passed on to the shell: copied images and
-  the selection for middle-click paste.
+- Not passed on to modules: pasted images, middle-click paste, and the part of an input method's text being converted.
+  Not passed on to the shell: copied images and the selection for middle-click paste.
+- Two fingers zoom in a panel only if the first finger on the screen is in it too. Another one can be resting elsewhere.
+- Moving two fingers apart on a touchpad zooms only on macOS. winit 0.30 does not tell of it on the other systems.
 - Moving the text cursor within a panel does not interrupt an input method's unfinished text.
 - A repaint requested on a clone of a module's egui context, from another thread, does not wake the
   shell. `Waker::wake` does.
