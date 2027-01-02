@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc ab54b364b5daee88ff77e384c1f2281cbc5f4ed5a42b03d79f04e76fd6b33c7b # shrinks to main = Some(Split { columns: true, fraction: 0.0, parts: (Split { columns: false, fraction: 0.0, parts: (Tabs { panels: [], active: 0 }, Tabs { panels: ["c", "e", "d"], active: 0 }) }, Tabs { panels: ["f"], active: 0 }) }), window = Split { columns: false, fraction: 0.0, parts: (Tabs { panels: ["g"], active: 0 }, Tabs { panels: ["b"], active: 0 }) }, position = [0.0, 0.0], size = [0.0, 0.0]
+cc 6ab52098ae1bc43a3fbf895aeb1e0944b5321b327800e554a8fe220e1a44bbcf # shrinks to main = Split { columns: false, fraction: 0.0, parts: (Tabs { panels: [], active: 0 }, Split { columns: false, fraction: 0.0, parts: (Tabs { panels: ["b"], active: 0 }, Tabs { panels: ["c", "b"], active: 0 }) }) }, away = "c"

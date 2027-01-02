@@ -99,7 +99,8 @@ fn scan_chosen____module_off____has_nothing_of_it_and_is_no_problem() {
         ("crashy.main", false),
         ("nobody.main", false),
     ] {
-        assert_eq!(catalogue.is_unused_panel(panel_id), is_unused, "{panel_id}");
+        let info = catalogue.unused_panel_info(panel_id);
+        assert_eq!(info.is_some(), is_unused, "{panel_id}");
     }
 }
 

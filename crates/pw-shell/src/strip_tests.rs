@@ -118,7 +118,7 @@ proptest! {
         stay in 0..4_usize,
     ) {
         number(&mut area, &mut 0);
-        let Restored { mut dock, mut positions, mut strip } = Restored::default();
+        let Restored { mut dock, mut positions, mut strip, .. } = Restored::default();
         area.replace(dock.main_surface_mut());
 
         for id in out.iter().skip(stay) {

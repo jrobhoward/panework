@@ -14,7 +14,7 @@ use egui::{
     Vec2, ViewportEvent, ViewportId, pos2, vec2,
 };
 use egui_dock::{NodePath, TabInsert, TabPath};
-use pw_host::{DialogChoice, Trust};
+use pw_host::{Choices, DialogChoice, Trust};
 use pw_testing::{
     ModuleLibrary, ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
     secondary_button, wheel,
@@ -50,6 +50,9 @@ mod links_tests;
 /// Menus for what is selected.
 #[path = "shell_menu_tests.rs"]
 mod menu_tests;
+/// Modules that are not used.
+#[path = "shell_modules_tests.rs"]
+mod modules_tests;
 /// The panel with properties.
 #[path = "shell_properties_tests.rs"]
 mod properties_tests;
@@ -86,10 +89,15 @@ impl Window {
     }
 
     fn with_state(modules: ModulesDir, state: Option<StateDir>) -> Self {
+        Self::with_choices(modules, state, &Choices::default())
+    }
+
+    fn with_choices(modules: ModulesDir, state: Option<StateDir>, choices: &Choices) -> Self {
         let ctx = Context::default();
         // So that tests fail when the shell shows a character that the font lacks.
         ctx.set_missing_glyph_policy(MissingGlyphPolicy::Panic);
-        let catalogue = Catalogue::scan(&ctx, modules.path(), Trust::Anyone, state.clone());
+        let (dir, trust) = (modules.path(), Trust::Anyone);
+        let catalogue = Catalogue::scan_chosen(&ctx, dir, trust, state.clone(), choices);
         let mut shell = Shell::new(&ctx, catalogue, state, Program::default());
         // Tests must not depend on how busy the computer is.
         shell.slow_frame = Duration::MAX;
@@ -108,10 +116,15 @@ impl Window {
     }
 
     /// Saves everything and starts again with the same modules.
-    fn restart(mut self) -> Self {
+    fn restart(self) -> Self {
+        self.restart_with(&Choices::default())
+    }
+
+    /// The same, but without some modules.
+    fn restart_with(mut self, choices: &Choices) -> Self {
         self.shell.on_exit(None);
         let state = self.shell.state.clone();
-        Self::with_state(self.modules, state)
+        Self::with_choices(self.modules, state, choices)
     }
 
     /// With the panels of both modules open.

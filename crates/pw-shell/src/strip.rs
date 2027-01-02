@@ -14,7 +14,7 @@ const TITLE_LENGTH: usize = 32;
 /// The minimized panels, in the order in which that happened. Those that were together stay together.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(crate) struct Strip(Vec<Minimized>);
+pub(crate) struct Strip(pub(crate) Vec<Minimized>);
 
 /// What was minimized at once, and where it was.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -165,10 +165,17 @@ impl Strip {
 }
 
 impl Minimized {
-    fn panels(&self) -> Vec<&String> {
+    pub(crate) fn panels(&self) -> Vec<&String> {
         match self {
             Self::Window(window) => window.area.panels(),
             Self::Docked { area, .. } => area.panels(),
+        }
+    }
+
+    pub(crate) fn area_mut(&mut self) -> &mut Area {
+        match self {
+            Self::Window(window) => &mut window.area,
+            Self::Docked { area, .. } => area,
         }
     }
 

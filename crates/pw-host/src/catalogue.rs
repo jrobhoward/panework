@@ -136,18 +136,19 @@ impl Catalogue {
         arrange(&self.found, choices, &shell_services()).0
     }
 
-    /// Whether a panel belongs to a module that is there but not used, for example because it is turned off. The panel can
-    /// be a copy.
+    /// Like [`Catalogue::panel_info`], for a panel of a module that is there but not used, for example because it is turned
+    /// off.
     #[must_use]
-    pub fn is_unused_panel(&self, panel_id: &str) -> bool {
-        self.panel_info(panel_id).is_none()
-            && self.found.iter().any(|module| {
-                let manifest = module.manifest.as_ref();
-                manifest.is_ok_and(|manifest| {
-                    let mut panels = manifest.contributes.panels.iter();
-                    panels.any(|panel| panel.describes(panel_id))
-                })
-            })
+    pub fn unused_panel_info(&self, panel_id: &str) -> Option<&PanelInfo> {
+        if self.panel_info(panel_id).is_some() {
+            return None;
+        }
+        let manifests = self
+            .found
+            .iter()
+            .filter_map(|module| module.manifest.as_ref().ok());
+        let mut panels = manifests.flat_map(|manifest| &manifest.contributes.panels);
+        panels.find(|panel| panel.describes(panel_id))
     }
 
     /// Lets modules draw with the GPU that the shell uses. Without it, they get no canvases.

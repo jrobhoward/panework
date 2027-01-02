@@ -6,6 +6,7 @@
 mod about;
 mod appearance;
 mod area;
+mod away;
 mod command_search;
 mod context_menu;
 mod dialogs;

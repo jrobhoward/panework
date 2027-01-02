@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 use std::{fmt, mem};
 
@@ -19,6 +19,7 @@ use tracing::error;
 
 use crate::about::About;
 use crate::appearance::{Appearance, Zoom};
+use crate::away::Away;
 use crate::command_search::{CommandSearch, Outcome};
 use crate::context_menu::SelectionMenu;
 use crate::dialogs::Asked;
@@ -69,6 +70,12 @@ pub(crate) struct Shell {
     dock: DockState<String>,
     /// The panels that the user has put away.
     strip: Strip,
+    /// The panels that the user had open, but whose modules are not used at the moment.
+    away: Vec<Away>,
+    /// What the last layout says about the panels of such modules. They are not new when the modules are back.
+    known_away: Vec<String>,
+    /// The titles that such modules have set for panels, by ID.
+    titles_away: BTreeMap<String, String>,
     /// The layouts that the user has saved. A copy of a panel that is in one of them is hidden, and not closed, while
     /// another layout is used.
     layouts: Layouts,
@@ -264,6 +271,12 @@ fn has_tab(catalogue: &Catalogue, panel_id: &str) -> bool {
         || (panel_id == properties::PANEL && properties::has_panel(catalogue))
 }
 
+/// Whether it is a copy of a panel whose module is not used. A copy that is in no layout can't be opened again.
+fn is_copy_away(catalogue: &Catalogue, away: &Away) -> bool {
+    let info = catalogue.unused_panel_info(&away.panel);
+    info.is_some_and(|panel| panel.many)
+}
+
 impl Shell {
     /// Prepares `ctx` for drawing. Call it before the first frame, since egui has no fonts until then.
     ///
@@ -293,11 +306,20 @@ impl Shell {
         let titles = layout.iter().chain(layouts.all()).map(Layout::titles);
         let titles: Vec<_> = titles.cloned().collect();
         let main_window = start.as_ref().or(layout.as_ref()).map(Layout::main_window);
-        let restored = layout.map(|layout| layout.restore(|id| has_tab(&catalogue, id)));
+        let is_away = |id: &str| catalogue.unused_panel_info(id).is_some();
+        let known = layout.iter().flat_map(Layout::known);
+        let known_away = known.filter(|id| is_away(id)).cloned().collect();
+        let of_away = titles.iter().rev().flat_map(|titles| titles.iter());
+        let of_away = of_away.filter(|(id, _)| is_away(id));
+        let titles_away = of_away.map(|(id, title)| (id.clone(), title.clone()));
+        let titles_away = titles_away.collect();
+        let restored = layout.map(|layout| layout.restore(|id| has_tab(&catalogue, id), is_away));
         let Restored {
             dock,
             positions,
             strip,
+            away,
+            without_place,
         } = restored.unwrap_or_default();
         let open_before = dock.iter_all_tabs().map(|(_, id)| id).chain(strip.panels());
         let in_layouts = layouts.all().flat_map(Layout::panels);
@@ -315,6 +337,9 @@ impl Shell {
             main_window: MainWindow::new(main_window.unwrap_or_default()),
             dock,
             strip,
+            away,
+            known_away,
+            titles_away,
             layouts,
             hidden: BTreeSet::new(),
             positions: Some(positions),
@@ -358,7 +383,7 @@ impl Shell {
         if let Some(start) = start {
             shell.arrange(start);
         }
-        for panel_id in open {
+        for panel_id in without_place.into_iter().chain(open) {
             // It can be in the layout all the same, if that was edited by hand.
             if shell.dock.find_tab(&panel_id).is_none() && !shell.strip.contains(&panel_id) {
                 shell.open_tab(panel_id);
@@ -395,17 +420,19 @@ impl Shell {
     fn layout(&self) -> Layout {
         let catalogue = &self.panels.catalogue;
         let known = catalogue.manifests().flat_map(|m| &m.contributes.panels);
-        let known = known.map(|panel| panel.id.clone()).collect();
+        let known = known.map(|panel| &panel.id).chain(&self.known_away);
         let open = self.open_panels();
         // Those of hidden copies can change too.
         let all = open.chain(self.layouts.all().flat_map(Layout::panels));
         let titles = all.filter_map(|id| Some((id.clone(), catalogue.own_title(id)?)));
+        let titles = titles.chain(self.titles_away.clone());
         Layout::of(
             self.main_window.size().clone(),
             &self.dock,
             &self.strip,
+            self.away.clone(),
             self.window_frame,
-            known,
+            known.cloned().collect(),
             titles.collect(),
         )
     }
@@ -1309,6 +1336,9 @@ impl Shell {
                 open.push(id.clone());
             }
         }
+        // The others open when their modules are back, if their manifests want that.
+        self.away.retain(|away| is_copy_away(catalogue, away));
+        self.known_away.clear();
         for panel_id in open {
             self.open_tab(panel_id);
         }
@@ -1350,13 +1380,23 @@ impl Shell {
     fn arrange(&mut self, layout: Layout) {
         let before: Vec<String> = self.open_panels().cloned().collect();
         let catalogue = &self.panels.catalogue;
-        let restored = layout.restore(|id| has_tab(catalogue, id));
+        let is_away = |id: &str| catalogue.unused_panel_info(id).is_some();
+        let restored = layout.restore(|id| has_tab(catalogue, id), is_away);
         self.dock = restored.dock;
         self.strip = restored.strip;
+        for away in mem::replace(&mut self.away, restored.away) {
+            let is_lost = is_copy_away(catalogue, &away) && !self.layouts.contain(&away.panel);
+            if is_lost && !self.away.iter().any(|other| other.panel == away.panel) {
+                self.away.push(away.minimized());
+            }
+        }
         self.positions = Some(restored.positions);
         self.placed_in = None;
         let open: BTreeSet<String> = self.open_panels().cloned().collect();
         self.hidden.retain(|id| !open.contains(id));
+        for panel_id in restored.without_place {
+            self.open_tab(panel_id);
+        }
         self.keep(before);
     }
 

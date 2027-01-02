@@ -155,6 +155,49 @@ impl Area {
         }
     }
 
+    /// The tabs that a panel is among, along with itself, and whether it is in front. `None` if it is not here.
+    pub(crate) fn tabs_with(&self, panel_id: &str) -> Option<(&[String], bool)> {
+        match self {
+            Self::Tabs { panels, active } => {
+                let place = panels.iter().position(|id| id == panel_id)?;
+                Some((panels, place == *active))
+            }
+            Self::Split { parts, .. } => {
+                let first = parts.0.tabs_with(panel_id);
+                first.or_else(|| parts.1.tabs_with(panel_id))
+            }
+        }
+    }
+
+    /// Adds a panel to the tabs that it was among before, if one of them is here. `tabs` are all of them, in their order
+    /// and with the panel, and `in_front` says whether it was in front. Returns whether it was added.
+    pub(crate) fn add_tab(&mut self, panel_id: &str, tabs: &[String], in_front: bool) -> bool {
+        let (panels, active) = match self {
+            Self::Tabs { panels, active } => (panels, active),
+            Self::Split { parts, .. } => {
+                return parts.0.add_tab(panel_id, tabs, in_front)
+                    || parts.1.add_tab(panel_id, tabs, in_front);
+            }
+        };
+        let Some(old) = tabs.iter().position(|id| id == panel_id) else {
+            return false;
+        };
+        let here = |id: &String| panels.iter().position(|panel| panel == id);
+        // After the nearest one that was before it, or before the nearest one that was after it.
+        let before = tabs[..old].iter().rev().find_map(here);
+        let after = || tabs[old + 1..].iter().find_map(here);
+        let Some(place) = before.map(|place| place + 1).or_else(after) else {
+            return false;
+        };
+        panels.insert(place, panel_id.to_owned());
+        if in_front {
+            *active = place;
+        } else if place <= *active {
+            *active += 1;
+        }
+        true
+    }
+
     /// The IDs of all panels in it.
     pub(crate) fn panels(&self) -> Vec<&String> {
         match self {
