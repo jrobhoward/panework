@@ -3,7 +3,7 @@ use egui::{Context, Grid, Id, Key, Modal, RichText, ScrollArea, Ui, vec2};
 use pw_host::Catalogue;
 
 use crate::appearance::Zoom;
-use crate::menu::{Action, CLOSE, DOCUMENTATION, EXIT, FIND_COMMAND, FULL_SCREEN, OPTIONS};
+use crate::menu::{Action, CLOSE, DOCUMENTATION, EXIT, FIND_COMMAND, FULL_SCREEN, OPEN, OPTIONS};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 use crate::text_command::TextCommand;
@@ -99,6 +99,7 @@ fn own_rows(ctx: &Context, shortcuts: &Shortcuts) -> Vec<(String, String)> {
     let text = TextCommand::ALL.map(|one| (one.path()[1], Action::Text(one)));
     let zoom = Zoom::ALL.map(|one| (one.title(), Action::Zoom(one)));
     let others = [
+        (OPEN[1], Action::OpenFile),
         (FULL_SCREEN[1], Action::FullScreen),
         (CLOSE[1], Action::CloseTab),
         (EXIT[1], Action::Exit),

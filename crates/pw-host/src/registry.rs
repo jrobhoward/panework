@@ -755,9 +755,14 @@ impl Registry {
         let Some((index, _)) = self.find_panel(panel_id) else {
             return;
         };
-        let id = &self.entries[index].manifest.id;
-        if let Err(refusal) = self.status_line.notify(id, &NewNotice { level, text }) {
-            warn!(module = %id, "a notification was not shown: {}", refusal.reason);
+        self.notify_from(&self.entries[index].manifest.id, level, text);
+    }
+
+    /// Shows a notification of the module with this ID. An empty one stands for the shell.
+    pub(crate) fn notify_from(&self, module: &str, level: NoticeLevel, text: String) {
+        let notified = self.status_line.notify(module, &NewNotice { level, text });
+        if let Err(refusal) = notified {
+            warn!(%module, "a notification was not shown: {}", refusal.reason);
         }
         self.ctx.request_repaint();
     }

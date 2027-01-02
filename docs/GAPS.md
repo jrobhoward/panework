@@ -144,7 +144,10 @@
   `.desktop` file, and the shell does not install one.
 - On Linux, "As the system" needs a desktop that says through the XDG desktop portal whether it is light or dark.
   Without that, or without a preference, it means dark. Only KDE Plasma 6 was asked so far.
-- The menus lack entries that most programs have, such as `File/Open…`. `CONVENTIONS.md` has the list.
+- The menus lack entries that most programs have, such as `Help/Check for updates…`. `CONVENTIONS.md` has the list.
+- Files can only be opened from the menus. The program takes no names of files when it is started, the desktop does not know
+  which files it opens, and a file that is dropped beside a panel that takes files does nothing. If several modules open a
+  kind of file, the user can't choose one.
 - On macOS, the system shows the desktop with F11 unless that is changed in its settings. `View/Full screen` does not need
   the key. Full screen is not kept for the next start.
 - The menu for a text field does not open with Shift+F10 or the Menu key, and not for text that can only be read. `Edit/Copy`

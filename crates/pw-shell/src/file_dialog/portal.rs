@@ -10,7 +10,7 @@ use ashpd::{Error, WindowIdentifier, zbus};
 use eframe::Frame;
 use egui::Context;
 use futures_util::future::abortable;
-use pw_host::{Dialog, DialogChoice, DialogContent, FileFilter};
+use pw_host::{DialogChoice, DialogContent, FileFilter};
 use raw_window_handle::{HasDisplayHandle as _, HasWindowHandle as _};
 use tracing::error;
 use url::Url;
@@ -18,10 +18,16 @@ use url::Url;
 use super::FileDialog;
 
 /// Opens the dialog, and wakes the shell when the user is done.
-pub(crate) fn open(dialog: &Dialog, ctx: &Context, frame: &Frame) -> FileDialog {
+pub(crate) fn open(
+    title: &str,
+    content: &DialogContent,
+    ctx: &Context,
+    frame: &Frame,
+) -> FileDialog {
     let (sender, receiver) = mpsc::channel();
-    let (dialog, ctx, parent) = (dialog.clone(), ctx.clone(), parent(frame));
-    let (choice, abort) = abortable(choose(dialog, parent));
+    let (title, content) = (title.to_owned(), content.clone());
+    let (ctx, parent) = (ctx.clone(), parent(frame));
+    let (choice, abort) = abortable(choose(title, content, parent));
     let thread = thread::spawn(move || {
         let Ok(choice) = pollster::block_on(choice) else {
             // Nobody waits for it any more.
@@ -49,8 +55,12 @@ fn parent(frame: &Frame) -> Option<WindowIdentifier> {
     pollster::block_on(WindowIdentifier::from_raw_handle(&window, display.as_ref()))
 }
 
-async fn choose(dialog: Dialog, parent: Option<WindowIdentifier>) -> DialogChoice {
-    match ask(dialog, parent).await {
+async fn choose(
+    title: String,
+    content: DialogContent,
+    parent: Option<WindowIdentifier>,
+) -> DialogChoice {
+    match ask(&title, content, parent).await {
         Ok(choice) => choice,
         Err(Error::Response(ResponseError::Cancelled | ResponseError::Other)) => {
             DialogChoice::Nothing
@@ -64,12 +74,15 @@ async fn choose(dialog: Dialog, parent: Option<WindowIdentifier>) -> DialogChoic
     }
 }
 
-async fn ask(dialog: Dialog, parent: Option<WindowIdentifier>) -> Result<DialogChoice, Error> {
+async fn ask(
+    title: &str,
+    content: DialogContent,
+    parent: Option<WindowIdentifier>,
+) -> Result<DialogChoice, Error> {
     // The desktop closes the dialog when the connection ends. So each dialog has one of its own.
     let connection = Some(zbus::Connection::session().await?);
-    let title = dialog.title.as_str();
     // `modal` is off, so that the rest of the shell can be used meanwhile.
-    let request = match dialog.content {
+    let request = match content {
         DialogContent::OpenFile { filters } => {
             let open = SelectedFiles::open_file().identifier(parent).title(title);
             let open = open.modal(false).filters(portal_filters(&filters));

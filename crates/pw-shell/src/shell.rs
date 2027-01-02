@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 use std::time::Duration;
 use std::{fmt, mem};
 
@@ -12,7 +13,8 @@ use egui::{
 use egui_dock::tab_viewer::OnCloseResponse;
 use egui_dock::{DockArea, DockState, LeafNode, NodeIndex, NodePath, Split, Style, TabViewer};
 use pw_host::{
-    Catalogue, Choices, Dialog, DialogContent, HostError, NoticeLevel, Panel, SLOW_FRAME, StateDir,
+    Catalogue, Choices, DialogChoice, DialogContent, HostError, NoticeLevel, Panel, SLOW_FRAME,
+    StateDir,
 };
 use pw_manifest::Dock;
 use tracing::error;
@@ -25,6 +27,7 @@ use crate::context_menu::SelectionMenu;
 use crate::dialogs::Asked;
 use crate::documentation::Documentation;
 use crate::file_dialog::{self, FileDialog};
+use crate::files::{self, Files, RecentFiles};
 use crate::fonts;
 use crate::layout::{Layout, Positions, Restored};
 use crate::layouts::Layouts;
@@ -64,6 +67,8 @@ const LAYOUTS_FILE: &str = "layouts.json";
 const MODULES_FILE: &str = "modules.json";
 /// Name of the file with the shell's own options.
 const APPEARANCE_FILE: &str = "appearance.json";
+/// Name of the file with the files that were opened last.
+const RECENT_FILE: &str = "recent.json";
 
 /// The shell's state.
 pub(crate) struct Shell {
@@ -130,6 +135,8 @@ pub(crate) struct Shell {
     asked: HashMap<u64, Asked>,
     /// The system's dialogs that are open, by the ID of the dialog.
     file_dialogs: HashMap<u64, FileDialog>,
+    /// The files that the user opens in modules.
+    files: Files,
     /// The notifications that are shown.
     notices: Notices,
     /// The panel or settings page that had the keyboard focus last. A menu takes the focus, but is for this one.
@@ -303,6 +310,8 @@ impl Shell {
         let layouts = layouts.unwrap_or_default();
         let choices = saved.and_then(|state| read(state, MODULES_FILE, ModuleChoices::decode));
         let choices = choices.unwrap_or_default();
+        let recent = saved.and_then(|state| read(state, RECENT_FILE, RecentFiles::decode));
+        let recent = recent.unwrap_or_default();
         let shortcuts = Shortcuts::new(catalogue.manifests(), choices.shortcuts());
         let modules = ModulesPage::new(choices, program.off.clone());
         let start = layouts.start().and_then(|name| layouts.get(name)).cloned();
@@ -340,6 +349,7 @@ impl Shell {
         }
         let mut menus = Menus::new(&catalogue);
         menus.set_layouts(layouts.names());
+        menus.set_recent(recent.paths());
         let mut shell = Self {
             menus,
             shortcuts,
@@ -382,6 +392,10 @@ impl Shell {
             found: None,
             asked: HashMap::new(),
             file_dialogs: HashMap::new(),
+            files: Files {
+                recent,
+                ..Files::default()
+            },
             notices: Notices::default(),
             last_focused: None,
             last_tab: None,
@@ -454,6 +468,17 @@ impl Shell {
         };
         write(state, LAYOUTS_FILE, self.layouts.encode())
             .inspect_err(|error| error!("could not save {LAYOUTS_FILE}: {error}"))
+    }
+
+    /// Shows the files that were opened last in the menu, and saves them.
+    fn recent_changed(&mut self) {
+        self.menus.set_recent(self.files.recent.paths());
+        let Some(state) = &self.state else {
+            return;
+        };
+        if let Err(error) = write(state, RECENT_FILE, self.files.recent.encode()) {
+            error!("could not save {RECENT_FILE}: {error}");
+        }
     }
 
     /// Saves what the user wants of the modules, if that has just changed. The page says if it is not possible.
@@ -687,6 +712,8 @@ impl Shell {
                 .filter(|zoom| self.appearance.can_zoom(*zoom))
                 .collect(),
             can_close: self.used_tab().is_some(),
+            can_open: self.panels.catalogue.file_kinds().next().is_some(),
+            has_recent: !self.files.recent.is_empty(),
             can_copy: current.is_some(),
             has_text_field: current
                 .and_then(|panel_id| self.panel(panel_id))
@@ -765,6 +792,24 @@ impl Shell {
                     self.take_selection_menu(corner + MENU_OFFSET);
                 }
             }
+            Action::OpenFile => {
+                self.files.wants_dialog = catalogue.file_kinds().next().is_some();
+                // A menu took the focus.
+                self.return_to = current.map(str::to_owned);
+                ctx.request_repaint();
+            }
+            Action::OpenRecent(path) => {
+                // If it opens, its panel comes after this one.
+                self.return_to = current.map(str::to_owned);
+                self.open_file(path);
+                ctx.request_repaint();
+            }
+            Action::ClearRecent => {
+                self.files.recent.clear();
+                self.recent_changed();
+                self.return_to = current.map(str::to_owned);
+                ctx.request_repaint();
+            }
             Action::ShowOptions => {
                 self.options.open();
                 ctx.request_repaint();
@@ -821,7 +866,9 @@ impl Shell {
                 let possible = self.possible(self.current().as_deref());
                 let can_run = |action: &Action| possible.can_run(catalogue, action);
                 let layouts = self.layouts.names();
-                let search = CommandSearch::new(ctx, catalogue, layouts, &self.shortcuts, &can_run);
+                let recent = self.files.recent.paths();
+                let keys = &self.shortcuts;
+                let search = CommandSearch::new(ctx, catalogue, layouts, recent, keys, &can_run);
                 self.search = Some(search);
             }
             Action::RunCommand(command_id) => {
@@ -1126,8 +1173,9 @@ impl Shell {
     }
 
     /// Opens the system's dialogs that modules want, closes those of modules that failed, and passes on what the
-    /// user chose. Call it before every frame, also when nothing is drawn.
-    fn follow_file_dialogs(&mut self, open: impl Fn(&Dialog) -> FileDialog) {
+    /// user chose. Does the same for the shell's own dialog. Call it before every frame, also when nothing is drawn.
+    fn follow_file_dialogs(&mut self, open: impl Fn(&str, &DialogContent) -> FileDialog) {
+        self.follow_own_dialog(&open);
         let catalogue = &self.panels.catalogue;
         let answered = self.file_dialogs.iter();
         let answered = answered.filter_map(|(id, dialog)| Some((*id, dialog.choice()?)));
@@ -1140,10 +1188,47 @@ impl Shell {
             .retain(|id, _| dialogs.iter().any(|dialog| dialog.id == *id));
         for dialog in dialogs {
             if !matches!(dialog.content, DialogContent::Question { .. }) {
-                let open = || open(&dialog);
+                let open = || open(&dialog.title, &dialog.content);
                 self.file_dialogs.entry(dialog.id).or_insert_with(open);
             }
         }
+    }
+
+    /// Lets the user choose a file, and opens that.
+    fn follow_own_dialog(&mut self, open: impl Fn(&str, &DialogContent) -> FileDialog) {
+        if mem::take(&mut self.files.wants_dialog) && self.files.dialog.is_none() {
+            let content = files::dialog(&self.panels.catalogue);
+            self.files.dialog = Some(open("Open a file", &content));
+        }
+        let Some(choice) = self.files.dialog.as_ref().and_then(FileDialog::choice) else {
+            return;
+        };
+        self.files.dialog = None;
+        match choice {
+            DialogChoice::File(path) => self.open_file(&path),
+            DialogChoice::NotShown(reason) => {
+                let catalogue = &self.panels.catalogue;
+                catalogue.notify_from_shell(NoticeLevel::Warning, format!("{reason}."));
+            }
+            _ => {}
+        }
+    }
+
+    /// Has a module open a file. Says why if that is not possible.
+    fn open_file(&mut self, path: &Path) {
+        let catalogue = &self.panels.catalogue;
+        match catalogue.open_file(path) {
+            Ok(()) => self.files.recent.add(path),
+            Err(error) => {
+                let text = format!("{} was not opened: {error}.", path.display());
+                catalogue.notify_from_shell(NoticeLevel::Warning, text);
+                if path.exists() {
+                    return;
+                }
+                self.files.recent.remove(path);
+            }
+        }
+        self.recent_changed();
     }
 
     /// Goes on when no panel has changes any more.
@@ -1616,6 +1701,10 @@ struct Possible {
     zoom: Vec<Zoom>,
     /// Whether there is a tab to close.
     can_close: bool,
+    /// Whether a module opens files.
+    can_open: bool,
+    /// Whether files were opened before.
+    has_recent: bool,
     /// Whether there may be something to copy. The shell does not know what is selected in a panel, which can also be a
     /// text that can't be changed.
     can_copy: bool,
@@ -1630,6 +1719,8 @@ impl Possible {
             Action::Standard(standard) => self.offered.contains(standard),
             Action::Minimize => self.in_tab,
             Action::CloseTab => self.can_close,
+            Action::OpenFile | Action::OpenRecent(_) => self.can_open,
+            Action::ClearRecent => self.has_recent,
             Action::Zoom(zoom) => self.zoom.contains(zoom),
             Action::Text(TextCommand::Copy) => self.can_copy,
             Action::Text(_) => self.has_text_field,
@@ -1673,7 +1764,7 @@ impl App for Shell {
 
     fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
         self.main_window.set_monitors(Monitors::of(frame));
-        self.follow_file_dialogs(|dialog| file_dialog::open(dialog, ctx, frame));
+        self.follow_file_dialogs(|title, content| file_dialog::open(title, content, ctx, frame));
         self.before_frame(ctx);
     }
 
@@ -1692,6 +1783,7 @@ impl App for Shell {
     fn on_exit(&mut self, _gl: Option<&Glow>) {
         // While the window that they belong to is still there.
         self.file_dialogs.clear();
+        self.files.dialog = None;
         self.save();
         self.panels.catalogue.close();
     }

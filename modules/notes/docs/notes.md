@@ -10,7 +10,7 @@ is its title in the list.
 
 ## Open a note in a tab
 
-`File/Open note in a tab`, or `Ctrl+O`, opens the selected note in a tab of its own. Several can be open side by side.
+`File/Open note in a tab`, or a double click in the list, opens the selected note in a tab of its own. Several can be open side by side.
 
 Changes in such a tab count only after `File/Save`. Until then, the tab has a mark, and the program asks before it
 closes the tab.

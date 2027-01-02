@@ -26,7 +26,7 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 | Menu | Entry | Keys | Today |
 |---|---|---|---|
 | File | New: a submenu, with one entry for each kind of thing | | Module, as `File/New/Note` |
-| | Open… | Ctrl+O | Missing. Comes with the text editor |
+| | Open…, and Open recent: a submenu | Ctrl+O | Yes, if a module opens files |
 | | Save | Ctrl+S | Yes |
 | | Save as… | Ctrl+Shift+S | Module, as `File/Save note as text file…` |
 | | Close | Ctrl+F4 | Yes |

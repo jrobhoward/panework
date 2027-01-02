@@ -280,6 +280,11 @@ impl Catalogue {
         self.registry.notify(panel_id, level, text.into());
     }
 
+    /// Shows a notification of the shell itself.
+    pub fn notify_from_shell(&self, level: NoticeLevel, text: impl Into<String>) {
+        self.registry.notify_from("", level, text.into());
+    }
+
     /// Forgets a copy of a panel for good, with all changes in it. This loads its module if needed. Drop the
     /// [`Panel`] as well. Does nothing for a panel that exists only once, since that can be shown again.
     pub fn close_panel(&self, panel_id: &str) {

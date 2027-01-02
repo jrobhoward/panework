@@ -38,13 +38,13 @@ pub struct Task {
     pub cancelled: bool,
 }
 
-/// A notification of a module.
+/// A notification of a module, or of the shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Notice {
     /// Tells it apart from all other notifications.
     pub id: u64,
-    /// ID of the module.
+    /// ID of the module. Empty for the shell.
     pub module: String,
     /// How long it stays.
     pub level: NoticeLevel,

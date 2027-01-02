@@ -80,6 +80,9 @@ Notable changes to panework. The format follows
   On macOS, it is called Quit. Both ask if changes are not saved. No module can have the shortcut `Mod+F4` any more.
 - Modules can open files that the user chooses. The manifest lists the kinds of files under `files`, and the SDK calls
   `UiModule::open_file`. In tests, `Harness::open_file` does that.
+- `File/Open…`, or Ctrl+O, lets the user choose a file, which opens in a module. `File/Open recent` has the last ten. They
+  are only there if a module opens files. No module can have Ctrl+O as a shortcut any more, so `notes` has none for opening
+  a note in a tab. The search for commands and a double click still do that.
 - `Edit` has Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same.
 - `File/New` is a submenu at the top of the menu, with what modules can make: a note or a chart.
 - `View` has Larger, Smaller and Normal size, and Full screen with F11. No module can have that key any more.

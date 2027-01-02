@@ -12,6 +12,7 @@ mod context_menu;
 mod dialogs;
 mod documentation;
 mod file_dialog;
+mod files;
 mod fonts;
 mod layout;
 mod layouts;

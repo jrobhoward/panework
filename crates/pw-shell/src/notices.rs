@@ -104,7 +104,9 @@ fn entry(ui: &mut Ui, notice: &Notice) -> bool {
                         text = text.color(ui.visuals().warn_fg_color);
                     }
                     ui.label(text);
-                    ui.weak(format!("From the module {}", notice.module));
+                    if !notice.module.is_empty() {
+                        ui.weak(format!("From the module {}", notice.module));
+                    }
                 });
                 close.clicked()
             })

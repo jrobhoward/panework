@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use egui::containers::menu::{MenuBar, SubMenuButton};
 use egui::{
     Button, Context, FocusDirection, Id, IntoAtoms, Key, Popup, RichText, SetOpenCommand, Ui, Vec2,
@@ -5,6 +7,7 @@ use egui::{
 use pw_host::Catalogue;
 
 use crate::appearance::Zoom;
+use crate::files;
 use crate::properties;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
@@ -16,6 +19,10 @@ const EDIT: &str = "Edit";
 pub(crate) const VIEW: &str = "View";
 /// The submenu for new things, which modules fill. It comes first in its menu.
 const NEW: [&str; 2] = ["File", "New"];
+/// The item for the dialog in which the user chooses a file, and its menu.
+pub(crate) const OPEN: [&str; 2] = ["File", "Open…"];
+/// The submenu with the files that were opened last, its menu, and the item that forgets them.
+pub(crate) const CLEAR_RECENT: [&str; 3] = ["File", "Open recent", "Clear list"];
 /// The item that closes the tab that is used, and its menu.
 pub(crate) const CLOSE: [&str; 2] = ["File", "Close"];
 /// The item that ends the program, and its menu.
@@ -60,6 +67,12 @@ pub(crate) enum Action {
     Standard(Standard),
     /// For the text field that the user works in.
     Text(TextCommand),
+    /// Lets the user choose a file to open.
+    OpenFile,
+    /// Opens a file that was opened before.
+    OpenRecent(PathBuf),
+    /// Forgets which files were opened.
+    ClearRecent,
     /// Opens the first menu, for use with the keyboard.
     OpenMenus,
     /// Opens the menu for what is selected in the panel that the user works in.
@@ -163,6 +176,11 @@ pub(crate) struct MenuOutput {
 impl Menus {
     pub(crate) fn new(catalogue: &Catalogue) -> Self {
         let mut items = Vec::new();
+        if catalogue.file_kinds().next().is_some() {
+            insert(&mut items, &OPEN, Action::OpenFile);
+            insert(&mut items, &CLEAR_RECENT, Action::ClearRecent);
+            separate(&mut items, OPEN[0]);
+        }
         for standard in Standard::ALL {
             if standard == Standard::Find {
                 separate(&mut items, EDIT);
@@ -247,6 +265,24 @@ impl Menus {
             menu.push(Item::separator());
         }
         insert(&mut self.items, &MANAGE_LAYOUTS, Action::ManageLayouts);
+    }
+
+    /// Lists the files that were opened last in their menu, if there is one.
+    pub(crate) fn set_recent<'a>(&mut self, paths: impl Iterator<Item = &'a Path>) {
+        let [file, recent, _] = CLEAR_RECENT;
+        let Some(menu) = submenu(&mut self.items, file).and_then(|items| submenu(items, recent))
+        else {
+            return;
+        };
+        let item = |path: &Path| Item {
+            title: files::label(path),
+            content: Content::Action(Action::OpenRecent(path.to_owned())),
+        };
+        *menu = paths.map(item).collect();
+        if !menu.is_empty() {
+            menu.push(Item::separator());
+        }
+        insert(&mut self.items, &CLEAR_RECENT, Action::ClearRecent);
     }
 
     pub(crate) fn is_open(&self) -> bool {

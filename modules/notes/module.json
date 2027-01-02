@@ -14,7 +14,7 @@
     "commands": [
       { "id": "notes.new", "title": "New note", "panel": "notes.main", "shortcut": "Mod+N" },
       { "id": "notes.show", "title": "Show notes", "panel": "notes.main" },
-      { "id": "notes.open", "title": "Open note in a tab", "needs": "notes.note", "shortcut": "Mod+O" },
+      { "id": "notes.open", "title": "Open note in a tab", "needs": "notes.note" },
       {
         "id": "notes.save-as",
         "title": "Save note as text file",

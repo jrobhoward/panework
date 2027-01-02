@@ -25,12 +25,15 @@ const TEXT_KEYS: [Key; 10] = [
 const FIND_COMMAND: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P);
 
+/// Lets the user choose a file to open. The same in all programs, also in those without modules for files.
+const OPEN_FILE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
+
 /// Gives the window the whole screen.
 const FULL_SCREEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F11);
 
 /// The keys of the shell's own commands. A menu shows the first ones of a command. [`reserved`] has those that a manifest
 /// could name too.
-pub(crate) fn own() -> [(KeyboardShortcut, Action); 11] {
+pub(crate) fn own() -> [(KeyboardShortcut, Action); 12] {
     let keys = KeyboardShortcut::new;
     // Elsewhere, text fields delete a word with Ctrl+W, so a slip would close a tab.
     let close = if cfg!(target_os = "macos") {
@@ -47,6 +50,7 @@ pub(crate) fn own() -> [(KeyboardShortcut, Action); 11] {
         (keys(Modifiers::SHIFT, Key::F10), Action::OpenSelectionMenu),
         (keys(Modifiers::NONE, Key::Menu), Action::OpenSelectionMenu),
         (FIND_COMMAND, Action::FindCommand),
+        (OPEN_FILE, Action::OpenFile),
         (FULL_SCREEN, Action::FullScreen),
         (keys(Modifiers::COMMAND, Key::Comma), Action::ShowOptions),
         (keys(Modifiers::COMMAND, close), Action::CloseTab),
@@ -288,7 +292,7 @@ fn reserved(keys: KeyboardShortcut) -> Option<Reason> {
         (true, Key::F4 | Key::Q | Key::Num0) | (false, Key::F1 | Key::F6 | Key::F10) => {
             Some(Reason::Shell)
         }
-        _ if [FIND_COMMAND, FULL_SCREEN].contains(&keys) => Some(Reason::Shell),
+        _ if [FIND_COMMAND, OPEN_FILE, FULL_SCREEN].contains(&keys) => Some(Reason::Shell),
         _ => {
             let mut standard = Standard::ALL.into_iter();
             let standard = standard.find(|standard| standard.keys().contains(&keys));

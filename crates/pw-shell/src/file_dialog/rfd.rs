@@ -5,18 +5,21 @@ use std::thread;
 
 use eframe::Frame;
 use egui::Context;
-use pw_host::{Dialog, DialogChoice, DialogContent, FileFilter};
+use pw_host::{DialogChoice, DialogContent, FileFilter};
 use rfd::{AsyncFileDialog, FileHandle};
 
 use super::FileDialog;
 
 /// Opens the dialog, and wakes the shell when the user is done. macOS wants this on the main thread.
-pub(crate) fn open(dialog: &Dialog, ctx: &Context, frame: &Frame) -> FileDialog {
+pub(crate) fn open(
+    title: &str,
+    content: &DialogContent,
+    ctx: &Context,
+    frame: &Frame,
+) -> FileDialog {
     let (sender, receiver) = mpsc::channel();
-    let system = AsyncFileDialog::new()
-        .set_parent(frame)
-        .set_title(&dialog.title);
-    match &dialog.content {
+    let system = AsyncFileDialog::new().set_parent(frame).set_title(title);
+    match content {
         DialogContent::OpenFile { filters } => {
             wait(with_filters(system, filters).pick_file(), sender, ctx);
         }

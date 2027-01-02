@@ -47,6 +47,9 @@ mod documentation_tests;
 /// Entries in the menus that every program has.
 #[path = "shell_entries_tests.rs"]
 mod entries_tests;
+/// Files that modules open.
+#[path = "shell_files_tests.rs"]
+mod files_tests;
 /// Layouts with names.
 #[path = "shell_layouts_tests.rs"]
 mod layouts_tests;
@@ -257,6 +260,13 @@ impl Window {
         for _ in 0..3 {
             self.frame(vec![]);
         }
+    }
+
+    /// What a menu or a shortcut does.
+    fn run(&mut self, action: &Action) {
+        let ctx = self.ctx.clone();
+        self.shell.run(&ctx, action, None);
+        self.frame(vec![]);
     }
 
     /// Makes a note by way of the menus.
@@ -1880,11 +1890,9 @@ struct Desktop {
 impl Desktop {
     /// What eframe does before each frame.
     fn follow(&self, window: &mut Window) {
-        window.shell.follow_file_dialogs(|dialog| {
+        window.shell.follow_file_dialogs(|_, content| {
             let (sender, receiver) = mpsc::channel();
-            self.opened
-                .borrow_mut()
-                .push((dialog.content.clone(), sender));
+            self.opened.borrow_mut().push((content.clone(), sender));
             let closed = Rc::clone(&self.closed);
             let close = move || closed.set(closed.get() + 1);
             FileDialog::new(receiver, Some(Box::new(close)))
@@ -2360,7 +2368,7 @@ fn window_with_two_modified_notes() -> Window {
     let mut window = window_with_modified_note(None);
     window.key(Key::N, Modifiers::COMMAND);
     window.type_text("second");
-    window.key(Key::O, Modifiers::COMMAND);
+    window.command("notes.open");
     window.click(EDITOR);
     window.key(Key::End, Modifiers::COMMAND);
     window.type_text("!");
@@ -2826,8 +2834,9 @@ fn keyboard____note_written_saved_and_found____without_the_mouse() {
     window.type_text("apples");
     window.key(Key::N, Modifiers::COMMAND);
     window.type_text("pears");
-    window.key(Key::O, Modifiers::COMMAND);
-    window.frame(vec![]);
+    window.key(Key::P, FIND_COMMAND);
+    window.type_text("open note");
+    press(&mut window, &[Key::Enter]);
     window.frame(vec![]);
     window.key(Key::End, Modifiers::COMMAND);
     window.type_text(" and plums");

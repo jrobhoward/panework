@@ -190,7 +190,7 @@ Rules:
   and `Shift+`. Anything else makes the manifest invalid. Alt is left out, since AltGr types characters on many
   keyboards, and is Ctrl and Alt on Windows.
 - Some shortcuts can't be had. Text fields need the letters A, C, H, K, U, V, W, X, Y and Z, with and without Shift. The
-  shell or the system needs `Mod+Q`, `Mod+F4`, `Mod+0`, `Mod+Shift+P`, `F11`, and `F1`, `F6` and `F10` with and without Shift. The
+  shell or the system needs `Mod+O`, `Mod+Q`, `Mod+F4`, `Mod+0`, `Mod+Shift+P`, `F11`, and `F1`, `F6` and `F10` with and without Shift. The
   standard commands of section 5.6 need `Mod+S` and `Mod+F`. If two commands want the same one, the first keeps it, unless
   the user chooses the other one in `Tools/Modules…`. In all these cases the command works without a shortcut, and the Problems menu says why.
 - The shell takes shortcuts out of the input before a panel sees it. While the shell asks whether to save, they do
@@ -1400,7 +1400,7 @@ and says why. A person looks at all modules with high contrast.
 **First part: a text editor**
 - [x] The manifest says which kinds of files a module opens, by the end of their names. A new message tells the module to
       open one. Modules from before refuse it, but they don't ask for files either.
-- [ ] `File/Open…` in the shell, with the system's dialog, and a submenu with recent files. If several modules open a kind
+- [x] `File/Open…` in the shell, with the system's dialog, and a submenu with recent files. If several modules open a kind
       of file, one that names it goes before one that opens all.
 - [ ] `File/Save as…` is a standard command, in version 1.1 of `shell.commands`.
 - [ ] A module `editor`, with a tab for each file. Line numbers, the current line, and a search in the file. It keeps
