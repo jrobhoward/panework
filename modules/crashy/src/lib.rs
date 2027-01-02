@@ -193,10 +193,10 @@ impl UiModule for Crashy {
             Some("slow") => return self.slow = !self.slow,
             Some("picture") => return self.show_picture = true,
             Some("later") => {
-                let host = host.clone();
+                let waker = host.waker();
                 thread::spawn(move || {
                     thread::sleep(Duration::from_millis(50));
-                    host.request_repaint();
+                    waker.wake();
                 });
                 return;
             }
@@ -305,12 +305,12 @@ impl UiModule for Crashy {
         match method {
             "later" => {
                 let (sender, receiver) = mpsc::channel();
-                let (request, host) = (request.to_owned(), host.clone());
+                let (request, waker) = (request.to_owned(), host.waker());
                 thread::spawn(move || {
                     thread::sleep(Duration::from_millis(50));
                     // Fails only if the module has failed meanwhile.
                     let _ = sender.send([b"done: ", &request[..]].concat());
-                    host.request_repaint();
+                    waker.wake();
                 });
                 self.working.push((receiver, reply));
             }
@@ -435,7 +435,7 @@ impl Crashy {
         };
         self.tasks.push(work.task);
         self.work.push(work.clone());
-        let host = host.clone();
+        let waker = host.waker();
         thread::spawn(move || {
             for step in 1..=STEPS {
                 thread::sleep(STEP);
@@ -443,10 +443,10 @@ impl Crashy {
                     break;
                 }
                 work.steps.store(step, Ordering::Release);
-                host.request_repaint();
+                waker.wake();
             }
             work.is_over.store(true, Ordering::Release);
-            host.request_repaint();
+            waker.wake();
         });
         Ok(b"working".to_vec())
     }

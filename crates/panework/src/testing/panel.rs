@@ -200,8 +200,8 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
     /// Draws the panel once more without a reason, and checks that it shows the same as before.
     ///
     /// Otherwise the user would see something old, until something else happens. The module has to call
-    /// `request_repaint` of egui or [`Host::request_repaint`](crate::Host::request_repaint) after the last change. This
-    /// compares texts and what is known of widgets, but neither lines nor colours.
+    /// `request_repaint` of egui or [`Waker::wake`](crate::Waker::wake) after the last change. This compares texts and
+    /// what is known of widgets, but neither lines nor colours.
     ///
     /// # Panics
     ///

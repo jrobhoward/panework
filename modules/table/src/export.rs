@@ -9,7 +9,7 @@ use std::thread;
 use historian_data::{MAX_POINTS, Message, SERVICE, VALUES, Values, ValuesRequest, View};
 use jiff::tz::TimeZone;
 use panework::status_line::NoticeLevel;
-use panework::{CallError, Host, RequestId, ServiceError, dialogs};
+use panework::{CallError, Host, RequestId, ServiceError, Waker, dialogs};
 
 use crate::rows::Rows;
 
@@ -81,7 +81,7 @@ impl Export {
                 request,
                 path,
             } if asked == id => match answer {
-                Ok(answer) => *self = write(answer, request, path, host.clone()),
+                Ok(answer) => *self = write(answer, request, path, host.waker()),
                 Err(error) => failed(host, &error.to_string()),
             },
             other => *self = other,
@@ -125,12 +125,12 @@ fn read(view: &View, path: PathBuf, host: &Host) -> Result<Export, CallError> {
 }
 
 /// Writes the file on a thread, since it can have a million values.
-fn write(answer: Vec<u8>, request: ValuesRequest, path: PathBuf, host: Host) -> Export {
+fn write(answer: Vec<u8>, request: ValuesRequest, path: PathBuf, waker: Waker) -> Export {
     let (sender, result) = mpsc::channel();
     let target = path.clone();
     thread::spawn(move || {
         // Dropped last, also after a panic, when the channel is closed already.
-        let _wake = Wake(host);
+        let _wake = Wake(waker);
         let result = write_file(&answer, &request, &target);
         // Fails only if the module is gone.
         let _ = sender.send(result);
@@ -139,11 +139,11 @@ fn write(answer: Vec<u8>, request: ValuesRequest, path: PathBuf, host: Host) -> 
     Export::Writing { result, path }
 }
 
-struct Wake(Host);
+struct Wake(Waker);
 
 impl Drop for Wake {
     fn drop(&mut self) {
-        self.0.request_repaint();
+        self.0.wake();
     }
 }
 

@@ -27,7 +27,7 @@
 - The first frame of a panel that uses the GPU holds up the window while it sets that up.
 - What a service returns can be one frame out of date in the modules that use it.
 - A panel shows old content if something other than input changes it, such as a thread or a file, and its
-  module does not call `Host::request_repaint`.
+  module does not call `Waker::wake`.
 - A service call that hangs freezes the shell, like any other code of a module. Services that need time can answer
   later, but nothing makes them do so.
 - A request to a service can't be taken back. The answer comes all the same, and the caller has to ignore it. This also
@@ -169,7 +169,7 @@
   the selection for middle-click paste.
 - Moving the text cursor within a panel does not interrupt an input method's unfinished text.
 - A repaint requested on a clone of a module's egui context, from another thread, does not wake the
-  shell. `Host::request_repaint` does.
+  shell. `Waker::wake` does.
 - On macOS, Cmd+Q probably ends the shell without asking about changes that are not saved. winit's menu ends the program
   directly. This comes from reading its code, and was not tried. Closing the window asks.
 - If the window is minimized when it is told to close, the question waits in it unseen until the window is shown.

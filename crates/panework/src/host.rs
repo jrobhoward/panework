@@ -8,23 +8,30 @@ use pw_abi::message::{
 use pw_abi::{HostApi, encode, status};
 
 use crate::egui::Rect;
-use crate::{CallError, DropZone, ServiceError, drag};
+use crate::{CallError, DropZone, ServiceError, Waker, drag};
 
 /// Tells the requests of a module apart. See [`Host::request_service`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RequestId(pub(crate) u64);
 
-/// The shell, as seen by a module. Cheap to clone, and can be moved to other threads.
+/// The shell, as seen by a module. Cheap to clone.
+///
+/// It stays on the shell's UI thread. For other threads, there is [`Host::waker`]:
+///
+/// ```compile_fail
+/// fn send<T: Send>() {}
+/// send::<panework::Host>();
+/// ```
+///
+/// ```
+/// fn send<T: Send + Sync>() {}
+/// send::<panework::Waker>();
+/// ```
 #[derive(Debug, Clone)]
 pub struct Host {
+    /// Has a pointer, so the compiler keeps it from moving to other threads.
     api: HostApi,
 }
-
-// SAFETY: `ctx` is never dereferenced here, only handed back to the host, which keeps it valid until
-// the process exits. `request_repaint` may be called on any thread by contract.
-unsafe impl Send for Host {}
-// SAFETY: as above. There is no interior state.
-unsafe impl Sync for Host {}
 
 impl Host {
     pub(crate) fn new(api: HostApi) -> Self {
@@ -291,12 +298,9 @@ impl Host {
         check(code)
     }
 
-    /// Asks the shell to draw the module's panels again soon, and to call
-    /// [`UiModule::woken`](crate::UiModule::woken). Can be called on any thread.
-    pub fn request_repaint(&self) {
-        // SAFETY: the table came from the host through `ATTACH`, so the function and `ctx` are valid
-        // until the process exits, and this function may be called on any thread.
-        unsafe { (self.api.request_repaint)(self.api.ctx) }
+    /// What another thread needs to wake this module, for example when it is done. See [`Waker`].
+    pub fn waker(&self) -> Waker {
+        Waker::new(&self.api)
     }
 }
 
@@ -314,10 +318,10 @@ fn check(code: i32) -> Result<(), CallError> {
         status::OK => Ok(()),
         status::NOT_FOUND => Err(CallError::NotFound),
         status::BUSY => Err(CallError::Busy),
-        status::WRONG_THREAD => Err(CallError::WrongThread),
         status::PROVIDER_FAILED => Err(CallError::ProviderFailed),
         status::NOT_SELECTED => Err(CallError::NotSelected),
         status::UNAVAILABLE => Err(CallError::Unavailable),
+        // Also `WRONG_THREAD`, since a `Host` can't leave its thread.
         _ => Err(CallError::Internal),
     }
 }

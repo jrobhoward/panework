@@ -10,9 +10,6 @@ pub enum CallError {
     /// The other module is already running, further up the call stack.
     #[error("busy")]
     Busy,
-    /// The call did not come from the shell's UI thread.
-    #[error("called on the wrong thread")]
-    WrongThread,
     /// The other module could not be loaded, has failed, or refused the request.
     #[error("the other module failed")]
     ProviderFailed,

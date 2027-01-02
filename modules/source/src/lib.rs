@@ -283,8 +283,8 @@ impl Source {
 
     fn worker(&mut self, password: Option<String>, host: &Host) -> &Worker {
         self.worker.get_or_insert_with(|| {
-            let host = host.clone();
-            let wake = move || host.request_repaint();
+            let waker = host.waker();
+            let wake = move || waker.wake();
             let (keychain, live) = (Arc::clone(&self.keychain), Arc::clone(&self.live));
             Worker::new(&self.settings, password, keychain, live, wake)
         })
@@ -294,8 +294,8 @@ impl Source {
     fn follow_node(&mut self, host: &Host) {
         let settings = &self.settings.bulkhead;
         if settings.enabled && self.follower.is_none() {
-            let host = host.clone();
-            let wake = move || host.request_repaint();
+            let waker = host.waker();
+            let wake = move || waker.wake();
             self.follower = Some(Follower::new(settings, Arc::clone(&self.live), wake));
             self.node = Some(Connection::Connecting);
         }
@@ -309,8 +309,8 @@ impl Source {
             return Err(ServiceError::new(problem));
         }
         Ok(self.watch.get_or_insert_with(|| {
-            let host = host.clone();
-            Watch::new(settings, move || host.request_repaint())
+            let waker = host.waker();
+            Watch::new(settings, move || waker.wake())
         }))
     }
 

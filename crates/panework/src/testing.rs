@@ -199,7 +199,7 @@ impl<M: UiModule> Harness<M> {
     }
 
     /// Goes on until `is_done` returns true, for modules with threads. The module is told if one of them has called
-    /// [`Host::request_repaint`].
+    /// [`Waker::wake`](crate::Waker::wake).
     ///
     /// # Panics
     ///

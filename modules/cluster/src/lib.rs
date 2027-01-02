@@ -151,8 +151,8 @@ impl Module {
             match contacts::read(&self.settings.contacts) {
                 Ok(contacts) => {
                     let nodes = contacts.nodes.iter().map(watch::unknown).collect();
-                    let host = host.clone();
-                    self.watch = Some(Watch::new(contacts, move || host.request_repaint()));
+                    let waker = host.waker();
+                    self.watch = Some(Watch::new(contacts, move || waker.wake()));
                     Cluster {
                         nodes,
                         ..Cluster::default()

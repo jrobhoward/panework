@@ -153,11 +153,11 @@ impl UiModule for Module {
             return reply.send(self.service(service, method, request, host));
         }
         let (sender, receiver) = mpsc::channel();
-        let host = host.clone();
+        let waker = host.waker();
         self.work = Some((reply, receiver));
         thread::spawn(move || {
             sender.send(b"done".to_vec()).unwrap();
-            host.request_repaint();
+            waker.wake();
         });
     }
 

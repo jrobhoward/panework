@@ -121,7 +121,7 @@ fn calls____refused____return_the_reason() {
     let reasons = [
         (status::NOT_FOUND, CallError::NotFound),
         (status::BUSY, CallError::Busy),
-        (status::WRONG_THREAD, CallError::WrongThread),
+        (status::WRONG_THREAD, CallError::Internal),
         (status::PROVIDER_FAILED, CallError::ProviderFailed),
         (status::INTERNAL, CallError::Internal),
         (status::NOT_SELECTED, CallError::NotSelected),

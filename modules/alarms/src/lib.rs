@@ -179,11 +179,11 @@ impl Alarms {
             && !self.is_waiting
         {
             self.is_waiting = true;
-            let host = host.clone();
+            let waker = host.waker();
             // The shell wakes a module only if a thread asks for it.
             thread::spawn(move || {
                 thread::sleep(time);
-                host.request_repaint();
+                waker.wake();
             });
         }
     }

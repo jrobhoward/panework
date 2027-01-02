@@ -369,12 +369,8 @@ fn panel____changed_by_a_thread____is_drawn_again_only_if_asked_for() {
     test.panel("test.main").check_current();
     test.module.count.store(2, Ordering::Release);
 
-    let host = test.host.clone();
-    let refused = thread::spawn(move || {
-        host.request_repaint();
-        host.open_panel("test.copy")
-    });
-    assert_eq!(refused.join().unwrap(), Err(CallError::WrongThread));
+    let waker = test.host.waker();
+    thread::spawn(move || waker.wake()).join().unwrap();
     test.settle();
     let panel = test.panel("test.main");
     assert!(panel.shows("2 of others") && panel.shows("woken"));

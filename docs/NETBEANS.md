@@ -86,7 +86,7 @@ after phase 20.
 | Services between modules (Lookup) | 8 | Yes, with versions | **Have** |
 | Shared selection | 7 | Yes, one for the whole shell | **Have** |
 | Drag and drop between modules | not counted | Yes | **Have** |
-| Work in the background | 7 | A module can use threads and call `request_repaint`. `source` and `cluster` do | **Module** |
+| Work in the background | 7 | A module can use threads, which wake it when they are done. `source` and `cluster` do | **Module** |
 | Trees and tables (Nodes and Explorer, over 70,000 lines) | 8 | `tags` has a tree with `egui_ltreeview`, and `table` uses `egui_table` | **Module** |
 | Properties window that shows whatever is selected | 7 | Yes, with pages from several modules | **Have**, 20 |
 | Opening files by type (`File/Open` finds the module) | 5 | No | **Later** |

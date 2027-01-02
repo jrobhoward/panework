@@ -1238,7 +1238,7 @@ modules. **In the contract:** nothing changes, neither `abi` nor the bytes of an
 work with the new ones and with the shell, in both directions. Their source has to be adapted.
 
 - [x] `DynModule` goes away. `UiModule` no longer asks for `Default`, only `export_module!` does.
-- [ ] `Host` stays on the UI thread, which the compiler checks. Other threads get a `Waker`, which can do one thing: wake
+- [x] `Host` stays on the UI thread, which the compiler checks. Other threads get a `Waker`, which can do one thing: wake
       the module.
 - [ ] A new crate, `pw-service`, describes a method of a service with the types of its request and its answer. It does not
       know egui, so that the crates in `libs/` can use it. The SDK passes it on to modules.

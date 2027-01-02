@@ -54,6 +54,7 @@ mod version;
 #[cfg(all(feature = "egui-038", not(feature = "egui-035")))]
 #[path = "v038.rs"]
 mod version;
+mod waker;
 
 #[cfg(all(feature = "egui-035", feature = "egui-038"))]
 compile_error!(
@@ -75,6 +76,7 @@ pub use host::{Host, RequestId};
 pub use plugin::ModulePlugin;
 pub use pw_abi::message::{SelectionItem, kind};
 pub use reply::Reply;
+pub use waker::Waker;
 #[cfg(feature = "wgpu")]
 pub use wgpu_31 as wgpu;
 
@@ -98,9 +100,8 @@ pub trait UiModule: 'static {
     ///
     /// The shell shows the last frame again until there is a reason to draw: input for one of the module's
     /// panels, a repaint that egui asked for, or a call of another method of this trait. If something else
-    /// changes what the panel shows, such as a thread that finishes or a file on disk, call
-    /// [`Host::request_repaint`]. A repaint requested through a clone of the egui context, outside this
-    /// method, does not reach the shell.
+    /// changes what the panel shows, such as a thread that finishes or a file on disk, call [`Waker::wake`]. A
+    /// repaint requested through a clone of the egui context, outside this method, does not reach the shell.
     fn ui(&mut self, panel_id: &str, ui: &mut egui::Ui, host: &Host);
 
     /// Runs a command from the module's manifest. By default, nothing happens.
@@ -131,7 +132,7 @@ pub trait UiModule: 'static {
 
     /// Answers a request that another module made with [`Host::request_service`]. Unlike in
     /// [`UiModule::service`], the answer can come later: keep `reply` until it is there, for example while a
-    /// thread is working on it. When the thread is done, it calls [`Host::request_repaint`], and
+    /// thread is working on it. When the thread is done, it calls [`Waker::wake`], and
     /// [`UiModule::woken`] is the place to send the answer.
     ///
     /// By default, [`UiModule::service`] answers at once.
@@ -146,13 +147,13 @@ pub trait UiModule: 'static {
     /// them.
     fn answered(&mut self, _id: RequestId, _answer: Result<Vec<u8>, ServiceError>, _host: &Host) {}
 
-    /// Something in this module has called [`Host::request_repaint`], for example a thread that is done. This
+    /// Something in this module has called [`Waker::wake`], for example a thread that is done. This
     /// comes even if none of the module's panels can be seen. By default, nothing happens.
     ///
     /// It also comes once after the module was loaded, if its manifest has `"start": true`. That is the place to start
     /// what the module watches, since nobody may ever use one of its panels.
     ///
-    /// Several calls can lead to only one of this. Calling [`Host::request_repaint`] in here leads to the next
+    /// Several calls can lead to only one of this. Calling [`Waker::wake`] in here leads to the next
     /// one, so don't do that each time.
     fn woken(&mut self, _host: &Host) {}
 

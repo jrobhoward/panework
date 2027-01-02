@@ -20,9 +20,8 @@ pub fn was_cancelled(answer: Result<Vec<u8>, ServiceError>) -> Result<bool, Serv
 
 /// The status line of the shell. The manifest has to list `shell.status`, version `^1`, in `requires`.
 ///
-/// Like all calls apart from [`Host::request_repaint`], these are for the UI thread. A thread that works on a task
-/// keeps how far it is, and calls [`Host::request_repaint`]. [`UiModule::woken`](crate::UiModule::woken) is the place
-/// to pass that on.
+/// A [`Host`] can't leave the UI thread. So a thread that works on a task keeps how far it is, and calls
+/// [`Waker::wake`](crate::Waker::wake). [`UiModule::woken`](crate::UiModule::woken) is the place to pass that on.
 impl Host {
     /// Sets the text of the status line, in one line of up to 200 characters. All modules share it, and the last one
     /// wins. An empty text takes away the one of this module, but not that of another one.
