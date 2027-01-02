@@ -94,7 +94,8 @@ Notable changes to panework. The format follows
   be seen. Files are written completely or not at all, keep the line ends of Windows, and are open again after a restart.
   If another program changes a file, the editor shows the new text. If there are changes that are not saved, the user
   chooses, and saving asks first. `Edit/Find` searches in the file. A page in the options has the size of the text, the
-  width of a tab, and the keys of Vim, with visual mode, searching, `:w` and `:q`.
+  width of a tab, and the keys of Vim, with visual mode, searching, `:w` and `:q`. Comments, texts and
+  keywords have colours in 21 kinds of files, such as Rust, TOML, Markdown, Python and C.
 - `Edit` has Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same.
 - `File/New` is a submenu at the top of the menu, with what modules can make: a note or a chart.
 - `View` has Larger, Smaller and Normal size, and Full screen with F11. No module can have that key any more.

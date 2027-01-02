@@ -83,6 +83,19 @@ fn is_modified____back_at_what_was_saved____is_false_again() {
     assert!(buffer.is_modified());
 }
 
+#[test]
+fn take_changed____several_changes____is_the_first_line() {
+    let mut buffer = Buffer::new("a\nb\nc");
+    assert_eq!(buffer.take_changed(), Some(0));
+    assert_eq!(buffer.take_changed(), None);
+
+    buffer.replace(at(2, 0)..at(2, 0), "x");
+    buffer.replace(at(1, 0)..at(1, 0), "x");
+    buffer.replace(at(2, 0)..at(2, 0), "x");
+
+    assert_eq!(buffer.take_changed(), Some(1));
+}
+
 proptest! {
     /// The same changes to a `String` are the model.
     #[test]

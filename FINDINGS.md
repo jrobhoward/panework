@@ -542,15 +542,23 @@ Found while phase 21 was built, on the Linux computer, in a release build where 
 
 ### A large file
 Measured on 2027-01-01 on the Linux computer above, with the release build of `editor` and a file of 100,000 lines. Time
-for one frame of the panel in ms, 3000 frames each. Three runs differ by at most 0.01 ms at the median and at p99:
+for one frame of the panel in ms, 3000 frames each. Where three runs differ, both ends
+are given:
 
 | The user | Median | p99 | Longest |
 |---|---|---|---|
-| moves the pointer | 0.16 | 0.17 | 0.18 to 0.26 |
-| scrolls with the wheel | 0.21 | 0.22 | 0.68 to 0.69 |
-| types a letter every fourth frame | 0.10 | 0.21 to 0.22 | 0.72 to 0.98 |
+| moves the pointer | 0.20 | 0.21 | 0.24 to 0.29 |
+| scrolls with the wheel | 0.26 | 0.27 | 0.80 to 0.84 |
+| types a letter every fourth frame | 0.13 | 0.25 to 0.26 | 0.85 to 0.92 |
+| changes the first line, then goes to the end, every 20 frames | 0.65 to 0.71 | 1.70 to 1.71 | 1.74 to 2.20 |
 
-Opening the file takes 11 ms until the module has the text. `cargo xtask measure` repeats this.
+Opening the file takes 12 ms until the module has the text. `cargo xtask measure` repeats this.
+
+**What the colours cost.** Without them, the first three took 0.16, 0.21 and 0.10 ms at the median. For the colours of a
+line, all lines before it have to be read, since a comment can begin in any of them. The editor remembers what goes on from
+each line to the next, and reads again only from the first changed line on. The last row is the worst case. When all was
+read in up to 20,000 lines per frame, it took 7.7 ms at p99. Now a frame reads 96 KiB at most, and the colours follow in
+the next frames.
 
 ## Input methods and several monitors
 

@@ -17,6 +17,7 @@ use crate::buffer::Pos;
 use crate::columns::{self, Cell};
 use crate::keys;
 use crate::search::Search;
+use crate::syntax::{self, Part, Syntax, Token};
 use crate::text::{Step, Text};
 use crate::vim::{self, Register, Vim, Wish};
 
@@ -193,7 +194,18 @@ impl Page<'_> {
     }
 
     fn layout(&self, text: &str, color: Color32) -> Arc<Galley> {
-        layout(&self.painter, text, self.font, color)
+        layout(&self.painter, [(text, color)], self.font)
+    }
+
+    fn pieces(&self, ui: &Ui, piece: &Piece, usual: Color32) -> Arc<Galley> {
+        let mut start = 0;
+        let parts = piece.parts.iter().map(|(end, token)| {
+            let text = &piece.text[start..*end];
+            start = *end;
+            let color = token.map_or(usual, |token| token.color(ui.visuals()));
+            (text, color)
+        });
+        layout(&self.painter, parts, self.font)
     }
 }
 
@@ -215,6 +227,7 @@ impl View {
         text: &mut Text,
         look: Look<'_>,
         mut keys: Keys<'_>,
+        syntax: &mut Syntax,
     ) {
         let font = look.font;
         let grid = Grid::new(ui, font);
@@ -256,7 +269,7 @@ impl View {
             scroll = scroll.scroll_offset(self.offset);
         }
         let output = scroll.show_viewport(&mut inner, |ui, visible| {
-            let response = self.contents(ui, visible, id, text, style);
+            let response = self.contents(ui, visible, id, text, style, syntax);
             (response, place.min - ui.max_rect().min)
         });
         let (response, painted) = output.inner;
@@ -328,6 +341,7 @@ impl View {
         id: Id,
         text: &mut Text,
         style: Style<'_>,
+        syntax: &mut Syntax,
     ) -> Response {
         let Style { look, grid, block } = style;
         let origin = ui.max_rect().min;
@@ -365,13 +379,20 @@ impl View {
         };
         let end = (last + 1).min(text.buffer().lines().len());
         Self::selection(ui, &page, text, first..end);
-        let color = ui.visuals().text_color();
+        let color = syntax::usual(ui.visuals());
+        syntax.follow(text);
+        if !syntax.reach(text.buffer(), end.saturating_sub(1)) {
+            // The colours come a little later. Until then, the text is there without them.
+            ui.ctx().request_repaint();
+        }
         for line in first..end {
             if let Some(search) = look.marked {
                 Self::marks(ui, &page, text, line, search);
             }
-            for piece in pieces(text.buffer().line(line), text.tab(), columns.clone()) {
-                let galley = page.layout(&piece.text, color);
+            let parts = syntax.parts(text.buffer(), line);
+            let content = text.buffer().line(line);
+            for piece in pieces(content, text.tab(), columns.clone(), &parts) {
+                let galley = page.pieces(ui, &piece, color);
                 page.painter
                     .galley(page.place(line, piece.column), galley, color);
             }
@@ -696,20 +717,26 @@ impl View {
 struct Piece {
     column: usize,
     text: String,
+    /// Where each part with a colour ends in `text`. The last one ends with it.
+    parts: Vec<(usize, Option<Token>)>,
 }
 
 /// The parts of a line in some columns. A tab ends a part. Characters with two columns have one of their own, since the
 /// font can have another width for them.
-fn pieces(line: &str, tab: usize, columns: Range<usize>) -> Vec<Piece> {
+fn pieces(line: &str, tab: usize, columns: Range<usize>, parts: &[Part]) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = Vec::new();
     let mut end = None;
+    let mut parts = parts.iter().peekable();
     for cell in columns::cells_in(line, tab, columns) {
         let Cell {
             text,
+            byte,
             column,
             width,
-            ..
         } = cell;
+        while parts.next_if(|(range, _)| range.end <= byte).is_some() {}
+        let part = parts.peek().filter(|(range, _)| range.contains(&byte));
+        let token = part.map(|(_, token)| *token);
         if text == "\t" {
             end = None;
             continue;
@@ -721,10 +748,18 @@ fn pieces(line: &str, tab: usize, columns: Range<usize>) -> Vec<Piece> {
             text
         };
         match pieces.last_mut() {
-            Some(piece) if width == 1 && end == Some(column) => piece.text.push_str(text),
+            Some(piece) if width == 1 && end == Some(column) => {
+                piece.text.push_str(text);
+                let end = piece.text.len();
+                match piece.parts.last_mut() {
+                    Some(last) if last.1 == token => last.0 = end,
+                    _ => piece.parts.push((end, token)),
+                }
+            }
             _ => pieces.push(Piece {
                 column,
                 text: text.to_owned(),
+                parts: vec![(text.len(), token)],
             }),
         }
         end = (width == 1).then_some(column + width);
@@ -732,10 +767,19 @@ fn pieces(line: &str, tab: usize, columns: Range<usize>) -> Vec<Piece> {
     pieces
 }
 
-fn layout(painter: &Painter, text: &str, font: &FontId, color: Color32) -> Arc<Galley> {
-    let mut job =
-        LayoutJob::single_section(text.to_owned(), TextFormat::simple(font.clone(), color));
-    job.break_on_newline = false;
+/// Texts after each other, each with a colour.
+fn layout<'a>(
+    painter: &Painter,
+    texts: impl IntoIterator<Item = (&'a str, Color32)>,
+    font: &FontId,
+) -> Arc<Galley> {
+    let mut job = LayoutJob {
+        break_on_newline: false,
+        ..LayoutJob::default()
+    };
+    for (text, color) in texts {
+        job.append(text, 0.0, TextFormat::simple(font.clone(), color));
+    }
     painter.layout_job(job)
 }
 

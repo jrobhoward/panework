@@ -23,6 +23,12 @@ Files have to be in UTF-8, and smaller than 64 MiB. Line ends as on Windows stay
 `Enter` or `F3` goes to the next one, and with `Shift` to the one before. `Escape` closes the line, and `F3` still works
 then. Capital letters count only if there is one in the field. A match is always within one line of the text.
 
+## Colours
+
+Comments, texts, numbers, keywords, types and names have colours of their own, in these kinds of files: Rust, TOML, INI, JSON,
+YAML, Markdown, HTML, XML, Python, shell, C, C++, C#, Java, Kotlin, Swift, JavaScript, TypeScript, Go, SQL, CSS, Make, CMake,
+Docker, Lua, WGSL and GLSL. The end of the file's name decides, such as `.rs`. They follow light and dark of the program.
+
 ## Options
 
 `Tools/Options…` has a page for the editor with the size of the text, the width of a tab and the keys of Vim. They count

@@ -17,8 +17,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use egui::epaint::Primitive;
 use egui::{
-    Context, Event, Modifiers, MouseWheelSource, MouseWheelUnit, Pos2, RawInput, Rect, TouchPhase,
-    UiBuilder, pos2, vec2,
+    Context, Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, Pos2, RawInput, Rect,
+    TouchPhase, UiBuilder, pos2, vec2,
 };
 use pw_host::{Catalogue, Panel, StateDir, Trust};
 use pw_testing::{ModulesDir, button, click};
@@ -227,6 +227,24 @@ fn editor(bundles: &Path) -> Result<()> {
     if before == scrolled || scrolled == window.picture {
         return Err("the text in the editor did not change".into());
     }
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::CTRL | Modifiers::COMMAND,
+    };
+    // For the colours at the end, all lines have to be read again.
+    row(
+        &format!("{name}, a change at the start, then to the end"),
+        &mut window,
+        &mut panels,
+        |frame| match frame % 20 {
+            0 => vec![key(Key::Home), Event::Text("a".to_owned())],
+            10 => vec![key(Key::End)],
+            _ => vec![pointer(frame)],
+        },
+    )?;
     eprintln!("Opening the file with 100,000 lines took {opened:.0} ms.");
     Ok(())
 }

@@ -93,6 +93,11 @@ impl Text {
         &self.buffer
     }
 
+    /// The first line that has changed since the last call.
+    pub(crate) fn take_changed(&mut self) -> Option<usize> {
+        self.buffer.take_changed()
+    }
+
     pub(crate) fn set_saved(&mut self) {
         self.buffer.set_saved();
         self.last = Last::Other;

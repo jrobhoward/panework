@@ -31,6 +31,8 @@ pub(crate) struct Buffer {
     /// How many steps were done when the text was saved. `None` if there is no way back to that.
     saved: Option<usize>,
     version: u64,
+    /// The first line that has changed since [`Buffer::take_changed`].
+    changed: Option<usize>,
 }
 
 /// Changes that are taken back together.
@@ -52,6 +54,7 @@ impl Buffer {
             is_open: false,
             saved: Some(0),
             version: 0,
+            changed: Some(0),
         }
     }
 
@@ -92,6 +95,11 @@ impl Buffer {
     /// Has another value after each change.
     pub(crate) fn version(&self) -> u64 {
         self.version
+    }
+
+    /// The first line that has changed since the last call.
+    pub(crate) fn take_changed(&mut self) -> Option<usize> {
+        self.changed.take()
     }
 
     pub(crate) fn slice(&self, range: Range<Pos>) -> String {
@@ -198,6 +206,7 @@ impl Buffer {
     fn splice(&mut self, range: Range<Pos>, text: &str) -> Pos {
         let Range { start, end } = range;
         self.version += 1;
+        self.changed = Some(self.changed.map_or(start.line, |line| line.min(start.line)));
         if start.line == end.line && !text.contains('\n') {
             if let Some(line) = self.lines.get_mut(start.line) {
                 line.replace_range(start.byte..end.byte, text);

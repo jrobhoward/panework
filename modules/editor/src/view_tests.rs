@@ -1,5 +1,7 @@
 #![allow(non_snake_case)]
 
+use std::path::Path;
+
 use panework::egui::{
     CentralPanel, Context, FontDefinitions, Frame, FullOutput, MouseWheelSource, MouseWheelUnit,
     OutputCommand, PointerButton, RawInput, Shape, TouchPhase,
@@ -25,6 +27,7 @@ struct Window {
     /// `None` for the usual keys.
     vim: Option<Vim>,
     register: Register,
+    syntax: Syntax,
     font: FontId,
     grid: Grid,
     time: f64,
@@ -42,6 +45,7 @@ impl Window {
             text: Text::new(text, INDENT),
             vim: None,
             register: Register::default(),
+            syntax: Syntax::default(),
             font: FontId::monospace(13.0),
             grid: Grid {
                 width: 0.0,
@@ -72,6 +76,7 @@ impl Window {
             text,
             vim,
             register,
+            syntax,
             font,
             ..
         } = self;
@@ -81,7 +86,7 @@ impl Window {
                     Some(vim) => Keys::Vim(vim, register),
                     None => Keys::Usual,
                 };
-                view.show(ui, text, Look { font, marked: None }, keys);
+                view.show(ui, text, Look { font, marked: None }, keys, syntax);
             });
         });
         self.output.textures_delta.clear();
@@ -192,7 +197,7 @@ fn grid____long_line____characters_are_where_the_columns_are() {
     let grid = window.grid;
 
     let painter = window.ctx.debug_painter();
-    let galley = layout(&painter, &text, &window.font, Color32::WHITE);
+    let galley = layout(&painter, [(text.as_str(), Color32::WHITE)], &window.font);
 
     let glyphs = galley.rows[0].glyphs.iter().enumerate();
     for (column, glyph) in glyphs {
@@ -368,6 +373,42 @@ fn wheel____turned____scrolls_without_the_cursor() {
     assert_eq!(window.cursor(), (0, 0));
 }
 
+#[test]
+fn colours____name_of_the_file____decides_which_are_painted() {
+    let mut window = Window::new("let a = 1;");
+    let colors = |window: &Window| -> Vec<(String, Color32)> {
+        let texts = window.output.shapes.iter().filter_map(|clipped| {
+            let Shape::Text(text) = &clipped.shape else {
+                return None;
+            };
+            let job = &text.galley.job;
+            let parts = job.sections.iter().map(|section| {
+                let Range { start, end } = section.byte_range;
+                (job.text[start.0..end.0].to_owned(), section.format.color)
+            });
+            job.text.starts_with("let").then(|| parts.collect())
+        });
+        texts.flat_map(|parts: Vec<_>| parts).collect()
+    };
+    let visuals = window.ctx.global_style().visuals.clone();
+    let usual = syntax::usual(&visuals);
+    assert_eq!(colors(&window), [("let a = 1;".to_owned(), usual)]);
+
+    window.syntax.set_path(Some(Path::new("a.rs")));
+    window.frames(1);
+
+    let expected = [
+        ("let", Token::Keyword.color(&visuals)),
+        (" a = ", usual),
+        ("1", Token::Value.color(&visuals)),
+        (";", usual),
+    ];
+    assert_eq!(
+        colors(&window),
+        expected.map(|(text, color)| (text.to_owned(), color))
+    );
+}
+
 /// Distances between the lines of [`lines`] and their numbers.
 fn distances(window: &Window) -> Vec<f32> {
     let painted = window.painted();
@@ -474,7 +515,7 @@ fn pieces____each_line____are_where_they_belong(
     #[case] line: &str,
     #[case] expected: &[(usize, &str)],
 ) {
-    let pieces = pieces(line, 4, 0..100);
+    let pieces = pieces(line, 4, 0..100, &[]);
 
     let pieces: Vec<(usize, &str)> = pieces
         .iter()
@@ -483,10 +524,27 @@ fn pieces____each_line____are_where_they_belong(
     assert_eq!(pieces, expected);
 }
 
+#[test]
+fn pieces____parts_with_colours____end_where_the_parts_end() {
+    let parts = [(0..3, Token::Keyword), (5..9, Token::Text)];
+
+    let pieces = pieces("let é\tab c", 4, 1..100, &parts);
+
+    let found: Vec<_> = pieces
+        .iter()
+        .map(|piece| (piece.text.as_str(), piece.parts.as_slice()))
+        .collect();
+    let expected: [(&str, &[_]); 2] = [
+        ("et é", &[(2, Some(Token::Keyword)), (5, None)]),
+        ("ab c", &[(2, Some(Token::Text)), (4, None)]),
+    ];
+    assert_eq!(found, expected);
+}
+
 proptest! {
     #[test]
     fn pieces____any_line____are_in_order(line: String, start in 0_usize..40, count in 0_usize..40) {
-        let pieces = pieces(&line, 4, start..start + count);
+        let pieces = pieces(&line, 4, start..start + count, &[]);
 
         prop_assert!(pieces.windows(2).all(|pair| pair[0].column < pair[1].column));
         prop_assert!(pieces.iter().all(|piece| piece.column < start + count));

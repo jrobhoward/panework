@@ -53,6 +53,9 @@
   as they were is not noticed.
 - With the keys of Vim, `editor` uses input methods, as for Japanese, only in insert mode. So nothing can be typed with one
   after `/`. Pasting works there. What is missing of Vim is in the documentation of the module.
+- The colours in `editor` come from a table for each language, and not from its grammar. Some things have none, or a wrong
+  one: functions, code within Markdown or HTML, `${…}` in texts, regular expressions, and `<<` in a shell. Lines longer than
+  2,000 bytes have colours only at their start. After a jump far into a large file, the colours come a moment later.
 - `editor` tells a screen reader only that there is a text, not what is in it.
 - `notes` writes a text file while the shell waits. On a slow network drive, that holds up the window.
 - Any module can run any command of another one, and read what a service returns. A service learns the ID of the module

@@ -1423,7 +1423,9 @@ and says why. A person looks at all modules with high contrast.
       `d c y` with a movement, `u`, visual mode, `/`, `:w` and `:q`. What they do is separate from egui, so that it can
       be tested without a panel. Objects such as `iw`, and `.`, came with them. A module could not close its tab, so
       `shell.commands` got the method `close_panel`.
-- [ ] Colours for the syntax of the usual languages, as one set for light and one for dark, as in `trend`.
+- [x] Colours for the syntax of the usual languages, as one set for light and one for dark, as in `trend`. A table in
+      `editor` says for each language what its comments, texts and keywords are. `syntect` and `tree-sitter` were not
+      needed.
 
 **Later:** rust-analyzer, as a program of its own that the module starts. Errors, going to a definition, and completion,
 each as a step of its own.

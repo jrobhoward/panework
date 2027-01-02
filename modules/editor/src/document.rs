@@ -8,6 +8,7 @@ use crate::buffer::Pos;
 use crate::file::{self, Format, Loaded, Stamp};
 use crate::find::{Find, Found};
 use crate::settings::Settings;
+use crate::syntax::Syntax;
 use crate::text::{Indent, Text};
 use crate::view::{Keys, Look, View};
 use crate::vim::{Register, Vim, Wish};
@@ -36,6 +37,7 @@ struct Open {
     find: Find,
     /// The keys of Vim, if the user wants them.
     vim: Option<Vim>,
+    syntax: Syntax,
     format: Format,
     /// How the file was when it was read or written. `None` if there was none.
     stamp: Option<Stamp>,
@@ -68,6 +70,7 @@ impl Open {
             view,
             find: Find::default(),
             vim: None,
+            syntax: Syntax::default(),
             format: loaded.format,
             stamp: Some(loaded.stamp),
             seen: Some(loaded.stamp),
@@ -95,6 +98,7 @@ impl Document {
             view: View::default(),
             find: Find::default(),
             vim: None,
+            syntax: Syntax::default(),
             format: Format::default(),
             stamp: None,
             seen: None,
@@ -320,7 +324,9 @@ impl Document {
                     Some(vim) => Keys::Vim(vim, register),
                     None => Keys::Usual,
                 };
-                open.view.show(ui, &mut open.text, look, keys);
+                open.syntax.set_path(path);
+                open.view
+                    .show(ui, &mut open.text, look, keys, &mut open.syntax);
             }
             Content::Failed(reason, cursor) => {
                 let path = self.path.as_deref().unwrap_or(Path::new(""));

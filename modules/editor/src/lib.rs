@@ -13,6 +13,7 @@ mod find;
 mod keys;
 mod search;
 mod settings;
+mod syntax;
 mod text;
 mod view;
 mod vim;
