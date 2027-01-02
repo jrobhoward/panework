@@ -66,6 +66,8 @@ pub(crate) enum Step {
     Close(&'static str),
     /// The user clicks into the middle of the panel `a.main` with the other button of the mouse.
     RightClick,
+    /// The user puts a finger on the same place, and lifts it after a second.
+    LongTouch,
     /// The user closes the menu.
     CloseMenu,
     /// The user clicks "Call itself" in a panel.
@@ -192,6 +194,10 @@ const STEPS: &[Entry] = &[
     act(Step::Run("select"), "done"),
     act(Step::Run("show-menu"), NOT_FOUND),
     act(Step::RightClick, "done"),
+    see(See::Menu, "a.needy, a.ask"),
+    act(Step::CloseMenu, "done"),
+    see(See::Menu, ""),
+    act(Step::LongTouch, "done"),
     see(See::Menu, "a.needy, a.ask"),
     act(Step::CloseMenu, "done"),
     see(See::Menu, ""),

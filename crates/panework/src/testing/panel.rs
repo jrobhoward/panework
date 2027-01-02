@@ -1,5 +1,7 @@
 //! A panel, as somebody who uses the module sees it.
 
+use std::time::Duration;
+
 use pw_abi::message::Drag;
 use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_unit, touch_phase};
 use pw_rules::{Drawing, is_click};
@@ -18,6 +20,8 @@ const PAUSE: f64 = 1.0;
 const DRAG_FRAMES: u8 = 10;
 /// How far two fingers are apart at most, in points.
 const PINCH: f32 = 200.0;
+/// Longer than egui waits before a touch is a long one.
+const LONG_TOUCH: Duration = Duration::from_secs(1);
 
 /// What the harness keeps for each panel.
 pub(super) struct View {
@@ -29,6 +33,8 @@ pub(super) struct View {
     drawn: Option<Drawn>,
     /// How often the module has drawn it.
     frames: u64,
+    /// Whether there is a finger on it.
+    is_touched: bool,
 }
 
 /// What the last frame was drawn with. Without a change, it still counts.
@@ -51,6 +57,7 @@ impl Default for View {
             screen: Screen::default(),
             drawn: None,
             frames: 0,
+            is_touched: false,
         }
     }
 }
@@ -107,7 +114,7 @@ impl<M: UiModule> Harness<M> {
         };
         let drawing = Drawing {
             panel_id: panel_id.to_owned(),
-            was_clicked: input.events.iter().any(is_click),
+            was_clicked: input.events.iter().any(is_click) || view.is_touched,
         };
         let (module, host) = (&mut self.module, &self.host);
         drag::set(drag.clone());
@@ -370,6 +377,34 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
         self.harness.settle();
     }
 
+    /// Puts a finger on the widget with this name, and lifts it after a second. egui takes that for a click with the other
+    /// button of the mouse. See [`TestPanel::widget`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is none that can be seen, or more than one.
+    pub fn long_touch(&mut self, name: &str) {
+        let place = self.widget(name).rect.center();
+        self.long_touch_at(place);
+    }
+
+    /// Puts a finger on a place in the panel, in points from its corner, and lifts it after a second. See
+    /// [`TestPanel::long_touch`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the place is outside of the panel.
+    pub fn long_touch_at(&mut self, place: Pos2) {
+        self.check_place(place);
+        self.harness.time += PAUSE;
+        self.harness.shell.context_menus.close();
+        self.harness.focus = Some(self.id.clone());
+        self.touch(touch_phase::START, [place]);
+        self.harness.pass(LONG_TOUCH);
+        self.touch(touch_phase::END, [place]);
+        self.harness.settle();
+    }
+
     /// Puts two fingers on the panel, to the left and right of a place, and moves them until they are `factor` times as
     /// far apart. Above 1, that usually enlarges something.
     ///
@@ -404,6 +439,8 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
 
     /// The same for some fingers, in one frame. The first one is also the pointer, as in the shell.
     fn touch<const N: usize>(&mut self, phase: u8, fingers: [Pos2; N]) {
+        let view = self.harness.views.get_mut(&self.id);
+        view.expect("the panel is not open").is_touched = phase != touch_phase::END;
         let mut events = Vec::new();
         for (id, finger) in (0..).zip(fingers) {
             let pos = finger.into();

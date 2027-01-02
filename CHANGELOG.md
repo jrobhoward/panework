@@ -18,6 +18,7 @@ Notable changes to panework. The format follows
 - A service learns which module calls it, with `Request::caller`. In tests, `Harness::set_caller` chooses one.
 - Touch screens work in panels, with several fingers. A chart can be zoomed with two. So can it with a touchpad on macOS.
   In tests, `TestPanel::pinch_at` does that.
+- A long touch opens the menu for what is selected, as a right click does.
 
 ### Added
 

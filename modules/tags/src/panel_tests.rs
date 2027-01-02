@@ -169,6 +169,16 @@ fn right_click____tag_or_folder____selects_it_for_the_menu() {
 }
 
 #[test]
+fn long_touch____tag____selects_it_for_the_menu() {
+    let mut test = with_tags();
+
+    test.panel(PANEL).long_touch("Pressure");
+
+    assert_eq!(selected(&test), ["Line 1/Boiler/Pressure"]);
+    assert!(!test.panel(PANEL).shows("That did not work"));
+}
+
+#[test]
 fn right_click____one_of_several_selected____keeps_all() {
     let mut test = with_tags();
     let mut panel = test.panel(PANEL);

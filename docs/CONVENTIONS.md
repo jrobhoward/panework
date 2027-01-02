@@ -73,7 +73,7 @@ Modules can add menus of their own between Tools and Help, such as `Cluster`.
 
 ## The menu for what is selected
 
-A right click, Shift+F10 or the Menu key open it.
+A right click, a long touch, Shift+F10 or the Menu key open it.
 
 - First what a double click does, then other commands, then Cut, Copy and Paste, then Delete, and Properties last.
 - At most about ten entries, and no submenus.

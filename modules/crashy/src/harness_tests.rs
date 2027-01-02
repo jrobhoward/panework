@@ -19,6 +19,7 @@ impl Stage for Stand {
     fn act(&mut self, step: Step) {
         match step {
             Step::RightClick => self.test.panel(MAIN).right_click_at(pos2(400.0, 300.0)),
+            Step::LongTouch => self.test.panel(MAIN).long_touch_at(pos2(400.0, 300.0)),
             Step::CloseMenu => self.test.close_menu(),
             Step::CallItself(id) => self.test.panel(id).click("Call itself"),
             Step::Drag => {

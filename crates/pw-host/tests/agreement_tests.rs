@@ -9,7 +9,9 @@
 use std::time::{Duration, Instant};
 use std::{fs, mem, thread};
 
-use egui::{Context, Event, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
+use egui::{
+    Context, Event, Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, UiBuilder, pos2, vec2,
+};
 use pw_host::{Catalogue, DialogChoice, DialogContent, Panel, StandardCommand, StateDir, Trust};
 use pw_testing::{ModulesDir, button, click, secondary_button};
 use tempfile::TempDir;
@@ -143,6 +145,31 @@ impl Stage for Shell {
                 for pressed in [true, false] {
                     self.frame(vec![secondary_button(MIDDLE, pressed)]);
                 }
+            }
+            Step::LongTouch => {
+                let finger = |phase| Event::Touch {
+                    device_id: TouchDeviceId(1),
+                    id: TouchId(1),
+                    phase,
+                    pos: MIDDLE,
+                    force: None,
+                };
+                // winit's events also move the pointer.
+                let pointer = Event::PointerMoved(MIDDLE);
+                self.frame(vec![
+                    finger(TouchPhase::Start),
+                    pointer,
+                    button(MIDDLE, true),
+                ]);
+                for _ in 0..60 {
+                    self.frame(vec![]);
+                }
+                let lifted = [
+                    finger(TouchPhase::End),
+                    button(MIDDLE, false),
+                    Event::PointerGone,
+                ];
+                self.frame(lifted.to_vec());
             }
             Step::CloseMenu => catalogue.close_context_menu(),
             Step::Drag => {

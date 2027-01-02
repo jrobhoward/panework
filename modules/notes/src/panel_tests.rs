@@ -191,6 +191,16 @@ fn right_click____note____selects_it_and_offers_its_commands() {
 }
 
 #[test]
+fn long_touch____note____offers_its_commands() {
+    let mut test = with_note("Buy milk");
+
+    test.panel(MAIN).long_touch("Buy milk");
+
+    assert!(test.menu().is_some());
+    assert!(!test.panel(MAIN).shows("There is no menu"));
+}
+
+#[test]
 fn right_click____selected_elsewhere_before____has_a_menu_all_the_same() {
     let mut test = with_note("Buy milk");
     let note = test.selection();

@@ -1,3 +1,5 @@
+use egui::{TouchDeviceId, TouchId, TouchPhase};
+
 use super::*;
 
 /// The module `m` asks for a menu after a right click in its panel. The module `other` has a command for it, and one that
@@ -73,6 +75,40 @@ fn right_click____something_selected____shows_the_commands_of_all_modules_at_the
     // The panel ends here.
     assert!(places[3].bottom() > split_height(), "{places:?}");
     assert!(window.shows("Ctrl+J"));
+}
+
+/// What winit tells of a finger. It moves the pointer too, and takes it away in the end.
+fn finger(phase: TouchPhase) -> Vec<Event> {
+    let touch = Event::Touch {
+        device_id: TouchDeviceId(1),
+        id: TouchId(1),
+        phase,
+        pos: PLACE,
+        force: None,
+    };
+    match phase {
+        TouchPhase::Start => vec![touch, Event::PointerMoved(PLACE), button(PLACE, true)],
+        _ => vec![touch, button(PLACE, false), Event::PointerGone],
+    }
+}
+
+#[test]
+fn long_touch____something_selected____shows_a_menu_that_stays() {
+    let mut window = window();
+
+    window.frame(finger(TouchPhase::Start));
+    let before = is_open(&mut window);
+    for _ in 0..60 {
+        window.frame(vec![]);
+    }
+    let during = is_open(&mut window);
+    window.frame(finger(TouchPhase::End));
+    for _ in 0..10 {
+        window.frame(vec![]);
+    }
+    let after = is_open(&mut window);
+
+    assert_eq!([before, during, after], [false, true, true]);
 }
 
 #[test]

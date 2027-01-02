@@ -42,6 +42,11 @@ pub(crate) struct PanelInput {
 }
 
 impl InputTracker {
+    /// Whether there is a finger that was put down in the panel.
+    pub(crate) fn is_touched(&self) -> bool {
+        !self.touches.is_empty()
+    }
+
     /// `is_here` says whether a place in the window is in the panel, with nothing in between. Only the pointer has
     /// [`PanelView::hovered`], and the other fingers are elsewhere.
     pub(crate) fn collect(

@@ -262,19 +262,22 @@ fn navigate(ui: &Ui, chart: &mut Chart, plot: &Response, frame: Rect) -> bool {
     has_moved
 }
 
-/// Shows the lines, in all the space that is left.
-pub(crate) fn plots(ui: &mut Ui, chart: &mut Chart, clock: &Clock) {
+/// Shows the lines, in all the space that is left. Returns whether a finger has been on them for a while, which stands for
+/// the other button of the mouse.
+pub(crate) fn plots(ui: &mut Ui, chart: &mut Chart, clock: &Clock) -> bool {
     let units: Vec<String> = chart.units().into_iter().map(str::to_owned).collect();
     let count = f32::from(u8::try_from(units.len()).unwrap_or(u8::MAX));
     ui.spacing_mut().item_spacing = Vec2::ZERO;
     let height = (ui.available_height() - TIME_AXIS_HEIGHT) / count.max(1.0);
     let height = height.max(MIN_PLOT_HEIGHT);
     let mut is_pointed_at = false;
+    let mut is_touched_long = false;
     for (index, unit) in units.iter().enumerate() {
         let is_last = index + 1 == units.len();
         let height = height + if is_last { TIME_AXIS_HEIGHT } else { 0.0 };
         let (response, frame) = plot(ui, chart, clock, unit, height, is_last);
         is_pointed_at |= response.contains_pointer();
+        is_touched_long |= response.long_touched();
         if navigate(ui, chart, &response, frame) {
             // What is above was drawn before this.
             ui.ctx().request_repaint();
@@ -283,6 +286,7 @@ pub(crate) fn plots(ui: &mut Ui, chart: &mut Chart, clock: &Clock) {
     if !is_pointed_at && chart.pointer.take().is_some() {
         ui.ctx().request_repaint();
     }
+    is_touched_long
 }
 
 fn plot(

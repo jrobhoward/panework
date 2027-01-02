@@ -357,7 +357,8 @@ impl Panel {
             debug!(panel = %self.panel_id, "was not told about a drag: {error}");
         }
         registry.drags.set_drawing(Some((index, &self.panel_id)));
-        registry.was_clicked.set(input.events.iter().any(is_click));
+        let was_clicked = input.events.iter().any(is_click) || self.input.is_touched();
+        registry.was_clicked.set(was_clicked);
         let frame = self.module.frame(input);
         let accepts = registry.drags.accepts();
         registry.drags.set_drawing(None);

@@ -330,6 +330,16 @@ fn right_click____chart____has_a_menu_for_what_it_shows() {
     assert!(copy.to - copy.from < view.to - view.from);
 }
 
+#[test]
+fn long_touch____chart____has_the_same_menu() {
+    let mut test = with_chart(true);
+    let place = test.panel(FIRST).rect().center();
+
+    test.panel(FIRST).long_touch_at(place);
+
+    assert_eq!(test.menu().unwrap(), ["trend.copy"]);
+}
+
 /// Opens the page for the chart, which has to be used for that.
 fn select_chart(test: &mut Harness<Trend>, panel_id: &str) {
     let place = test.panel(panel_id).rect().center();

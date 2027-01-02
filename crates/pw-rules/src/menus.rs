@@ -34,7 +34,8 @@ pub struct ContextMenu {
 )]
 pub struct Drawing {
     pub panel_id: String,
-    /// Whether the user has pressed or released a button of the mouse in it in this frame. See [`is_click`].
+    /// Whether the user has pressed or released a button of the mouse in it in this frame, see [`is_click`], or has a
+    /// finger on it. A long touch stands for the other button, and there is no event when it has been long enough.
     pub was_clicked: bool,
 }
 

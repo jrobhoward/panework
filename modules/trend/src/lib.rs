@@ -77,10 +77,10 @@ impl UiModule for Trend {
             }
             // Only what the user does counts as a change for other modules.
             let before = chart.setup().clone();
-            contents(ui, chart, &self.clock);
-            (before, view::points(ui))
+            let is_touched_long = contents(ui, chart, &self.clock);
+            (before, view::points(ui), is_touched_long)
         });
-        let (before, points) = shown.inner;
+        let (before, points, is_touched_long) = shown.inner;
         match host.drop_zone(ui.max_rect(), &[TAG]) {
             DropZone::Hovered => {
                 let stroke = ui.visuals().selection.stroke;
@@ -115,7 +115,8 @@ impl UiModule for Trend {
         if is_selected {
             self.select(panel_id, host);
         }
-        if is_hovered && ui.input(|input| input.pointer.secondary_clicked()) {
+        let is_right_click = is_hovered && ui.input(|input| input.pointer.secondary_clicked());
+        if is_right_click || is_touched_long {
             // It was selected when the button went down. If something else was selected since, there is no menu for it.
             let _ = host.show_context_menu();
         }
@@ -269,11 +270,12 @@ fn help(ui: &mut Ui) {
     });
 }
 
-fn contents(ui: &mut Ui, chart: &mut Chart, clock: &Clock) {
+/// Returns whether a finger has been on the plot for a while.
+fn contents(ui: &mut Ui, chart: &mut Chart, clock: &Clock) -> bool {
     view::time_range(ui, chart, clock, now());
     if chart.setup().tags.is_empty() {
         ui.weak("Drag tags here. Or select them, and open a new chart from the File menu.");
-        return;
+        return false;
     }
     if let Some(removed) = view::legend(ui, chart) {
         chart.remove(&removed);
@@ -289,7 +291,7 @@ fn contents(ui: &mut Ui, chart: &mut Chart, clock: &Clock) {
             chart.fetch.restart();
         }
     }
-    view::plots(ui, chart, clock);
+    view::plots(ui, chart, clock)
 }
 
 fn add(chart: &mut Chart, tags: &[String], host: &Host) {

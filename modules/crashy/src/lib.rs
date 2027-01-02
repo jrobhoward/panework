@@ -14,7 +14,7 @@
 //!   nothing.
 //! - `delete-note` selects note 1 of the module `notes`, and has it deleted at once.
 //! - `show-menu` asks for the menu for what is selected, which is refused. `keep-menu` makes the panels ask for it in
-//!   every frame, until it is run again. A right click in a panel opens it, if this module has selected something.
+//!   every frame, until it is run again. A right click or a long touch in a panel opens it, if this module has selected something.
 //! - `run-needy` runs the command `peer.needy`. `needy` does nothing.
 //! - `panic-on-drop` makes it panic when something is dropped on its panel.
 //! - `drag-other` changes the kind of what can be dragged to one that no module accepts.
@@ -131,6 +131,12 @@ impl UiModule for Crashy {
             panel_id.clone_into(&mut self.copy);
         }
         CentralPanel::default().show(ui, |ui| {
+            // Before the widgets, which are in front of it then.
+            let place = ui.interact(
+                ui.max_rect(),
+                ui.make_persistent_id("place"),
+                Sense::click(),
+            );
             ui.label("This module fails on purpose. The shell and the other modules should go on.");
             if ui.button("Crash").clicked() {
                 panic!("the Crash button was clicked");
@@ -163,8 +169,8 @@ impl UiModule for Crashy {
                 }
                 _ => {}
             }
-            let was_clicked = ui.input(|input| input.pointer.secondary_clicked());
-            if was_clicked || self.keep_menu {
+            // Also after a long touch.
+            if place.secondary_clicked() || self.keep_menu {
                 self.answer = answer(host.show_context_menu().map(|()| String::new()));
             }
             if self.animate || self.keep_menu {

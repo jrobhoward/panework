@@ -458,7 +458,7 @@ closed the dialog without a choice.
 - Holding the keys down repeats Undo and Redo, but not the others.
 - If a panel can't be saved, a notification says why.
 
-`shell.menus`, version 1.0, for the menu that a right click opens:
+`shell.menus`, version 1.0, for the menu that a right click or a long touch opens:
 
 | Method | Called with | Request | Answer |
 |---|---|---|---|
@@ -1315,6 +1315,7 @@ manifest says.
 - [x] `Request::caller()` in the SDK, for answers at once and later. Tests of modules can choose the caller.
 - [x] The corners of triangles as plain bytes.
 - [x] Touch, zoom and turning reach the panel where the fingers were put down.
+- [x] A long touch opens the menu for what is selected.
 - [ ] The other details of input that were dropped.
 
 **Gate:** old bundles are refused with a reason that a user understands, and the shell goes on with the others. A chart

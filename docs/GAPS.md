@@ -163,8 +163,8 @@
   off. The menu for what is selected can, since the shell draws it.
 - The menu for what is selected has only commands of modules and "Properties", without submenus. Only `notes`, `tags`
   and `trend` have one. Text fields have none, so Copy and Paste need the keys.
-- That menu needs the right button of the mouse, Shift+F10 or the Menu key. A long touch does not open it. With a key,
-  it opens in the corner of the panel, and not at the selected item, since the shell does not know where that is.
+- That menu opens with the right button of the mouse, a long touch, Shift+F10 or the Menu key. With a key, it opens in
+  the corner of the panel, and not at the selected item, since the shell does not know where that is.
 - Not passed on to modules: pasted images, middle-click paste, and the part of an input method's text being converted.
   Not passed on to the shell: copied images and the selection for middle-click paste.
 - Two fingers zoom in a panel only if the first finger on the screen is in it too. Another one can be resting elsewhere.
