@@ -9,7 +9,9 @@ mod buffer;
 mod columns;
 mod document;
 mod file;
+mod find;
 mod keys;
+mod search;
 mod text;
 mod view;
 mod watch;
@@ -178,12 +180,12 @@ impl UiModule for Editor {
         match command {
             StandardCommand::Undo => document.edit(|text| _ = text.undo()),
             StandardCommand::Redo => document.edit(|text| _ = text.redo()),
+            StandardCommand::Find => document.find(),
             StandardCommand::SaveAs => {
                 if let Err(error) = self.choose_place(panel_id, host) {
                     tell("The text can't be saved", &format!("{error}."), host);
                 }
             }
-            _ => {}
         }
         self.announce(host);
     }
@@ -346,7 +348,7 @@ impl Editor {
             };
             let mut commands = Vec::new();
             if let Some(text) = document.text() {
-                commands.push(StandardCommand::SaveAs);
+                commands.extend([StandardCommand::SaveAs, StandardCommand::Find]);
                 let buffer = text.buffer();
                 if buffer.can_undo() {
                     commands.push(StandardCommand::Undo);

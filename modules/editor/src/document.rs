@@ -6,8 +6,9 @@ use panework::egui::{Align, FontId, Layout, Panel, RichText, Ui};
 
 use crate::buffer::Pos;
 use crate::file::{self, Format, Loaded, Stamp};
+use crate::find::{Find, Found};
 use crate::text::{Indent, Text};
-use crate::view::View;
+use crate::view::{Look, View};
 
 /// A text with the file that it belongs to.
 #[derive(Debug)]
@@ -30,6 +31,7 @@ enum Content {
 struct Open {
     text: Text,
     view: View,
+    find: Find,
     format: Format,
     /// How the file was when it was read or written. `None` if there was none.
     stamp: Option<Stamp>,
@@ -60,6 +62,7 @@ impl Open {
         Box::new(Self {
             text,
             view,
+            find: Find::default(),
             format: loaded.format,
             stamp: Some(loaded.stamp),
             seen: Some(loaded.stamp),
@@ -74,6 +77,7 @@ impl Document {
         let open = Open {
             text: Text::new("", indent),
             view: View::default(),
+            find: Find::default(),
             format: Format::default(),
             stamp: None,
             seen: None,
@@ -222,6 +226,13 @@ impl Document {
         }
     }
 
+    /// Lets the user look for something in the text.
+    pub(crate) fn find(&mut self) {
+        if let Some(open) = self.open_mut() {
+            open.find.open(&open.text);
+        }
+    }
+
     /// Writes the text into its file, or into another one, to which it belongs then. The error is for the user.
     pub(crate) fn save(&mut self, path: &Path) -> Result<(), String> {
         let open = self.open_mut();
@@ -252,7 +263,16 @@ impl Document {
                 let path = self.path.as_deref();
                 Panel::bottom("place").show(ui, |ui| place(ui, path, open));
                 open.text.set_indent_width(indent.width);
-                open.view.show(ui, &mut open.text, font);
+                match open.find.show(ui, &mut open.text) {
+                    Found::Nothing => {}
+                    Found::Moved => open.view.reveal(),
+                    Found::Closed => open.view.focus(),
+                }
+                let look = Look {
+                    font,
+                    marked: open.find.marked(),
+                };
+                open.view.show(ui, &mut open.text, look);
             }
             Content::Failed(reason, cursor) => {
                 let path = self.path.as_deref().unwrap_or(Path::new(""));

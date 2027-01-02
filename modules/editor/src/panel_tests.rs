@@ -379,3 +379,63 @@ fn panel____small_and_large____fits() {
     assert!(panel.shows("one"));
     panel.check_current();
 }
+
+/// A file with three lines, in which the user has begun to look for something.
+fn finding(wanted: &str) -> (TempDir, Harness<Editor>) {
+    let (dir, path) = file("a.txt", "one\ntwo ones\nnone");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    let mut panel = test.panel(FIRST);
+    panel.standard_command(StandardCommand::Find);
+    panel.type_text(wanted);
+    (dir, test)
+}
+
+#[test]
+fn find____while_typing____goes_to_the_first_match() {
+    let (_dir, mut test) = finding("one");
+    let mut panel = test.panel(FIRST);
+    assert!(panel.shows("Line 1, column 4"));
+
+    panel.type_text("s");
+
+    assert!(panel.shows("Line 2, column 9"), "{}", panel.text());
+    assert!(!panel.is_modified() && !panel.shows("Not found"));
+    panel.type_text("x");
+    assert!(panel.shows("Not found") && panel.shows("Line 1, column 1"));
+}
+
+#[test]
+fn find____next_and_previous____go_round() {
+    let (_dir, mut test) = finding("one");
+    let mut panel = test.panel(FIRST);
+
+    panel.press_key(Key::Enter, Modifiers::NONE);
+    assert!(panel.shows("Line 2, column 8"));
+    panel.click("Next");
+    assert!(panel.shows("Line 3, column 5"));
+    panel.press_key(Key::F3, Modifiers::NONE);
+    assert!(panel.shows("Line 1, column 4"));
+    panel.click("Previous");
+
+    assert!(panel.shows("Line 3, column 5"));
+}
+
+#[test]
+fn find____closed____goes_on_in_the_text() {
+    let (_dir, mut test) = finding("two");
+    let mut panel = test.panel(FIRST);
+
+    panel.press_key(Key::Escape, Modifiers::NONE);
+    assert!(!panel.shows("Previous"));
+    panel.type_text("x");
+    assert!(panel.shows("x ones"));
+    panel.press_key(Key::F3, Modifiers::NONE);
+    assert!(!panel.shows("Previous") && panel.shows("x ones"));
+    // The selected text is what to look for next.
+    panel.press_key(Key::End, Modifiers::SHIFT);
+    panel.standard_command(StandardCommand::Find);
+    panel.press_key(Key::Enter, Modifiers::NONE);
+
+    assert!(panel.shows(" ones") && panel.shows("Line 2, column 7"));
+}

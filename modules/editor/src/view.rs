@@ -9,17 +9,20 @@ use panework::egui::text::{LayoutJob, TextFormat};
 use panework::egui::text_selection::visuals::paint_text_cursor;
 use panework::egui::{
     Align2, Color32, CursorIcon, Event, EventFilter, FontId, Galley, IMEPurpose, Id, ImeEvent, Key,
-    Painter, Pos2, Rect, Response, Role, ScrollArea, Sense, Ui, UiBuilder, Vec2, WidgetInfo,
-    output, pos2, vec2,
+    Painter, Pos2, Rect, Response, Role, ScrollArea, Sense, StrokeKind, Ui, UiBuilder, Vec2,
+    WidgetInfo, output, pos2, vec2,
 };
 
 use crate::buffer::Pos;
 use crate::columns::{self, Cell};
 use crate::keys;
+use crate::search::Search;
 use crate::text::Text;
 
 /// Columns beside the cursor that can be seen too, if there is room.
 const MARGIN: usize = 4;
+/// Longest line in which matches of a search are marked, in bytes. In others, it would take too long.
+const MAX_MARKED: usize = 10_000;
 /// Most columns of a line that are drawn. No screen is wider.
 const MAX_COLUMNS: usize = 2_000;
 
@@ -43,6 +46,14 @@ pub(crate) struct View {
     moved_at: f64,
     /// The line where the user has begun to select whole lines, at the line numbers.
     selects_lines: Option<usize>,
+}
+
+/// What the text looks like in a frame.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Look<'a> {
+    pub(crate) font: &'a FontId,
+    /// What is marked.
+    pub(crate) marked: Option<&'a Search>,
 }
 
 /// How large a character is, in points.
@@ -120,7 +131,8 @@ impl View {
     }
 
     /// Fills the rest of `ui` with the text, and does what the user wants of it.
-    pub(crate) fn show(&mut self, ui: &mut Ui, text: &mut Text, font: &FontId) {
+    pub(crate) fn show(&mut self, ui: &mut Ui, text: &mut Text, look: Look<'_>) {
+        let font = look.font;
         let grid = Grid::new(ui, font);
         let area = ui.available_rect_before_wrap();
         let id = ui.make_persistent_id("text");
@@ -150,7 +162,7 @@ impl View {
             scroll = scroll.scroll_offset(self.offset);
         }
         let output = scroll.show_viewport(&mut inner, |ui, visible| {
-            self.contents(ui, visible, id, text, font, grid)
+            self.contents(ui, visible, id, text, look, grid)
         });
         let response = output.inner;
         self.size = output.inner_rect.size();
@@ -217,7 +229,7 @@ impl View {
         visible: Rect,
         id: Id,
         text: &mut Text,
-        font: &FontId,
+        look: Look<'_>,
         grid: Grid,
     ) -> Response {
         let origin = ui.max_rect().min;
@@ -249,7 +261,7 @@ impl View {
         let page = Page {
             painter: ui.painter_at(seen),
             origin,
-            font,
+            font: look.font,
             grid,
             has_focus: response.has_focus(),
         };
@@ -257,6 +269,9 @@ impl View {
         Self::selection(ui, &page, text, first..end);
         let color = ui.visuals().text_color();
         for line in first..end {
+            if let Some(search) = look.marked {
+                Self::marks(ui, &page, text, line, search);
+            }
             for piece in pieces(text.buffer().line(line), text.tab(), columns.clone()) {
                 let galley = page.layout(&piece.text, color);
                 page.painter
@@ -345,6 +360,23 @@ impl View {
             let bottom = page.place(line, to) + vec2(0.0, grid.height);
             let rect = Rect::from_min_max(page.place(line, from), bottom);
             painter.rect_filled(rect, 0.0, ui.visuals().selection.bg_fill);
+        }
+    }
+
+    /// What a search finds in a line.
+    fn marks(ui: &Ui, page: &Page<'_>, text: &Text, line: usize, search: &Search) {
+        let content = text.buffer().line(line);
+        if content.len() > MAX_MARKED {
+            return;
+        }
+        let stroke = (1.0, ui.visuals().warn_fg_color);
+        for found in search.in_line(content) {
+            let ends = [found.start, found.end];
+            let [from, to] = ends.map(|byte| text.column_of(Pos::new(line, byte)));
+            let bottom = page.place(line, to) + vec2(0.0, page.grid.height);
+            let rect = Rect::from_min_max(page.place(line, from), bottom);
+            page.painter
+                .rect_stroke(rect, 2.0, stroke, StrokeKind::Inside);
         }
     }
 

@@ -17,6 +17,12 @@ The files that were open are there again when the program starts, each with its 
 
 Files have to be in UTF-8, and smaller than 64 MiB. Line ends as on Windows stay as they are.
 
+## Find
+
+`Edit/Find`, or `Ctrl+F`, opens a line above the text. While something is typed there, the cursor goes to the first match.
+`Enter` or `F3` goes to the next one, and with `Shift` to the one before. `Escape` closes the line, and `F3` still works
+then. Capital letters count only if there is one in the field. A match is always within one line of the text.
+
 ## Keys
 
 - `Ctrl` with the arrows left and right goes from word to word. `Ctrl+Home` and `Ctrl+End` lead to the start and the end.

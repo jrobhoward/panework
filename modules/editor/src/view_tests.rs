@@ -71,7 +71,7 @@ impl Window {
         self.output = ctx.run_ui(input, |ui| {
             CentralPanel::default()
                 .frame(Frame::NONE)
-                .show(ui, |ui| view.show(ui, text, font));
+                .show(ui, |ui| view.show(ui, text, Look { font, marked: None }));
         });
         self.output.textures_delta.clear();
     }
