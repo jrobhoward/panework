@@ -41,6 +41,9 @@
 //! - `save-refuse`, `save-panic` and `save-later` say what happens when the panel is to be saved the next time.
 //!   In the last case, the mark stays until `reload` is run.
 //!
+//! It opens files that end with `.txt`, which it does not read. Those whose name begins with `refused` or `panic` lead to
+//! just that.
+//!
 //! When a service changes, it counts that. If the name of the service ends with `.fatal`, it panics.
 //!
 //! The panel has a link to a web page, and one to a file, which the shell refuses to open.
@@ -50,7 +53,7 @@
 //! The answer to the last call is shown in the panel, and is also the module's saved state. A saved state
 //! that starts with `bad` is refused.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -60,8 +63,9 @@ use std::{mem, thread};
 use panework::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
 use panework::status_line::NoticeLevel;
 use panework::{
-    Answer, CallError, DropZone, Host, Message, Method, Reply, Request, RequestId, SaveError,
-    SelectionItem, ServiceError, StandardCommand, StateError, UiModule, export_module, kind,
+    Answer, CallError, DropZone, Host, Message, Method, OpenError, Reply, Request, RequestId,
+    SaveError, SelectionItem, ServiceError, StandardCommand, StateError, UiModule, export_module,
+    kind,
 };
 
 /// Provided by another instance of this module in tests.
@@ -299,6 +303,17 @@ impl UiModule for Crashy {
             _ => return,
         };
         self.answer = answer(result);
+    }
+
+    fn open_file(&mut self, path: &Path, _host: &Host) -> Result<(), OpenError> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        assert!(!name.starts_with("panic"), "{name} was opened");
+        if name.starts_with("refused") {
+            self.answer = format!("did not open {name}");
+            return Err(OpenError::new("refused on purpose"));
+        }
+        self.answer = format!("opened {name}");
+        Ok(())
     }
 
     fn serve(&mut self, request: Request, host: &Host) {

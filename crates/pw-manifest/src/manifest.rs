@@ -12,6 +12,8 @@ const MAX_ID: usize = 128;
 const MAX_TEXT: usize = 256;
 /// How the names of the shell's own services start.
 const SHELL_PREFIX: &str = "shell.";
+/// Longest end of a file name, in bytes.
+const MAX_EXTENSION: usize = 20;
 /// Most parts of a menu path. Deeper menus are hard to use and cost stack space.
 const MAX_MENU_DEPTH: usize = 5;
 
@@ -98,6 +100,74 @@ pub struct Contributions {
     /// Texts that explain the module to the user. The shell shows them without loading the module.
     #[serde(default)]
     pub docs: Vec<Document>,
+    /// Kinds of files that the module opens.
+    #[serde(default)]
+    pub files: Vec<FileKind>,
+}
+
+/// A kind of file that a module opens.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct FileKind {
+    /// Name to show in the dialog where the user chooses a file.
+    pub title: String,
+    /// What the names of such files end with after a dot, such as `txt`. Lower and upper case are the same. `*` stands for
+    /// all files.
+    pub extensions: Vec<String>,
+}
+
+/// How much a module is made for a file. The greater one goes first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Fit {
+    /// It opens all files.
+    Any,
+    /// Its manifest names the end of the file's name.
+    Kind,
+}
+
+/// Stands for all files in [`FileKind::extensions`].
+const ANY_FILE: &str = "*";
+
+impl FileKind {
+    /// Whether this stands for all files.
+    #[must_use]
+    pub fn is_any(&self) -> bool {
+        self.extensions
+            .iter()
+            .any(|extension| extension == ANY_FILE)
+    }
+
+    fn validate(&self) -> Result<(), ManifestError> {
+        check_text("title", &self.title)?;
+        if self.extensions.is_empty() {
+            return invalid(format!(
+                "the kind of files {:?} has no extensions",
+                self.title
+            ));
+        }
+        let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+');
+        for extension in &self.extensions {
+            let is_usual = !extension.is_empty()
+                && extension.len() <= MAX_EXTENSION
+                && !extension.starts_with('.')
+                && extension.chars().all(allowed);
+            if !is_usual && extension != ANY_FILE {
+                return invalid(format!(
+                    "the extension {extension:?} must be \"*\", or have 1 to {MAX_EXTENSION} letters, digits, '.', '_', '-' or '+', and not begin with '.'"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn describes(&self, file_name: &str) -> bool {
+        let file_name = file_name.to_lowercase();
+        self.extensions.iter().any(|extension| {
+            let rest = file_name.strip_suffix(&extension.to_lowercase());
+            rest.is_some_and(|rest| rest.ends_with('.'))
+        })
+    }
 }
 
 /// A text in Markdown that comes with the module.
@@ -261,6 +331,16 @@ impl ModuleManifest {
         Ok(manifest)
     }
 
+    /// Whether the module opens a file with this name, and how much it is made for that.
+    #[must_use]
+    pub fn opens(&self, file_name: &str) -> Option<Fit> {
+        let files = &self.contributes.files;
+        if files.iter().any(|kind| kind.describes(file_name)) {
+            return Some(Fit::Kind);
+        }
+        files.iter().any(FileKind::is_any).then_some(Fit::Any)
+    }
+
     fn validate(&self) -> Result<(), ManifestError> {
         let Contributions {
             commands,
@@ -270,6 +350,7 @@ impl ModuleManifest {
             settings,
             properties,
             docs,
+            files,
         } = &self.contributes;
         check_id("module", &self.id)?;
         check_ids("command", commands.iter().map(|command| &command.id))?;
@@ -336,6 +417,7 @@ impl ModuleManifest {
                 ));
             }
         }
+        files.iter().try_for_each(FileKind::validate)?;
         let has_command = |id: &String| commands.iter().any(|command| command.id == *id);
         for menu in menus {
             menu.validate()?;

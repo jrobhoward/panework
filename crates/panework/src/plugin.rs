@@ -3,10 +3,12 @@ use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
+use std::path::Path;
 
 use pw_abi::commands::PanelCommand;
 use pw_abi::message::{
-    AnswerResult, CommandRequest, Drag, DragEnd, PanelRequest, Selection, ServiceChange,
+    AnswerResult, CommandRequest, Drag, DragEnd, OpenFile, Opened, PanelRequest, Selection,
+    ServiceChange,
 };
 use pw_abi::{FrameIn, HostApi, decode_known, encode, message};
 use rustbridge::{
@@ -52,6 +54,7 @@ impl<M: UiModule + Default> Plugin for ModulePlugin<M> {
         register_binary_handler(message::ANSWER, answered);
         register_binary_handler(message::WOKEN, woken);
         register_binary_handler(message::STANDARD_COMMAND, standard_command);
+        register_binary_handler(message::OPEN_FILE, open_file);
         Ok(())
     }
 
@@ -148,6 +151,15 @@ fn command(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginErro
     with_runtime(|runtime| {
         runtime.module.command(&command_id, &runtime.host);
         Ok(Vec::new())
+    })
+}
+
+fn open_file(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
+    let OpenFile { path } = decode_known(request).map_err(handler_error)?;
+    with_runtime(|runtime| {
+        let result = runtime.module.open_file(Path::new(&path), &runtime.host);
+        let refused = result.err().map(|reason| reason.to_string());
+        encode(&Opened { refused }).map_err(handler_error)
     })
 }
 

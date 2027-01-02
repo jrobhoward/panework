@@ -78,6 +78,8 @@ Notable changes to panework. The format follows
   `Edit/Search notes`. `notes`, `search` and `crashy` need this service.
 - `File/Close`, or Ctrl+F4 (Command+W on macOS), closes the tab that is used. `File/Exit`, or Ctrl+Q, ends the program.
   On macOS, it is called Quit. Both ask if changes are not saved. No module can have the shortcut `Mod+F4` any more.
+- Modules can open files that the user chooses. The manifest lists the kinds of files under `files`, and the SDK calls
+  `UiModule::open_file`. In tests, `Harness::open_file` does that.
 - `Edit` has Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same.
 - `File/New` is a submenu at the top of the menu, with what modules can make: a note or a chart.
 - `View` has Larger, Smaller and Normal size, and Full screen with F11. No module can have that key any more.

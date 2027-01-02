@@ -6,6 +6,7 @@
     reason = "clippy.toml covers only #[test] functions, not the helpers here"
 )]
 
+use std::env::temp_dir;
 use std::time::{Duration, Instant};
 use std::{fs, mem, thread};
 
@@ -115,6 +116,10 @@ impl Stage for Shell {
             Step::Change => catalogue.run_command("peer.announce").unwrap(),
             Step::Button(number) => self.choose(DialogChoice::Button(number)),
             Step::File(path) => self.choose(DialogChoice::File(path.into())),
+            Step::Open(name) => {
+                let opened = catalogue.open_file(&temp_dir().join(name));
+                assert_eq!(opened.is_err(), name.starts_with("refused"));
+            }
             Step::Nothing => self.choose(DialogChoice::Nothing),
             Step::NotShown(why) => self.choose(DialogChoice::NotShown(why.to_owned())),
             Step::Cancel => catalogue.cancel_task(catalogue.tasks()[0].id),

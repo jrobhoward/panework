@@ -53,6 +53,9 @@ pub const WOKEN: u32 = 16;
 /// [`SET_AVAILABLE`](crate::commands::SET_AVAILABLE). Request: [`PanelCommand`](crate::commands::PanelCommand).
 /// Response: empty.
 pub const STANDARD_COMMAND: u32 = 17;
+/// Has a module open a file that the user has chosen, of a kind that is in its manifest. Request: [`OpenFile`].
+/// Response: [`Opened`].
+pub const OPEN_FILE: u32 = 18;
 
 /// Kinds of items that don't belong to a module. Any module can offer and accept them.
 pub mod kind {
@@ -119,6 +122,20 @@ pub struct CommandRequest {
 pub struct PanelRequest {
     /// ID of the panel, as in [`FrameIn`](crate::FrameIn).
     pub panel_id: String,
+}
+
+/// Request of [`OPEN_FILE`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenFile {
+    /// The absolute path of the file.
+    pub path: String,
+}
+
+/// Response of [`OPEN_FILE`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Opened {
+    /// Why the module has not opened the file, as text for the user. `None` if it has.
+    pub refused: Option<String>,
 }
 
 /// Request of [`HostApi::set_panel`](crate::HostApi::set_panel).

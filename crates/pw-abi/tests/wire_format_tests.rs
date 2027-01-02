@@ -14,8 +14,9 @@ use pw_abi::cursor;
 use pw_abi::dialogs::{self, FileFilter, OpenFile, Question, SaveFile};
 use pw_abi::menus;
 use pw_abi::message::{
-    self, Answer, AnswerResult, CommandRequest, Drag, DragEnd, DragStart, PanelRequest, PanelState,
-    Request, Selection, SelectionItem, ServiceCall, ServiceChange, ServiceRequest,
+    self, Answer, AnswerResult, CommandRequest, Drag, DragEnd, DragStart, OpenFile as FileToOpen,
+    Opened, PanelRequest, PanelState, Request, Selection, SelectionItem, ServiceCall,
+    ServiceChange, ServiceRequest,
 };
 use pw_abi::status_line::{self, NewNotice, NewTask, NoticeLevel, TaskUpdate};
 use pw_abi::{
@@ -55,9 +56,13 @@ fn constants____abi_version_2____keep_their_values() {
             message::CLOSING,
             message::REQUEST,
             message::ANSWER,
-            message::WOKEN
+            message::WOKEN,
+            message::STANDARD_COMMAND,
+            message::OPEN_FILE
         ],
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
+        ]
     );
     assert_eq!(
         [
@@ -412,6 +417,18 @@ fn panel_messages____encoded____have_pinned_bytes() {
 
     assert_encoding(&request, b"\x03p#2");
     assert_encoding(&state, b"\x03p#2\x02\xc3\xa9\x01");
+}
+
+#[test]
+fn open_file____encoded____has_pinned_bytes() {
+    let file = FileToOpen { path: "/é".into() };
+    let refused = Opened {
+        refused: Some("no".into()),
+    };
+
+    assert_encoding(&file, b"\x03/\xc3\xa9");
+    assert_encoding(&refused, b"\x01\x02no");
+    assert_encoding(&Opened { refused: None }, b"\x00");
 }
 
 #[test]

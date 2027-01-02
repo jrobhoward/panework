@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use egui::Context;
 use egui_wgpu::RenderState;
-use pw_manifest::{ModuleManifest, PanelInfo, PropertiesPage};
+use pw_manifest::{FileKind, ModuleManifest, PanelInfo, PropertiesPage};
 use pw_rules::shell_services;
 use rustbridge_bundle::BUNDLE_EXTENSION;
 use tracing::{info, warn};
@@ -242,6 +242,22 @@ impl Catalogue {
     /// Returns [`HostError`] if there is no such panel, or if the module could not save it.
     pub fn save_panel(&self, panel_id: &str) -> Result<(), HostError> {
         self.registry.save_panel(panel_id)
+    }
+
+    /// The kinds of files that modules open.
+    pub fn file_kinds(&self) -> impl Iterator<Item = &FileKind> {
+        self.manifests()
+            .flat_map(|manifest| &manifest.contributes.files)
+    }
+
+    /// Has a module open a file, and loads that module if needed. If several open files of this kind, one that names the
+    /// kind in its manifest goes before one that opens all files.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HostError`] if no module opens such files, or if the module could not do it. The text is for the user.
+    pub fn open_file(&self, path: &Path) -> Result<(), HostError> {
+        self.registry.open_file(path)
     }
 
     /// Whether a panel can do a standard command, such as Undo, at the moment.

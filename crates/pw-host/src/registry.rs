@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf, absolute};
 use std::rc::{Rc, Weak};
 
 use egui::Context;
@@ -11,7 +11,7 @@ use pw_abi::{Canvas, commands, decode, dialogs, encode, menus, status, status_li
 use pw_manifest::{Command, ModuleManifest, PanelInfo, PropertiesPage};
 use pw_rules::{
     ContextMenus, DialogChoice, Dialogs, Drawing, Outcome, PanelStates, Provider, Refusal,
-    Requests, Selected, StatusLine, over, properties_pages, read_drag, shell_services,
+    Requests, Selected, StatusLine, one_line, over, properties_pages, read_drag, shell_services,
 };
 use tracing::{debug, warn};
 
@@ -19,6 +19,9 @@ use crate::canvas::Canvases;
 use crate::drag::Drags;
 use crate::host_api::Caller;
 use crate::{HostError, Module, Problem, StateDir, Trust};
+
+/// Longest reason of a module that is shown, in characters.
+const MAX_REASON: usize = 500;
 
 /// The modules and what goes on between them.
 ///
@@ -432,6 +435,34 @@ impl Registry {
         let result = module.save_panel(panel_id);
         self.report_failure(&module, &result);
         result
+    }
+
+    /// Has the module that fits best open a file.
+    pub(crate) fn open_file(&self, path: &Path) -> Result<(), HostError> {
+        let refuse = |reason: &str| HostError::NotOpened {
+            reason: one_line(reason, MAX_REASON),
+        };
+        // The module can have another idea of the current directory.
+        let path = absolute(path).map_err(|error| refuse(&error.to_string()))?;
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let entries = self.entries.iter().enumerate().rev();
+        let fits = entries.filter_map(|(index, entry)| Some((entry.manifest.opens(&name)?, index)));
+        // The last of several that are equal, which is the first one in the usual order.
+        let best = fits.max_by_key(|(fit, _)| *fit);
+        let (_, index) = best.ok_or(HostError::NoModuleForFile)?;
+        let path = path.into_os_string().into_string();
+        let path = path.map_err(|_| refuse("its path is not Unicode"))?;
+        let module = self.activate(index)?;
+        let result = module.open_file(path);
+        match result {
+            Ok(None) => Ok(()),
+            Ok(Some(reason)) => Err(refuse(&reason)),
+            Err(error) => {
+                let result = Err(error);
+                self.report_failure(&module, &result);
+                result
+            }
+        }
     }
 
     /// Forgets a copy of a panel, and tells its module. That loads the module if needed, since its saved state

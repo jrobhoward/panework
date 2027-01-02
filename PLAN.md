@@ -169,7 +169,8 @@ for all of them.
     "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }],
     "settings": [{ "id": "search.settings", "title": "Search" }],
     "properties": [{ "id": "search.note", "kind": "notes.note", "title": "Found" }],
-    "docs": [{ "title": "Searching notes", "file": "search.md" }]
+    "docs": [{ "title": "Searching notes", "file": "search.md" }],
+    "files": [{ "title": "Results of a search", "extensions": ["found"] }]
   }
 }
 ```
@@ -209,6 +210,9 @@ Rules:
 - `docs` are texts in Markdown that explain the module to the user. Each is a file in the bundle, added with `--schema`
   like `module.json`, and has at most 100,000 bytes. In the source, they are in the module's directory `docs/`, where
   `cargo xtask bundle` finds them. The shell shows them without loading the module. An older shell ignores the list.
+- `files` are the kinds of files that the module opens, by what their names end with after a dot. `*` stands for all files.
+  If several modules open a file, one that names the kind goes before one that opens all, and otherwise the one that is
+  found first. An older shell ignores the list.
 - `"start": true` loads the module after the first frame of the shell, without anybody using it. This is for modules
   that watch something, such as a connection, and tell the user when it changes. The default is no. An older shell
   ignores it, and loads the module when it is first used.
@@ -242,6 +246,7 @@ Rules:
 | 15 | `ANSWER` | `{ id, result }`: the bytes of the service, or why there are none | empty |
 | 16 | `WOKEN` | empty | empty. Older modules may not know it |
 | 17 | `STANDARD_COMMAND` | `{ panel_id, command }`, for a panel that offers the command | empty |
+| 18 | `OPEN_FILE` | `{ path }`, for a kind of file in the manifest | `{ refused }`, which can have a reason for the user |
 
 ### 5.3 Host function table (module to host)
 
@@ -1393,7 +1398,7 @@ and says why. A person looks at all modules with high contrast.
 **State:** in work. Asked for by the project owner, for their own use.
 
 **First part: a text editor**
-- [ ] The manifest says which kinds of files a module opens, by the end of their names. A new message tells the module to
+- [x] The manifest says which kinds of files a module opens, by the end of their names. A new message tells the module to
       open one. Modules from before refuse it, but they don't ask for files either.
 - [ ] `File/Open…` in the shell, with the system's dialog, and a submenu with recent files. If several modules open a kind
       of file, one that names it goes before one that opens all.

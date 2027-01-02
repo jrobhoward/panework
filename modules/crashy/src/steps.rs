@@ -8,6 +8,7 @@ pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version"
         { "service": "shell.status", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.0" },
         { "service": "shell.menus", "version": "^1.0" }],
     "contributes": {
+        "files": [{ "title": "Text", "extensions": ["txt"] }],
         "commands": [
             { "id": "crashy.panic", "title": "T" }, { "id": "a.drag-other", "title": "T" },
             { "id": "a.later", "title": "T" }, { "id": "a.animate", "title": "T" },
@@ -52,6 +53,8 @@ pub(crate) enum Step {
     Button(usize),
     /// The user chooses a file.
     File(&'static str),
+    /// The user opens a file with this name.
+    Open(&'static str),
     /// The user closes the dialog.
     Nothing,
     /// The dialog can't be shown.
@@ -233,6 +236,15 @@ const STEPS: &[Entry] = &[
         Step::Button(7),
         "no answer: the shell gave an answer that does not fit the dialog",
     ),
+    // Files that the user opens.
+    act(
+        Step::Idle,
+        "no answer: the shell gave an answer that does not fit the dialog",
+    ),
+    see(See::Drawn, "true"),
+    act(Step::Open("A file.TXT"), "opened A file.TXT"),
+    see(See::Drawn, "true"),
+    act(Step::Open("refused.txt"), "did not open refused.txt"),
     // The status line.
     act(Step::Run("status"), "done"),
     see(See::Status, "crashy is well"),

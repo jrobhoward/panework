@@ -7,9 +7,10 @@ use std::time::Instant;
 use egui::Context;
 use pw_abi::commands::{PanelCommand, StandardCommand};
 use pw_abi::message::{
-    Answer, CommandRequest, Drag, DragEnd, PanelRequest, Request, ServiceCall, ServiceChange,
+    Answer, CommandRequest, Drag, DragEnd, OpenFile, Opened, PanelRequest, Request, ServiceCall,
+    ServiceChange,
 };
-use pw_abi::{FrameIn, FrameOut, decode, encode, message};
+use pw_abi::{FrameIn, FrameOut, decode, decode_known, encode, message};
 use rustbridge_consumer::{
     ConsumerResult, LifecycleState, LogCallbackFn, LogLevel, NativePlugin, NativePluginLoader,
     PluginConfig,
@@ -229,6 +230,14 @@ impl Module {
         };
         let request = encode(&request).map_err(|error| self.error(error))?;
         self.change(message::STANDARD_COMMAND, &request).map(drop)
+    }
+
+    /// Has the module open a file. Returns why it did not do that, if it says so.
+    pub(crate) fn open_file(&self, path: String) -> Result<Option<String>, HostError> {
+        let request = encode(&OpenFile { path }).map_err(|error| self.error(error))?;
+        let response = self.change(message::OPEN_FILE, &request)?;
+        let Opened { refused } = decode_known(&response).map_err(|error| self.error(error))?;
+        Ok(refused)
     }
 
     /// Tells the module that a copy of a panel is gone.

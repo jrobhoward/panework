@@ -48,6 +48,7 @@ fn search____part_of_a_text____finds_the_note() {
   runs one.
 - **Settings and saved data** go in with `Harness::restore` and come out with `save`. A settings page is a panel like
   any other.
+- **Files** that the user opens come with `Harness::open_file`. It returns the reason of a module that refuses one.
 - **Properties.** After `Harness::select`, `properties_pages` lists the pages that the module has for that. A test opens
   them like a panel too.
 - **The pointer** stays where it was last. `leave` moves it out of the panel.

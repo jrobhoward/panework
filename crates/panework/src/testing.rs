@@ -43,6 +43,7 @@ mod shell;
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::Path;
 use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -58,7 +59,8 @@ pub use self::panel::{Dragged, TestPanel};
 pub use self::screen::Widget;
 use self::shell::{MODULE, OTHERS, Shell};
 use crate::{
-    Answer, Host, Message, Method, RequestId, SelectionItem, ServiceError, StateError, UiModule,
+    Answer, Host, Message, Method, OpenError, RequestId, SelectionItem, ServiceError, StateError,
+    UiModule,
 };
 
 /// The time between two frames, in seconds.
@@ -210,6 +212,31 @@ impl<M: UiModule> Harness<M> {
         if let Some(panel_id) = &command.panel {
             self.show(panel_id);
         }
+    }
+
+    /// Opens a file, as if the user had chosen it in `File/Open…`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the reason of the module, which the shell would show.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the path is not absolute, or if the manifest does not list such files.
+    pub fn open_file(&mut self, path: impl AsRef<Path>) -> Result<(), OpenError> {
+        let path = path.as_ref();
+        assert!(
+            path.is_absolute(),
+            "the shell passes on only absolute paths"
+        );
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        assert!(
+            self.shell.manifest.opens(&name).is_some(),
+            "the manifest does not list files like {name:?}"
+        );
+        let opened = self.module.open_file(path, &self.host);
+        self.after_call();
+        opened
     }
 
     /// Lets time pass for the panels, for example until a tooltip is shown. This does not take that long.

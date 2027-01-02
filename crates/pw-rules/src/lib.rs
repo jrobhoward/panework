@@ -25,7 +25,7 @@ pub use crate::properties::properties_pages;
 pub use crate::requests::{Provider, Requests};
 pub use crate::selected::{Selected, read_drag};
 pub use crate::status_line::{Notice, Outcome, Refusal, StatusLine, Task, over};
-pub use crate::text::shorten;
+pub use crate::text::{one_line, shorten};
 
 /// The services that the shell provides itself.
 #[must_use]

@@ -1,6 +1,8 @@
 //! The steps with the harness. `crates/pw-host/tests/agreement_tests.rs` runs them with the real shell.
 #![allow(non_snake_case)]
 
+use std::env::temp_dir;
+
 use panework::egui::pos2;
 use panework::testing::{DialogChoice, DialogContent, Harness};
 
@@ -34,6 +36,10 @@ impl Stage for Stand {
             Step::Change => self.test.service_changed(PEER),
             Step::Button(number) => self.test.answer_dialog(DialogChoice::Button(number)),
             Step::File(path) => self.test.answer_dialog(DialogChoice::File(path.into())),
+            Step::Open(name) => {
+                let opened = self.test.open_file(temp_dir().join(name));
+                assert_eq!(opened.is_err(), name.starts_with("refused"));
+            }
             Step::Nothing => self.test.answer_dialog(DialogChoice::Nothing),
             Step::NotShown(why) => self
                 .test

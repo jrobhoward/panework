@@ -25,7 +25,8 @@ fn valid() -> Value {
             "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }],
             "settings": [{ "id": "search.settings", "title": "Search" }],
             "properties": [{ "id": "search.note", "kind": "notes.note", "title": "Found" }],
-            "docs": [{ "title": "How to search", "file": "search.md" }]
+            "docs": [{ "title": "How to search", "file": "search.md" }],
+            "files": [{ "title": "Results", "extensions": ["found", "found.gz"] }]
         }
     })
 }
@@ -57,6 +58,8 @@ fn parse____valid____returns_contents() {
     assert_eq!(contributes.properties[0].title, "Found");
     assert_eq!(contributes.docs[0].title, "How to search");
     assert_eq!(contributes.docs[0].file, "search.md");
+    assert_eq!(contributes.files[0].title, "Results");
+    assert_eq!(contributes.files[0].extensions, ["found", "found.gz"]);
 }
 
 #[test]
@@ -138,6 +141,12 @@ fn parse____later_format____names_the_version() {
     json!([{ "title": "A", "file": "a.md" }, { "title": "B", "file": "a.md" }]),
     "listed twice"
 )]
+#[case::files_without_title("/contributes/files/0/title", json!(""), "title")]
+#[case::files_without_extensions("/contributes/files/0/extensions", json!([]), "no extensions")]
+#[case::extension_with_a_dot("/contributes/files/0/extensions/0", json!(".txt"), "not begin with")]
+#[case::empty_extension("/contributes/files/0/extensions/0", json!(""), "the extension \"\"")]
+#[case::extension_as_a_pattern("/contributes/files/0/extensions/0", json!("*.txt"), "must be")]
+#[case::long_extension("/contributes/files/0/extensions/0", json!("a".repeat(21)), "1 to 20")]
 #[case::bad_version("/version", json!("one"), "can't be read")]
 #[case::unknown_dock("/contributes/panels/0/dock", json!("top"), "can't be read")]
 #[case::repeated_panel(
@@ -210,6 +219,31 @@ fn describes____panel_with_copies____is_each_id_with_a_number(
     assert!(panel.describes(&panel.copy_id(7)));
 }
 
+#[rstest]
+#[case::one_of_the_kind(&["found"], "a.found", Some(Fit::Kind))]
+#[case::capitals(&["found"], "A.FOUND", Some(Fit::Kind))]
+#[case::capitals_in_the_manifest(&["Found"], "a.found", Some(Fit::Kind))]
+#[case::two_parts(&["tar.gz"], "a.b.tar.gz", Some(Fit::Kind))]
+#[case::no_name_before_the_dot(&["gitignore"], ".gitignore", Some(Fit::Kind))]
+#[case::no_dot(&["found"], "found", None)]
+#[case::within_a_longer_one(&["md"], "a.cmd", None)]
+#[case::other_kind(&["found"], "a.txt", None)]
+#[case::all_files(&["*"], "a", Some(Fit::Any))]
+#[case::all_files_and_the_kind(&["*", "txt"], "a.txt", Some(Fit::Kind))]
+fn opens____each_name____is_as_the_manifest_says(
+    #[case] extensions: &[&str],
+    #[case] file_name: &str,
+    #[case] expected: Option<Fit>,
+) {
+    let mut json = valid();
+    json["contributes"]["files"][0]["extensions"] = json!(extensions);
+
+    let manifest = parse(&json).unwrap();
+
+    assert_eq!(manifest.opens(file_name), expected);
+    assert!(Fit::Kind > Fit::Any);
+}
+
 proptest! {
     #[test]
     fn parse____arbitrary_bytes____does_not_panic(bytes: Vec<u8>) {
@@ -221,6 +255,7 @@ proptest! {
         let mut json = valid();
         json["id"] = id.into();
         json["contributes"]["panels"][0]["title"] = title.into();
+        json["contributes"]["files"][0]["extensions"][0] = path.clone().into();
         json["contributes"]["menus"][0]["path"] = path.into();
 
         let _ = parse(&json);

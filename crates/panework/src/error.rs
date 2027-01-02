@@ -52,6 +52,18 @@ impl SaveError {
     }
 }
 
+/// Why a module has not opened a file.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{0}")]
+pub struct OpenError(String);
+
+impl OpenError {
+    /// An error with this reason, which is shown to the user.
+    pub fn new(reason: impl ToString) -> Self {
+        Self(reason.to_string())
+    }
+}
+
 /// Why a module can't use a saved state.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{0}")]

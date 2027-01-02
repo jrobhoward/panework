@@ -34,6 +34,8 @@
 //!
 //! Never build a module with `panic = "abort"`: a panic would then end the whole shell.
 
+use std::path::Path;
+
 mod answer;
 #[cfg(feature = "wgpu")]
 mod canvas;
@@ -78,7 +80,7 @@ pub use drag::DropZone;
 pub use egui_035 as egui;
 #[cfg(all(feature = "egui-038", not(feature = "egui-035")))]
 pub use egui_038 as egui;
-pub use error::{CallError, SaveError, ServiceError, StateError};
+pub use error::{CallError, OpenError, SaveError, ServiceError, StateError};
 pub use host::Host;
 pub use plugin::ModulePlugin;
 pub use pw_abi::message::{SelectionItem, kind};
@@ -121,6 +123,16 @@ pub trait UiModule: 'static {
     /// If the manifest says that the command `needs` a kind of item, one is selected when this is called.
     /// If another module selected it, [`UiModule::selection_changed`] was called before.
     fn command(&mut self, _command_id: &str, _host: &Host) {}
+
+    /// Opens a file that the user has chosen, for example in a copy of a panel. This comes only for the kinds of files
+    /// that the manifest lists in `files`. `path` is absolute. The same file can be open already: then show that.
+    ///
+    /// # Errors
+    ///
+    /// The shell shows the reason to the user, after the name of the file.
+    fn open_file(&mut self, _path: &Path, _host: &Host) -> Result<(), OpenError> {
+        Err(OpenError::new("the module can't open files"))
+    }
 
     /// Another module calls a service that this one provides, or requests something from it. See [`Request`]. By default,
     /// everything is refused.

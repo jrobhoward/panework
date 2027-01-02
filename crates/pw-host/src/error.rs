@@ -38,6 +38,15 @@ pub enum HostError {
         /// The kind of item, as in the manifest.
         kind: String,
     },
+    /// No usable module opens files of this kind.
+    #[error("there is no module for files of this kind")]
+    NoModuleForFile,
+    /// A module has not opened a file.
+    #[error("{reason}")]
+    NotOpened {
+        /// The reason of the module, or what is wrong with the path.
+        reason: String,
+    },
     /// The module is already running further up the call stack, so it can't be called again.
     #[error("the module {0} is busy")]
     Busy(String),
