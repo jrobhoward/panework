@@ -1203,7 +1203,7 @@ with the SDK. The first two steps came in before it, since the shell lacks what 
 |---|---|---|---|
 | 1 | **One workspace for the usual modules.** Done | The first build of all modules takes 6 to 7 minutes, see below | Small |
 | 2 | **Phase 21: what every program has.** The tasks are done | Needs nothing new from modules, and every program has it from then on | Medium |
-| 3 | **Clean up the SDK** | Before more modules are written. Modules call services with types, and the SDK turns these into bytes. `Host` is split into a part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` goes away | Medium |
+| 3 | **Clean up the SDK.** Done | Before more modules are written. Modules call services with types, and the SDK turns these into bytes. `Host` is split into a part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` went away | Medium |
 | 4 | **One change of `abi`** | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled first, in case it belongs here | Medium |
 | 5 | **Phase 22: themes** | Modules know only light or dark today. The more modules there are, the more have to be adapted | Medium |
 | 6 | **Phase 23: a text editor** | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium. Large with a language server |
@@ -1232,9 +1232,10 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
 `markdown` for `trend`. That made the bundles of the eight up to 17 KB larger.
 
 ### A cleaner SDK
-**State:** started on 2027-01-01, in the branch `sdk-cleanup`.
+**State:** the tasks are done, since 2027-01-01, and the gate passed on Linux. macOS and Windows were not tried.
+`FINDINGS.md` has the measurements, under "Services with types".
 
-Modules build requests and read answers as bytes, and each does it a little differently. This changes before others write
+Modules built requests and read answers as bytes, and each did it a little differently. This changed before others write
 modules. **In the contract:** nothing changes, neither `abi` nor the bytes of any service. Modules that were built before
 work with the new ones and with the shell, in both directions. Their source has to be adapted.
 

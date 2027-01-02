@@ -449,6 +449,21 @@ historian with built libraries in the shell take 18 to 20 s. Building is not inc
 - Text is a good handle for widgets, but a plot has none. Some tests of `trend` point at places in it, which they
   calculate from the size of the panel.
 
+## Services with types
+
+Since 2027-01-01, the SDK turns the requests and answers of services into bytes, and modules see only types. The bytes
+stayed the same. Checked on Linux, on the computer above:
+
+- **Old and new modules together.** The tests of the shell and of several modules were run with `source` and `notes` from
+  before and the other modules new, and the other way round with `tags`, `trend`, `table` and `search` from before. All
+  926 passed. `alarms`, `cluster` and `topology` are in none of these tests. For them, only the tests that pin their
+  bytes say so.
+- **Frames take as long as before.** `cargo xtask measure` was run twice with the modules from before and twice with the
+  new ones, in turn. The medians differ by at most 0.07 ms, and by 0.06 ms between two runs of the same modules. At
+  p99, the differences are 0.16 ms and 0.22 ms. With 8 lines over an hour, the chart needs 2.9 ms at p99 on this
+  computer, both before and after.
+- A module that only refuses requests, as `crashy` did, has to name their methods now. The SDK refuses the others.
+
 ## Settings pages
 
 - The messages for panels were enough. A settings page is a panel with an ID from another list of the manifest, so the

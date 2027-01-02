@@ -41,8 +41,9 @@ opens a menu with the commands of all modules. Nobody has gone through its gate 
 what is selected, and alarms that are told without their panel) passed on Linux without a screen. Nobody has tried it
 at a desk yet. The tasks of phase 21 (what every program has) are done: Close, Exit, Cut, Copy and Paste in the menus,
 `File/New`, `Help/Documentation` with F1, and `Tools/Modules…`, which turns modules off and on. It was tried on Linux
-without a screen, and nobody has gone through its gate at a desk yet. What comes next is in `PLAN.md`, under "Order of
-work".
+without a screen, and nobody has gone through its gate at a desk yet. The SDK was cleaned up after that: modules call
+and provide services with types, and only the SDK sees their bytes. The gate passed on Linux. What comes next is in
+`PLAN.md`, under "Order of work".
 `docs/CONVENTIONS.md` has the rules for menus and everything else that users see. Links of modules open in the browser
 of the system, and the SDK can show Markdown in panels, as `Help/Charts` does. Both were not tried on macOS and
 Windows yet. The branch `web-window` has a prototype with `wry` that the user decided against. It is not to be merged.
@@ -101,8 +102,9 @@ These hold the design together. Do not break one without asking.
 - **Modules stay outside the shell's workspace.** Most are in one workspace in `modules/`, with one `Cargo.lock`, so that
   they are built quickly. `search`, `scene` and `cluster` need another version of egui, wgpu or Rust, and have a workspace
   and a `Cargo.lock` of their own. At least one has to stay on another egui version. The root manifest must `exclude`
-  `spike`, `modules` and each directory in `libs/`. `libs/` holds what several modules share. It must not depend on the
-  shell or on egui, and the shell must not depend on it. Of the crates here, it uses only `pw-service`.
+  `spike`, `modules` and each directory in `libs/`. `libs/` holds what several modules share, such as the methods of a
+  service with their types (`Method` in `pw-service`). It must not depend on the shell or on egui, and the shell must
+  not depend on it. Of the crates here, it uses only `pw-service`.
 
 ## FFI safety
 
