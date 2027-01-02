@@ -45,6 +45,10 @@
 - If a module fails, its task vanishes from the status bar, but a thread that it started goes on.
 - A notification that is gone can't be read again. There is no list of old ones.
 - Notifications cover the lower right corner of the window, and what is below them can't be clicked.
+- `editor` opens only files in UTF-8, and none of more than 64 MiB. It does not wrap long lines. It reads and writes files
+  while the shell waits, which holds up the window on a slow network drive. Changes that are not saved are lost if the
+  program crashes.
+- `editor` tells a screen reader only that there is a text, not what is in it.
 - `notes` writes a text file while the shell waits. On a slow network drive, that holds up the window.
 - Any module can run any command of another one, and read what a service returns. A service learns the ID of the module
   that calls it, but a module can have any ID that no other one has. A module doesn't learn who runs its commands.

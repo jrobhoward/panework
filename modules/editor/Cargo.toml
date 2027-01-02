@@ -1,0 +1,29 @@
+[package]
+name = "editor"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "A panework module: an editor for text files"
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+panework = { workspace = true, features = ["egui-038"] }
+parking_lot.workspace = true
+rustbridge.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+unicode-segmentation.workspace = true
+unicode-width.workspace = true
+
+[dev-dependencies]
+panework = { workspace = true, features = ["egui-038", "testing"] }
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,285 @@
+//! The panels, without the shell.
+#![allow(non_snake_case)]
+
+use panework::egui::{Key, Modifiers, vec2};
+use panework::testing::{DialogChoice, DialogContent, Harness};
+use rstest::rstest;
+use tempfile::TempDir;
+
+use super::*;
+
+const FIRST: &str = "editor.text#1";
+const SECOND: &str = "editor.text#2";
+
+fn harness() -> Harness<Editor> {
+    Harness::new(include_str!("../module.json"))
+}
+
+/// A file with this text in a directory of its own.
+fn file(name: &str, text: &str) -> (TempDir, PathBuf) {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(name);
+    fs::write(&path, text).unwrap();
+    (dir, path)
+}
+
+/// The panels with files.
+fn open(test: &mut Harness<Editor>) -> Vec<String> {
+    let state: State = serde_json::from_slice(&test.save()).unwrap();
+    state.open.into_keys().collect()
+}
+
+#[test]
+fn open_file____edited_and_saved____has_the_new_text() {
+    let (_dir, path) = file("a.txt", "one\r\ntwo\r\n");
+    let mut test = harness();
+
+    test.open_file(&path).unwrap();
+    let mut panel = test.panel(FIRST);
+    assert!(panel.shows("one") && panel.shows("3") && panel.shows("CRLF"));
+    assert_eq!(
+        (panel.title(), panel.is_modified()),
+        ("a.txt".to_owned(), false)
+    );
+    // It can be typed into at once.
+    panel.type_text("x");
+    panel.press_key(Key::End, Modifiers::COMMAND);
+    panel.type_text("é");
+    assert!(panel.shows("xone") && panel.shows("Line 3, column 2"));
+    assert!(panel.is_modified());
+    panel.save().unwrap();
+
+    assert!(!test.panel(FIRST).is_modified());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "xone\r\ntwo\r\né");
+}
+
+#[test]
+fn open_file____is_open_already____shows_the_same_panel() {
+    let (dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST).type_text("x");
+
+    test.open_file(dir.path().join(".").join("a.txt")).unwrap();
+
+    assert!(test.panel(FIRST).shows("xone"));
+    assert_eq!(open(&mut test), [FIRST]);
+}
+
+#[test]
+fn open_file____no_text____says_why() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("a.bin");
+    fs::write(&path, [0, 159, 146, 150]).unwrap();
+    let mut test = harness();
+
+    let error = test.open_file(&path).unwrap_err();
+
+    assert_eq!(error.to_string(), "it is not a text in UTF-8");
+    assert!(open(&mut test).is_empty());
+}
+
+#[test]
+fn titles____same_name____have_the_directory_too() {
+    let (dir, first) = file("a.txt", "");
+    let second = dir.path().join("sub").join("a.txt");
+    fs::create_dir(second.parent().unwrap()).unwrap();
+    fs::write(&second, "").unwrap();
+    let mut test = harness();
+
+    test.open_file(&first).unwrap();
+    test.open_file(&second).unwrap();
+
+    assert_eq!(test.panel(SECOND).title(), "a.txt (sub)");
+    assert!(test.panel(FIRST).title().starts_with("a.txt ("));
+    test.panel(SECOND).close();
+    assert_eq!(test.panel(FIRST).title(), "a.txt");
+}
+
+#[test]
+fn new____saved____asks_for_a_place_first() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("b.txt");
+    let mut test = harness();
+    test.command("editor.new");
+    let mut panel = test.panel(FIRST);
+    assert_eq!(
+        (panel.title(), panel.is_modified()),
+        ("New text".to_owned(), false)
+    );
+    panel.type_text("one");
+
+    panel.save().unwrap();
+    // Nothing is saved yet.
+    assert!(panel.is_modified());
+    test.answer_dialog(DialogChoice::Nothing);
+    assert!(test.panel(FIRST).is_modified());
+    test.panel(FIRST).save().unwrap();
+    let dialog = test.dialog().unwrap();
+    let DialogContent::SaveFile { file_name, .. } = &dialog.content else {
+        panic!("{dialog:?} should be about saving a file");
+    };
+    assert_eq!(file_name, "New text.txt");
+    test.answer_dialog(DialogChoice::File(path.clone()));
+
+    let panel = test.panel(FIRST);
+    assert_eq!(
+        (panel.title(), panel.is_modified()),
+        ("b.txt".to_owned(), false)
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "one");
+}
+
+#[test]
+fn save_as____other_place____leaves_the_first_file_as_it_was() {
+    let (dir, path) = file("a.txt", "one");
+    let other = dir.path().join("b.txt");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST).type_text("x");
+
+    let mut panel = test.panel(FIRST);
+    panel.standard_command(StandardCommand::SaveAs);
+    test.answer_dialog(DialogChoice::File(other.clone()));
+    let mut panel = test.panel(FIRST);
+    assert_eq!(
+        (panel.title(), panel.is_modified()),
+        ("b.txt".to_owned(), false)
+    );
+    panel.type_text("y");
+    panel.save().unwrap();
+
+    assert_eq!(fs::read_to_string(&path).unwrap(), "one");
+    assert_eq!(fs::read_to_string(&other).unwrap(), "xyone");
+}
+
+#[test]
+fn save____not_possible____says_why_and_keeps_the_changes() {
+    let (dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST).type_text("x");
+    drop(dir);
+
+    let error = test.panel(FIRST).save().unwrap_err();
+
+    assert!(!error.to_string().is_empty());
+    assert!(test.panel(FIRST).is_modified());
+}
+
+#[rstest]
+#[case::replaced(DialogChoice::Button(0), "xone")]
+#[case::cancelled(DialogChoice::Button(1), "other program")]
+#[case::closed(DialogChoice::Nothing, "other program")]
+fn save____another_program_wrote_the_file____asks_first(
+    #[case] choice: DialogChoice,
+    #[case] expected: &str,
+) {
+    let (_dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST).type_text("x");
+    fs::write(&path, "other program").unwrap();
+
+    test.panel(FIRST).save().unwrap();
+    test.panel(FIRST).save().unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "other program");
+    test.answer_dialog(choice);
+
+    assert!(test.dialog().is_none());
+    assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    assert_eq!(test.panel(FIRST).is_modified(), expected != "xone");
+}
+
+#[test]
+fn save_as____not_possible____says_why() {
+    let mut test = harness();
+    test.command("editor.new");
+    test.panel(FIRST).save().unwrap();
+
+    test.answer_dialog(DialogChoice::File("/none/a.txt".into()));
+
+    let dialog = test.dialog().unwrap();
+    assert_eq!(dialog.title, "The text was not saved");
+}
+
+#[test]
+fn undo____until_nothing_is_left____is_offered_only_as_long_as_it_works() {
+    use StandardCommand::{Redo, Undo};
+    let (_dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    let mut panel = test.panel(FIRST);
+    assert!(!panel.can(Undo) && !panel.can(Redo) && panel.can(StandardCommand::SaveAs));
+    panel.type_text("x");
+
+    panel.standard_command(Undo);
+    assert!(panel.shows("one") && !panel.is_modified());
+    assert!(!panel.can(Undo) && panel.can(Redo));
+    panel.standard_command(Redo);
+
+    assert!(panel.shows("xone") && panel.is_modified());
+}
+
+#[test]
+fn restore____files_were_open____are_there_again_with_the_cursor() {
+    let (_dir, path) = file("a.txt", "one\ntwo\n");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST).press_key(Key::ArrowDown, Modifiers::NONE);
+    let state = test.save();
+    fs::write(&path, "ONE\nTWO\n").unwrap();
+
+    let mut test = harness();
+    test.restore(&state).unwrap();
+
+    let panel = test.panel(FIRST);
+    assert!(panel.shows("TWO") && panel.shows("Line 2, column 1"));
+    assert_eq!(panel.title(), "a.txt");
+}
+
+#[test]
+fn restore____file_is_gone____can_be_tried_again() {
+    let (_dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST);
+    let state = test.save();
+    fs::remove_file(&path).unwrap();
+    let mut test = harness();
+    test.restore(&state).unwrap();
+
+    let mut panel = test.panel(FIRST);
+    assert!(panel.shows("was not opened"), "{}", panel.text());
+    fs::write(&path, "two").unwrap();
+    panel.click("Try again");
+
+    assert!(test.panel(FIRST).shows("two"));
+}
+
+#[rstest]
+#[case::nothing(b"")]
+#[case::other(b"[1, 2]")]
+fn restore____damaged_state____is_refused(#[case] state: &[u8]) {
+    let mut test = harness();
+
+    assert!(test.restore(state).is_err());
+
+    test.command("editor.new");
+    test.panel(FIRST).type_text("x");
+}
+
+#[test]
+fn panel____small_and_large____fits() {
+    let (_dir, path) = file("a.txt", "one\ntwo\n");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    let mut panel = test.panel(FIRST);
+
+    for size in [vec2(20.0, 20.0), vec2(1.0, 1.0), vec2(2000.0, 1000.0)] {
+        panel.resize(size);
+    }
+
+    assert!(panel.shows("one"));
+    panel.check_current();
+}

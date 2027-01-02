@@ -91,6 +91,7 @@ application.
 | Module | What it is |
 |---|---|
 | `notes`, `search` | Notes, and a search in them. They are built with different egui versions |
+| `editor` | An editor for text files, with line numbers |
 | `scene` | A 3D scene, drawn with another wgpu version than that of the shell |
 | `source` | The values of the historian: made up, from [Postgres](docs/POSTGRES.md) or from [bulkhead](docs/BULKHEAD.md). It has no panel |
 | `tags`, `trend`, `table`, `alarms` | The panels of the historian: a tree of tags, charts, values as numbers and CSV, and alarms |

@@ -25,7 +25,7 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 
 | Menu | Entry | Keys | Today |
 |---|---|---|---|
-| File | New: a submenu, with one entry for each kind of thing | | Module, as `File/New/Note` |
+| File | New: a submenu, with one entry for each kind of thing | | Module, as `File/New/Note` and `File/New/Text file` |
 | | Open…, and Open recent: a submenu | Ctrl+O | Yes, if a module opens files |
 | | Save | Ctrl+S | Yes |
 | | Save as… | Ctrl+Shift+S | Yes, for panels that can do it |

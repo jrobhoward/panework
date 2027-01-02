@@ -1,0 +1,28 @@
+# Text editor
+
+Shows text files with line numbers, and edits them. Each file has a tab of its own.
+
+## Open and save
+
+- `File/Open…`, or `Ctrl+O` (`Cmd+O` on a Mac), opens a file. `File/Open recent` has the last ones.
+- `File/New/Text file` begins a new text. It gets a place when it is saved.
+- `File/Save`, or `Ctrl+S`, saves the text. Until then, the tab has a mark, and the program asks before it closes the
+  tab.
+- `File/Save as…`, or `Ctrl+Shift+S`, saves it in another file. The tab belongs to that one then.
+
+If another program has changed the file meanwhile, the program asks before it replaces that.
+
+The files that were open are there again when the program starts, each with its cursor.
+
+Files have to be in UTF-8, and smaller than 64 MiB. Line ends as on Windows stay as they are.
+
+## Keys
+
+- `Ctrl` with the arrows left and right goes from word to word. `Ctrl+Home` and `Ctrl+End` lead to the start and the end.
+- `Home` goes to the first character of the line, and from there to its very start.
+- With `Shift`, all of these select. So does dragging with the mouse. Dragging at the line numbers selects whole lines.
+- `Tab` indents the selected lines, and `Shift+Tab` takes that back. Without a selection, `Tab` adds spaces up to the next
+  level. In a file that is indented with tabs, it adds a tab.
+- `Ctrl+Z` takes back the last change, and `Ctrl+Shift+Z` does it again.
+
+`Tab` does not lead out of the text. `F6` goes on to the next tab.
