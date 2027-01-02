@@ -10,7 +10,7 @@ use crate::find::{Find, Found};
 use crate::settings::Settings;
 use crate::text::{Indent, Text};
 use crate::view::{Keys, Look, View};
-use crate::vim::{Register, Vim};
+use crate::vim::{Register, Vim, Wish};
 
 /// A text with the file that it belongs to.
 #[derive(Debug)]
@@ -267,6 +267,19 @@ impl Document {
         open.text.set_saved();
         self.path = Some(path.to_owned());
         Ok(())
+    }
+
+    /// What the keys want for the whole document, once.
+    pub(crate) fn take_wish(&mut self) -> Option<Wish> {
+        self.open_mut()?.view.take_wish()
+    }
+
+    /// Forgets all changes.
+    pub(crate) fn discard(&mut self, indent: Indent) {
+        *self = match &self.path {
+            Some(path) => Self::restored(path.clone(), self.cursor()),
+            None => Self::empty(indent),
+        };
     }
 
     /// The whole panel.

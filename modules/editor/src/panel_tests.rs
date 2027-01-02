@@ -532,3 +532,71 @@ fn vim____turned_off____types_text_again() {
     panel.type_text("d");
     assert!(panel.shows("xoned"));
 }
+
+/// Types a line such as `:w`.
+fn line(test: &mut Harness<Editor>, line: &str) {
+    test.panel(FIRST).type_text(line);
+    test.panel(FIRST).press_key(Key::Enter, Modifiers::NONE);
+}
+
+#[test]
+fn vim____write_and_quit____saves_and_closes() {
+    let (dir, mut test) = with_vim("one");
+    let path = dir.path().join("a.txt");
+    test.panel(FIRST).type_text("x");
+
+    line(&mut test, ":w");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "ne");
+    test.panel(FIRST).type_text("x");
+    line(&mut test, ":q");
+    // The shell asks about the change.
+    assert!(test.is_open(FIRST) && test.panel(FIRST).is_modified());
+    line(&mut test, ":wq");
+
+    assert!(!test.is_open(FIRST));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "e");
+}
+
+#[test]
+fn vim____quit_without_saving____leaves_the_file_as_it_was() {
+    let (dir, mut test) = with_vim("one");
+    test.panel(FIRST).type_text("x");
+
+    line(&mut test, ":q!");
+
+    assert!(!test.is_open(FIRST));
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "one");
+}
+
+#[test]
+fn vim____write_and_quit_a_new_text____closes_it_once_it_has_a_place() {
+    let (dir, mut test) = with_vim("one");
+    test.command("editor.new");
+    let path = dir.path().join("b.txt");
+    let save = |test: &mut Harness<Editor>, choice| {
+        let mut panel = test.panel(SECOND);
+        panel.type_text(":wq");
+        panel.press_key(Key::Enter, Modifiers::NONE);
+        assert!(test.is_open(SECOND));
+        test.answer_dialog(choice);
+    };
+    test.panel(SECOND).type_text("itwo");
+    test.panel(SECOND).press_key(Key::Escape, Modifiers::NONE);
+
+    save(&mut test, DialogChoice::Nothing);
+    assert!(test.is_open(SECOND));
+    save(&mut test, DialogChoice::File(path.clone()));
+
+    assert!(!test.is_open(SECOND));
+    assert_eq!(fs::read_to_string(path).unwrap(), "two");
+}
+
+#[test]
+fn vim____search____marks_the_matches_while_typing() {
+    let (_dir, mut test) = with_vim("one two");
+    let mut panel = test.panel(FIRST);
+
+    panel.type_text("/two");
+
+    assert!(panel.shows("/two") && panel.shows("Line 1, column 5"));
+}

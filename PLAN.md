@@ -1419,9 +1419,10 @@ and says why. A person looks at all modules with high contrast.
       while it has the keyboard focus. This comes with each frame and not from the manifest, since it depends on an option
       of the module. All other shortcuts go on to work, such as Ctrl+S. The shell never gives away the keys that leave a
       panel: F6, F10 and `Mod+Shift+P`.
-- [ ] **Keys of Vim**, turned on in the options: modes, `h j k l`, `w b e`, `0 $ gg G`, counts, `i a o`, `x dd yy p`,
+- [x] **Keys of Vim**, turned on in the options: modes, `h j k l`, `w b e`, `0 $ gg G`, counts, `i a o`, `x dd yy p`,
       `d c y` with a movement, `u`, visual mode, `/`, `:w` and `:q`. What they do is separate from egui, so that it can
-      be tested without a panel.
+      be tested without a panel. Objects such as `iw`, and `.`, came with them. A module could not close its tab, so
+      `shell.commands` got the method `close_panel`.
 - [ ] Colours for the syntax of the usual languages, as one set for light and one for dark, as in `trend`.
 
 **Later:** rust-analyzer, as a program of its own that the module starts. Errors, going to a definition, and completion,

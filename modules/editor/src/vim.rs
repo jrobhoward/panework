@@ -5,6 +5,7 @@
 //! mode types is one step to undo.
 
 mod command;
+mod line;
 mod motion;
 mod object;
 
@@ -15,13 +16,16 @@ use panework::egui::{Key, Modifiers};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use self::command::{
-    BACKSPACE, Case, Command, Counted, ENTER, Operator, Part, Place, Stop, parse, parse_visual,
+    BACKSPACE, Case, Command, Counted, ENTER, Operator, Part, Place, Question, Stop, parse,
+    parse_visual,
 };
+use self::line::LineCommand;
 use self::motion::{Extent, Motion, Sign, after, before, last_line, text_of_line, word_end};
 use self::object::Object;
 use crate::buffer::Pos;
 use crate::columns::{self, Class};
 use crate::keys;
+use crate::search::Search;
 use crate::text::{Step, Text};
 
 /// Largest text that is put in at once, in bytes. A number before the command can ask for any size.
@@ -79,8 +83,24 @@ pub(crate) struct Vim {
     change: Vec<Input>,
     /// What to type again when the insert mode ends, as for `3ix`.
     again: Option<Again>,
+    /// The line that is typed after `/`, `?` or `:`.
+    prompt: Option<Prompt>,
+    /// What was looked for last, and whether the search goes back.
+    search: Option<(Search, bool)>,
+    /// What went wrong, until the next key.
+    message: Option<String>,
     /// The two ends of the selection as they were left here. If they are others, something else has moved the cursor.
     seen: (Pos, Pos),
+}
+
+#[derive(Debug, Clone)]
+struct Prompt {
+    question: Question,
+    line: String,
+    /// Where the cursor was before.
+    from: Pos,
+    /// What is looked for as long as the line is not finished.
+    search: Option<Search>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -110,6 +130,11 @@ pub(crate) struct Register {
 pub(crate) enum Wish {
     /// A text for the clipboard.
     Copy(String),
+    Save,
+    Close,
+    SaveAndClose,
+    /// To close the tab although there are changes.
+    Discard,
 }
 
 /// What an operator works on.
@@ -134,14 +159,28 @@ impl Vim {
             keeps_change: false,
             change: Vec::new(),
             again: None,
+            prompt: None,
+            search: None,
+            message: None,
             seen: (Pos::START, Pos::START),
         };
         vim.rest(text);
         vim
     }
 
-    /// What the user should know: the mode, and the start of a command.
+    /// What the user should know: the mode and the start of a command, or a line that is typed.
     pub(crate) fn status(&self) -> String {
+        if let Some(Prompt { question, line, .. }) = &self.prompt {
+            let sign = match question {
+                Question::Search { is_back: false } => '/',
+                Question::Search { is_back: true } => '?',
+                Question::Command => ':',
+            };
+            return format!("{sign}{line}");
+        }
+        if let Some(message) = &self.message {
+            return message.clone();
+        }
         let mode = match self.mode {
             Mode::Normal => "NORMAL",
             Mode::Insert => "INSERT",
@@ -152,6 +191,11 @@ impl Vim {
             return mode.to_owned();
         }
         format!("{mode} {}", self.typed)
+    }
+
+    /// What to mark in the text while the user types what to look for.
+    pub(crate) fn marked(&self) -> Option<&Search> {
+        self.prompt.as_ref()?.search.as_ref()
     }
 
     /// The shortcuts that are keys of the text now.
@@ -183,6 +227,7 @@ impl Vim {
         }
         self.typed.clear();
         self.column = None;
+        self.prompt = None;
         // What was typed before belongs to another place.
         self.is_complete = false;
         self.again = None;
@@ -243,6 +288,7 @@ impl Vim {
         register: &mut Register,
         typed: &str,
     ) -> Option<Wish> {
+        self.message = None;
         if self.mode == Mode::Insert {
             return self.take(text, register, Input::Text(typed.to_owned()), 0);
         }
@@ -262,6 +308,9 @@ impl Vim {
         modifiers: Modifiers,
         page: usize,
     ) -> Option<Wish> {
+        if signs(key, modifiers).is_some() || key == Key::Escape {
+            self.message = None;
+        }
         if matches!(key, Key::Escape | Key::OpenBracket)
             || self.mode == Mode::Insert
             || signs(key, modifiers).is_some()
@@ -307,6 +356,7 @@ impl Vim {
     ) -> Option<Wish> {
         match input {
             Input::Text(typed) if self.mode == Mode::Insert => text.type_text(typed),
+            Input::Text(typed) if self.prompt.is_some() => self.extend_line(text, typed),
             Input::Text(typed) => {
                 let sign = typed.chars().next()?;
                 return self.add(text, register, sign);
@@ -329,6 +379,9 @@ impl Vim {
     ) -> Option<Wish> {
         // Command is for the shortcuts on macOS.
         let has_ctrl = modifiers.ctrl && !modifiers.mac_cmd;
+        if self.prompt.is_some() {
+            return self.press_in_line(text, key, has_ctrl);
+        }
         if key == Key::Escape || has_ctrl && key == Key::OpenBracket {
             self.escape(text);
             return None;
@@ -385,6 +438,111 @@ impl Vim {
                 keys::press(text, key, modifiers, page);
             }
         }
+    }
+
+    /// Text from the clipboard, in the place of the selection or before the cursor.
+    pub(crate) fn paste(&mut self, text: &mut Text, pasted: &str) {
+        if self.prompt.is_some() {
+            self.extend_line(text, pasted.lines().next().unwrap_or_default());
+        } else {
+            text.insert(pasted);
+        }
+    }
+
+    fn press_in_line(&mut self, text: &mut Text, key: Key, has_ctrl: bool) -> Option<Wish> {
+        let prompt = self.prompt.as_mut()?;
+        match key {
+            Key::Enter => return self.finish_line(text),
+            Key::U if has_ctrl => prompt.line.clear(),
+            Key::Backspace if !prompt.line.is_empty() => {
+                let end = columns::previous(&prompt.line, prompt.line.len());
+                prompt.line.truncate(end);
+            }
+            Key::Backspace | Key::Escape => {
+                let from = prompt.from;
+                self.prompt = None;
+                self.go_to(text, from);
+                self.rest(text);
+                return None;
+            }
+            Key::OpenBracket if has_ctrl => {
+                return self.press_in_line(text, Key::Escape, false);
+            }
+            _ => return None,
+        }
+        self.extend_line(text, "");
+        None
+    }
+
+    /// Adds something to the line. A search shows at once where it leads.
+    fn extend_line(&mut self, text: &mut Text, typed: &str) {
+        let Some(prompt) = &mut self.prompt else {
+            return;
+        };
+        prompt.line.push_str(typed);
+        let Question::Search { is_back } = prompt.question else {
+            return;
+        };
+        prompt.search = Search::new(&prompt.line);
+        let from = prompt.from;
+        let search = prompt.search.as_ref();
+        let found = search.and_then(|search| find(text, search, from, is_back));
+        self.go_to(text, found.unwrap_or(from));
+        self.rest(text);
+    }
+
+    /// Does what the line says.
+    fn finish_line(&mut self, text: &mut Text) -> Option<Wish> {
+        let Prompt {
+            question,
+            line,
+            from,
+            search,
+        } = self.prompt.take()?;
+        let wish = match question {
+            Question::Search { is_back } => {
+                let last = self.search.take().map(|(search, _)| search);
+                // Without a text, the last one counts.
+                self.search = search.or(last).map(|search| (search, is_back));
+                self.go_to(text, from);
+                self.go(text, Motion::Match { is_reversed: false }, None);
+                None
+            }
+            Question::Command if line.trim().is_empty() => None,
+            Question::Command => match line::parse(&line) {
+                Some(command) => self.run_line(text, command),
+                None => {
+                    self.message = Some(format!("Not a command: {}", line.trim()));
+                    None
+                }
+            },
+        };
+        self.rest(text);
+        wish
+    }
+
+    fn run_line(&mut self, text: &mut Text, command: LineCommand) -> Option<Wish> {
+        match command {
+            LineCommand::Save => return Some(Wish::Save),
+            LineCommand::Close => return Some(Wish::Close),
+            LineCommand::SaveAndClose => return Some(Wish::SaveAndClose),
+            LineCommand::Discard => return Some(Wish::Discard),
+            LineCommand::GoTo(line) => self.go(text, Motion::LastLine, Some(line.max(1))),
+            LineCommand::LastLine => self.go(text, Motion::LastLine, None),
+        }
+        None
+    }
+
+    fn ask(&mut self, text: &mut Text, question: Question) {
+        if question == Question::Command {
+            self.end_visual(text);
+        }
+        self.prompt = Some(Prompt {
+            question,
+            line: String::new(),
+            from: self.cursor(text),
+            search: None,
+        });
     }
 
     /// Back to normal mode.
@@ -476,6 +634,10 @@ impl Vim {
             return None;
         }
         self.column = None;
+        if let Command::Ask(question) = command {
+            self.ask(text, question);
+            return None;
+        }
         if let Mode::Visual(visual) = self.mode {
             return self.run_visual(text, register, command, count, visual);
         }
@@ -520,7 +682,8 @@ impl Vim {
                     }
                 }
             }
-            Command::Move(_) | Command::SelectObject(_) | Command::SwapEnds => {}
+            Command::Line(line) => return self.run_line(text, line),
+            Command::Move(_) | Command::Ask(_) | Command::SelectObject(_) | Command::SwapEnds => {}
         }
         None
     }
@@ -697,6 +860,34 @@ impl Vim {
                     return Motion::Sign(sign).target(text, from, count);
                 }
                 target
+            }
+            Motion::Match { is_reversed } => {
+                let (search, is_back) = self.search.as_ref()?;
+                let is_back = *is_back != is_reversed;
+                let mut target = from;
+                // More would only go round.
+                for _ in 0..count.unwrap_or(1).min(MAX_REPEATED) {
+                    let Some(found) = find(text, search, target, is_back) else {
+                        self.message = Some("Not found".to_owned());
+                        return None;
+                    };
+                    target = found;
+                }
+                Some(target)
+            }
+            Motion::SameWord { is_back } => {
+                let line = text.buffer().line(from.line);
+                let letters = |sign| Class::of(sign) == Class::Word;
+                // The word at the cursor, or the next one in the line.
+                let start = from.byte + line.get(from.byte..)?.find(letters)?;
+                let word = text.word_at(Pos::new(from.line, start));
+                let search = Search::word(&text.buffer().slice(word.clone()))?;
+                let mut target = word.start;
+                for _ in 0..count.unwrap_or(1).min(MAX_REPEATED) {
+                    target = find(text, &search, target, is_back)?;
+                }
+                self.search = Some((search, is_back));
+                Some(target)
             }
             Motion::Sign(sign) => {
                 self.sign = Some(sign);
@@ -900,6 +1091,17 @@ impl Span {
             }
         }
     }
+}
+
+/// The next match after a place, or the one before. Goes on at the other end of the text.
+fn find(text: &Text, search: &Search, from: Pos, is_back: bool) -> Option<Pos> {
+    let buffer = text.buffer();
+    let found = if is_back {
+        search.previous(buffer, from)
+    } else {
+        search.next(buffer, after(buffer, from))
+    };
+    found.map(|found| found.start)
 }
 
 /// How far the keys for pages lead.

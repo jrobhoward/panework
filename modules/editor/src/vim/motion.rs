@@ -41,6 +41,14 @@ pub(super) enum Motion {
     },
     /// To the bracket that belongs to the next one in the line.
     Bracket,
+    /// To the next match of the last search, or the one before for a search that goes back.
+    Match {
+        is_reversed: bool,
+    },
+    /// To the next place with the word at the cursor.
+    SameWord {
+        is_back: bool,
+    },
 }
 
 /// A character to look for in the line.
@@ -78,8 +86,8 @@ impl Motion {
         }
     }
 
-    /// Where it leads from a place, `count` times. `None` if there is no such place. [`Motion::Up`], [`Motion::Down`] and
-    /// [`Motion::SignAgain`] depend on what was done before, so they lead nowhere here.
+    /// Where it leads from a place, `count` times. `None` if there is no such place. Some depend on what was done before,
+    /// such as [`Motion::Down`] and [`Motion::Match`], so they lead nowhere here.
     pub(super) fn target(self, text: &Text, from: Pos, count: Option<usize>) -> Option<Pos> {
         let buffer = text.buffer();
         let times = count.unwrap_or(1);
@@ -94,7 +102,11 @@ impl Motion {
                 let to = repeat(byte, times, |byte| columns::next(content, byte));
                 Pos::new(line, to)
             }
-            Self::Up | Self::Down | Self::SignAgain { .. } => return None,
+            Self::Up
+            | Self::Down
+            | Self::SignAgain { .. }
+            | Self::Match { .. }
+            | Self::SameWord { .. } => return None,
             Self::Word { is_big } => repeat(from, times, |pos| word(buffer, pos, is_big)),
             Self::WordEnd { is_big } => repeat(from, times, |pos| {
                 word_end(buffer, after(buffer, pos), is_big)

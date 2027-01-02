@@ -15,6 +15,8 @@ struct User {
     register: Register,
     /// What was copied to the clipboard last.
     copied: String,
+    /// The other things that the commands wanted.
+    wishes: Vec<Wish>,
 }
 
 impl User {
@@ -34,6 +36,7 @@ impl User {
             text,
             register: Register::default(),
             copied: String::new(),
+            wishes: Vec::new(),
         }
     }
 
@@ -49,8 +52,9 @@ impl User {
     }
 
     fn grant(&mut self, wish: Option<Wish>) {
-        if let Some(Wish::Copy(text)) = wish {
-            self.copied = text;
+        match wish {
+            Some(Wish::Copy(text)) => self.copied = text,
+            wish => self.wishes.extend(wish),
         }
     }
 
@@ -417,12 +421,95 @@ fn insert____with_a_number____types_it_several_times(
     assert_eq!(user.marked(), to);
 }
 
+#[rstest]
+#[case::next("|one two two", "/two<Enter>", "one |two two")]
+#[case::again("|one two two", "/two<Enter>n", "one two |two")]
+#[case::goes_round("|one two two", "/two<Enter>nn", "one |two two")]
+#[case::other_way("|one two two", "/two<Enter>N", "one two |two")]
+#[case::back("one two |two", "?o<Enter>", "one tw|o two")]
+#[case::back_again("one two |two", "?o<Enter>n", "|one two two")]
+#[case::back_reversed("one two |two", "?o<Enter>N", "one two tw|o")]
+#[case::number("|a b a b a", "/a<Enter>2n", "|a b a b a")]
+#[case::same_text("|a b a", "/a<Enter>gg/<Enter>", "a b |a")]
+#[case::corrected("|one two", "/tx<BS>w<Enter>", "one |two")]
+#[case::cancelled("|one two", "/two<Esc>", "|one two")]
+#[case::cancelled_by_backspace("|one two", "/t<BS><BS>x", "|ne two")]
+#[case::missing("o|ne", "/x<Enter>", "o|ne")]
+#[case::delete_up_to_it("|one two", "/two<Enter>ggdn", "|two")]
+#[case::selects_up_to_it("|one two", "v/two<Enter>d", "|wo")]
+#[case::same_word("|one ones one", "*", "one ones |one")]
+#[case::same_word_after_the_cursor("|(one) one", "*", "(one) |one")]
+#[case::same_word_back("one ones o|ne", "#", "|one ones one")]
+#[case::line("|a\nb\nc", ":2<Enter>", "a\n|b\nc")]
+#[case::last_line("|a\nb\nc\n", ":$<Enter>", "a\nb\n|c\n")]
+fn prompt____each_line____leads_there(#[case] from: &str, #[case] keys: &str, #[case] to: &str) {
+    assert_eq!(after_keys(from, keys), to);
+}
+
+#[test]
+fn search____while_typing____shows_where_it_leads() {
+    let mut user = User::new("|one two");
+
+    user.types("/tw");
+
+    assert_eq!(user.vim.status(), "/tw");
+    assert_eq!(user.marked(), "one |two");
+    assert_eq!(user.vim.marked(), Search::new("tw").as_ref());
+    user.types("x");
+    assert_eq!(user.marked(), "|one two");
+    user.types("<Enter>");
+    assert_eq!(user.vim.status(), "Not found");
+    assert_eq!(user.vim.marked(), None);
+    user.types("l");
+    assert_eq!(user.vim.status(), "NORMAL");
+}
+
+#[rstest]
+#[case(":w<Enter>", &[Wish::Save])]
+#[case(":q<Enter>", &[Wish::Close])]
+#[case(":wq<Enter>", &[Wish::SaveAndClose])]
+#[case(":q!<Enter>", &[Wish::Discard])]
+#[case("ZZ", &[Wish::SaveAndClose])]
+#[case("ZQ", &[Wish::Discard])]
+#[case(":w<Esc>", &[])]
+#[case(":<Enter>", &[])]
+fn line____about_the_file____is_a_wish(#[case] keys: &str, #[case] expected: &[Wish]) {
+    let mut user = User::new("|one");
+
+    user.types(keys);
+
+    assert_eq!(user.wishes, expected);
+    assert_eq!(user.vim.status(), "NORMAL");
+    assert_eq!(user.marked(), "|one");
+}
+
+#[test]
+fn line____unknown____says_so() {
+    let mut user = User::new("|one");
+
+    user.types(":s/a/b/<Enter>");
+
+    assert_eq!(user.vim.status(), "Not a command: s/a/b/");
+}
+
+#[test]
+fn paste____while_a_line_is_typed____goes_there() {
+    let mut user = User::new("|one two");
+
+    user.types("/");
+    user.vim.paste(&mut user.text, "two\nmore");
+
+    assert_eq!(user.vim.status(), "/two");
+    user.types("<Enter>");
+    assert_eq!(user.marked(), "one |two");
+}
+
 proptest! {
     /// Whatever is typed, the cursor is at a place that exists, and everything can be taken back.
     #[test]
     fn type____anything____can_be_taken_back(
         text in "[a(é \n\t漢]{0,30}",
-        keys in "([0-9]|[hjklwbeWBE0$^G%{};,+-]|gg|[ftFTr][a(é]|[dcy<>][dcy<>hjklwbe$G%{}]|[dcyv][ia][w(p]|[xXDCsSYJpPu~U]|[iaIAoO]|[vV.]|<Esc>|<Enter>|<BS>|<C-r>|<C-d>){0,40}",
+        keys in "([0-9]|[hjklwbeWBE0$^G%{};,+-]|gg|[ftFTr][a(é]|[dcy<>][dcy<>hjklwbe$G%{}]|[dcyv][ia][w(p]|[xXDCsSYJpPu~U]|[iaIAoO]|[vV.nN*#]|[/?][a(é]{0,2}<Enter>|[/?:]|:[0-9]{1,2}<Enter>|<Esc>|<Enter>|<BS>|<C-r>|<C-d>){0,40}",
     ) {
         let mut user = User::new(&format!("|{text}"));
 
@@ -430,7 +517,8 @@ proptest! {
 
         let cursor = user.text.cursor();
         prop_assert_eq!(user.text.buffer().clamp(cursor), cursor);
-        user.types("<Esc>");
+        // The first one can close a line that is typed.
+        user.types("<Esc><Esc>");
         let content = user.text.buffer().line(user.text.cursor().line).len();
         prop_assert!(content == 0 || user.text.cursor().byte < content);
         while user.text.undo().is_some() {}

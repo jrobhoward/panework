@@ -61,12 +61,19 @@ a command that is not complete yet.
 | `v V` | Select characters or lines. The commands then work on that, with `o` for the other end and `u U` for the case |
 | `u`, `Ctrl+R` | Undo and redo |
 | `.` | Does the last change again |
+| `/ ?` with a text and `Enter` | Search forward or back. `n` and `N` go on, and `* #` search for the word at the cursor |
+| `:w :q :wq :q!`, `ZZ ZQ` | Save, close the tab, both, or close it without the changes |
+| `:12 :$` | Go to line 12, or to the last one |
 
 After `d c y > <` and while something is selected, `iw` stands for the word at the cursor, and `aw` for the word with its
 spaces. The same goes for `W`, `p` (paragraph), quotes, and the brackets `( [ { <`, as in `ci(`.
 
 Selecting with the mouse begins visual mode too. Most commands take a number, as in `3dd` or `d2w`. `y` also copies to the clipboard. What other programs have copied comes
 with `Ctrl+V`, and not with `p`.
+
+A search ignores capital letters unless there is one in what is typed, as `Edit/Find` does. It looks for the text as it is,
+without signs for patterns. `:q` asks about changes, as closing the tab does. There are no other commands with `:`, such as
+`:s`, and none that wait for a search, such as `d/`. Registers with names, marks, macros and splits are missing too.
 
 These keys with `Ctrl` are commands only in normal mode. Elsewhere, they are the shortcuts of the program: `Ctrl+F` opens
 `Edit/Find` then. On a Mac, Vim has `Ctrl`, and the shortcuts have `Cmd`.

@@ -51,6 +51,8 @@
   program crashes.
 - `editor` looks once a second whether another program has changed a file, by its size and time. A change that leaves both
   as they were is not noticed.
+- With the keys of Vim, `editor` uses input methods, as for Japanese, only in insert mode. So nothing can be typed with one
+  after `/`. Pasting works there. What is missing of Vim is in the documentation of the module.
 - `editor` tells a screen reader only that there is a text, not what is in it.
 - `notes` writes a text file while the shell waits. On a slow network drive, that holds up the window.
 - Any module can run any command of another one, and read what a service returns. A service learns the ID of the module

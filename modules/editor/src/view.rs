@@ -47,6 +47,8 @@ pub(crate) struct View {
     moved_at: f64,
     /// The line where the user has begun to select whole lines, at the line numbers.
     selects_lines: Option<usize>,
+    /// What the keys want for the whole document.
+    wish: Option<Wish>,
 }
 
 /// What the text looks like in a frame.
@@ -65,19 +67,44 @@ pub(crate) enum Keys<'a> {
 }
 
 impl Keys<'_> {
-    fn type_text(&mut self, ui: &Ui, text: &mut Text, typed: &str) {
+    fn type_text(&mut self, text: &mut Text, typed: &str) -> Option<Wish> {
         match self {
-            Self::Usual => text.type_text(typed),
-            Self::Vim(vim, register) => grant(ui, vim.type_text(text, register, typed)),
+            Self::Usual => {
+                text.type_text(typed);
+                None
+            }
+            Self::Vim(vim, register) => vim.type_text(text, register, typed),
         }
     }
 
-    fn press(&mut self, ui: &Ui, text: &mut Text, key: Key, modifiers: Modifiers, page: usize) {
+    fn press(
+        &mut self,
+        text: &mut Text,
+        key: Key,
+        modifiers: Modifiers,
+        page: usize,
+    ) -> Option<Wish> {
         match self {
-            Self::Usual => _ = keys::press(text, key, modifiers, page),
-            Self::Vim(vim, register) => {
-                grant(ui, vim.press(text, register, key, modifiers, page));
+            Self::Usual => {
+                keys::press(text, key, modifiers, page);
+                None
             }
+            Self::Vim(vim, register) => vim.press(text, register, key, modifiers, page),
+        }
+    }
+
+    fn paste(&mut self, text: &mut Text, pasted: &str) {
+        match self {
+            Self::Usual => text.insert(pasted),
+            Self::Vim(vim, _) => vim.paste(text, pasted),
+        }
+    }
+
+    /// What is marked because of the keys.
+    fn marked(&self) -> Option<&Search> {
+        match self {
+            Self::Usual => None,
+            Self::Vim(vim, _) => vim.marked(),
         }
     }
 
@@ -95,12 +122,6 @@ impl Keys<'_> {
             Self::Usual => None,
             Self::Vim(vim, _) => vim.block(text),
         }
-    }
-}
-
-fn grant(ui: &Ui, wish: Option<Wish>) {
-    if let Some(Wish::Copy(text)) = wish {
-        ui.copy_text(text);
     }
 }
 
@@ -208,6 +229,10 @@ impl View {
             self.keyboard(ui, id, text, grid, &mut keys);
         }
         let block = keys.block(text);
+        let look = Look {
+            marked: look.marked.or(keys.marked()),
+            ..look
+        };
         let style = Style { look, grid, block };
 
         let last = text.buffer().last_line() + 1;
@@ -585,10 +610,11 @@ impl View {
                     text.insert("");
                 }
                 // Other programs can bring the line ends of Windows.
-                Event::Paste(pasted) => text.insert(&pasted.replace("\r\n", "\n")),
+                Event::Paste(pasted) => keys.paste(text, &pasted.replace("\r\n", "\n")),
                 // The key Enter comes as a key.
                 Event::Text(typed) if !matches!(typed.as_str(), "" | "\n" | "\r") => {
-                    keys.type_text(ui, text, &typed);
+                    let wish = keys.type_text(text, &typed);
+                    self.grant(ui, wish);
                 }
                 Event::Key {
                     key,
@@ -606,12 +632,26 @@ impl View {
                     if let Some(step) = step {
                         self.turn_page(text, grid, step);
                     }
-                    keys.press(ui, text, key, modifiers, page);
+                    let wish = keys.press(text, key, modifiers, page);
+                    self.grant(ui, wish);
                 }
                 Event::Ime(event) => self.compose(ui, text, event, keys),
                 _ => {}
             }
         }
+    }
+
+    fn grant(&mut self, ui: &Ui, wish: Option<Wish>) {
+        match wish {
+            Some(Wish::Copy(text)) => ui.copy_text(text),
+            Some(wish) => self.wish = Some(wish),
+            None => {}
+        }
+    }
+
+    /// What the keys want for the whole document, once.
+    pub(crate) fn take_wish(&mut self) -> Option<Wish> {
+        self.wish.take()
     }
 
     /// Scrolls by as many lines as the cursor is about to move.
@@ -633,7 +673,8 @@ impl View {
             ImeEvent::Commit(typed) => {
                 self.composed.clear();
                 if !matches!(typed.as_str(), "" | "\n" | "\r") {
-                    keys.type_text(ui, text, &typed);
+                    let wish = keys.type_text(text, &typed);
+                    self.grant(ui, wish);
                 }
             }
             ImeEvent::DeleteSurrounding {

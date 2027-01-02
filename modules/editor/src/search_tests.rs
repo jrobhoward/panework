@@ -71,3 +71,12 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn word____in_a_text____finds_only_whole_ones() {
+    let search = Search::word("ab").unwrap();
+
+    let found: Vec<_> = search.in_line("ab abc x_ab Ab (ab)").collect();
+
+    assert_eq!(found, [0..2, 16..18]);
+}

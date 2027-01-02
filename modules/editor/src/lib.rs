@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use crate::buffer::Pos;
 use crate::document::Document;
 use crate::settings::Settings;
-use crate::vim::Register;
+use crate::vim::{Register, Wish};
 use crate::watch::{Files, Watch};
 
 /// The panel, which has a copy for each text.
@@ -55,6 +55,8 @@ struct Editor {
     saving: Vec<(RequestId<Option<PathBuf>>, String)>,
     /// The panels for which the user is asked whether to replace what another program wrote.
     replacing: Vec<(RequestId<Option<usize>>, String)>,
+    /// The panels to close once they are saved.
+    closing: BTreeSet<String>,
     /// Looks at the files, once there are some.
     watch: Option<Watch>,
     /// What it was told last.
@@ -91,7 +93,11 @@ impl UiModule for Editor {
             .frame(frame)
             .show(ui, |ui| document.show(ui, settings, register));
         host.take_keys(document.shortcuts());
+        let wish = document.take_wish();
         self.announce(host);
+        if let Some(wish) = wish {
+            self.grant(panel_id, &wish, host);
+        }
     }
 
     fn command(&mut self, command_id: &str, host: &Host) {
@@ -131,7 +137,8 @@ impl UiModule for Editor {
             if let (Ok(Some(0)), Some(path)) = (button, path.map(Path::to_owned)) {
                 self.save_or_tell(&panel_id, &path, host);
             }
-            return self.announce(host);
+            self.announce(host);
+            return self.close_saved(&panel_id, host);
         }
         let mut saving = self.saving.iter().enumerate();
         let found = saving.find_map(|(place, (id, _))| Some((place, answer.to(*id)?)));
@@ -146,6 +153,7 @@ impl UiModule for Editor {
             Err(error) => tell("The text was not saved", &format!("{error}."), host),
         }
         self.announce(host);
+        self.close_saved(&panel_id, host);
     }
 
     /// Another program has changed a file.
@@ -202,6 +210,7 @@ impl UiModule for Editor {
         self.told.remove(panel_id);
         self.saving.retain(|(_, id)| id != panel_id);
         self.replacing.retain(|(_, id)| id != panel_id);
+        self.closing.remove(panel_id);
     }
 
     fn save_state(&mut self) -> Vec<u8> {
@@ -253,6 +262,48 @@ impl Editor {
         let found =
             documents.find(|(_, document)| document.path().map(real) == Some(wanted.clone()));
         found.map(|(panel_id, _)| panel_id.clone())
+    }
+
+    /// Does what the keys want for a whole text.
+    fn grant(&mut self, panel_id: &str, wish: &Wish, host: &Host) {
+        match wish {
+            Wish::Save | Wish::SaveAndClose => {
+                if *wish == Wish::SaveAndClose {
+                    self.closing.insert(panel_id.to_owned());
+                }
+                if let Err(error) = self.save_panel(panel_id, host) {
+                    self.closing.remove(panel_id);
+                    tell("The text was not saved", &format!("{error}."), host);
+                }
+                self.close_saved(panel_id, host);
+            }
+            Wish::Discard => {
+                if let Some(document) = self.documents.get_mut(panel_id) {
+                    document.discard(self.settings.indent());
+                }
+                // So that the shell does not ask about the changes.
+                self.announce(host);
+                close(panel_id, host);
+            }
+            // The shell asks if there are changes.
+            Wish::Close => close(panel_id, host),
+            // The view has done that.
+            Wish::Copy(_) => {}
+        }
+    }
+
+    /// Closes a panel that was to be saved first, unless the user is still asked about that.
+    fn close_saved(&mut self, panel_id: &str, host: &Host) {
+        let is_asked = self.saving.iter().any(|(_, id)| id == panel_id)
+            || self.replacing.iter().any(|(_, id)| id == panel_id);
+        if is_asked || !self.closing.remove(panel_id) {
+            return;
+        }
+        let document = self.documents.get(panel_id);
+        // The user can have cancelled it.
+        if document.is_some_and(|document| document.path().is_some() && !document.is_modified()) {
+            close(panel_id, host);
+        }
     }
 
     /// Writes a text into a file. The error is for the user.
@@ -375,6 +426,12 @@ impl Editor {
             let _ = host.set_available_commands(&panel_id, &state.2);
             self.told.insert(panel_id, state);
         }
+    }
+}
+
+fn close(panel_id: &str, host: &Host) {
+    if let Err(error) = host.close_panel(panel_id) {
+        tell("The tab can't be closed", &format!("{error}."), host);
     }
 }
 

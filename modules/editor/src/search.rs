@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use crate::buffer::{Buffer, Pos};
+use crate::columns::Class;
 
 /// What the user looks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -10,6 +11,8 @@ pub(crate) struct Search {
     /// In lower case if the case does not matter. Never empty.
     wanted: Vec<char>,
     ignores_case: bool,
+    /// Whether a match must not be a part of a word.
+    is_word: bool,
 }
 
 impl Search {
@@ -24,6 +27,17 @@ impl Search {
         (!wanted.is_empty()).then_some(Self {
             wanted,
             ignores_case,
+            is_word: false,
+        })
+    }
+
+    /// Finds `word` with the same case, but not as a part of another one.
+    pub(crate) fn word(word: &str) -> Option<Self> {
+        let wanted: Vec<char> = word.chars().collect();
+        (!wanted.is_empty()).then_some(Self {
+            wanted,
+            ignores_case: false,
+            is_word: true,
         })
     }
 
@@ -56,6 +70,12 @@ impl Search {
                 return None;
             }
             let length = self.match_at(&line[start..])?;
+            let (before, after) = (&line[..start], &line[start + length..]);
+            let ends = [before.chars().next_back(), after.chars().next()];
+            let is_letter = |sign: &char| Class::of(*sign) == Class::Word;
+            if self.is_word && ends.iter().flatten().any(is_letter) {
+                return None;
+            }
             end = start + length;
             Some(start..end)
         })

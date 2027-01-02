@@ -1,5 +1,6 @@
 //! What the characters mean that somebody types in the normal mode of Vim.
 
+use super::line::LineCommand;
 use super::motion::{Motion, Sign};
 use super::object::{Kind, Object};
 
@@ -38,6 +39,17 @@ pub(super) enum Command {
     Undo,
     /// Does the last change again, at another place.
     Repeat,
+    /// Waits for a line: what to look for, or a [`LineCommand`].
+    Ask(Question),
+    /// The same as a line after `:`.
+    Line(LineCommand),
+}
+
+/// What a line that is typed is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Question {
+    Search { is_back: bool },
+    Command,
 }
 
 /// What an operator works on.
@@ -107,11 +119,19 @@ pub(super) fn parse(typed: &str) -> Result<Counted, Stop> {
         'v' => Command::Select { has_lines: false },
         'V' => Command::Select { has_lines: true },
         '.' => Command::Repeat,
+        'Z' => match split(rest)?.0 {
+            'Z' => Command::Line(LineCommand::SaveAndClose),
+            'Q' => Command::Line(LineCommand::Discard),
+            _ => return Err(Stop::Nothing),
+        },
         'J' => Command::Join,
         'p' => Command::Put { is_before: false },
         'P' => Command::Put { is_before: true },
         'u' => Command::Undo,
-        _ => return operation(first, rest, count),
+        _ => match question(first) {
+            Some(question) => Command::Ask(question),
+            None => return operation(first, rest, count),
+        },
     };
     Ok(Counted {
         count,
@@ -143,9 +163,21 @@ pub(super) fn parse_visual(typed: &str) -> Result<Counted, Stop> {
         'u' => Command::ChangeCase(Case::Lower),
         'J' => Command::Join,
         'p' | 'P' => Command::Put { is_before: true },
-        _ => Command::Move(motion(first, rest)?),
+        _ => match question(first) {
+            Some(question) => Command::Ask(question),
+            None => Command::Move(motion(first, rest)?),
+        },
     };
     Ok(Counted { count, command })
+}
+
+fn question(sign: char) -> Option<Question> {
+    match sign {
+        '/' => Some(Question::Search { is_back: false }),
+        '?' => Some(Question::Search { is_back: true }),
+        ':' => Some(Question::Command),
+        _ => None,
+    }
 }
 
 /// An operator with its way, or only a way.
@@ -252,6 +284,10 @@ fn motion(first: char, rest: &str) -> Result<Motion, Stop> {
         '{' => Motion::Paragraph { is_back: true },
         '}' => Motion::Paragraph { is_back: false },
         '%' => Motion::Bracket,
+        'n' => Motion::Match { is_reversed: false },
+        'N' => Motion::Match { is_reversed: true },
+        '*' => Motion::SameWord { is_back: false },
+        '#' => Motion::SameWord { is_back: true },
         _ => return Err(Stop::Nothing),
     };
     Ok(motion)
