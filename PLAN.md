@@ -1180,9 +1180,8 @@ without being built again.
 and shortcuts that the user can change.
 
 ### Order of work
-**This is a proposal from 2027-01-01, and not agreed yet.** The order agreed earlier that day was: clean up the SDK, one
-change of `abi`, updates from a folder, and a login if needed. Then the project owner asked what the shell lacks as the
-core of ordinary desktop programs, before the SDK is touched. All four are still there. Each step ends with a stop.
+The project owner agreed to this order on 2027-01-01. Each step ends with a stop. An earlier order from that day began
+with the SDK. The first two steps came in before it, since the shell lacks what every desktop program has.
 
 | Step | What | Why there | Size |
 |---|---|---|---|

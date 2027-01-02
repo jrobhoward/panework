@@ -39,7 +39,7 @@ GitHub. The tasks of phase 19 (the window and its panels as the operator left th
 window keeps its size, panels can be minimized into a strip, layouts can be saved under a name, and a right click
 opens a menu with the commands of all modules. Nobody has gone through its gate at a desk yet. Phase 20 (properties of
 what is selected, and alarms that are told without their panel) passed on Linux without a screen. Nobody has tried it
-at a desk yet. What comes next is proposed in `PLAN.md`, under "Order of work", and not agreed yet.
+at a desk yet. What comes next is in `PLAN.md`, under "Order of work".
 `docs/CONVENTIONS.md` has the rules for menus and everything else that users see. Links of modules open in the browser
 of the system, and the SDK can show Markdown in panels, as `Help/Charts` does. Both were not tried on macOS and
 Windows yet. The branch `web-window` has a prototype with `wry` that the user decided against. It is not to be merged.
