@@ -27,6 +27,8 @@ pub(crate) const EXIT: [&str; 2] = [
         "Exit"
     },
 ];
+/// The item for the list of modules in the options, and its menu.
+pub(crate) const MODULES: [&str; 2] = ["Tools", "Modules…"];
 /// The item for the window with options, and its menu.
 pub(crate) const OPTIONS: [&str; 2] = ["Tools", "Options…"];
 /// The item that puts the current panel into the strip, and its menu.
@@ -64,6 +66,8 @@ pub(crate) enum Action {
     FindCommand,
     /// Opens the window with options.
     ShowOptions,
+    /// Shows the list of modules in the options.
+    ShowModules,
     /// Closes the tab that the user works in.
     CloseTab,
     /// Ends the program.
@@ -190,8 +194,9 @@ impl Menus {
             let action = Action::ShowPanel(properties::PANEL.to_owned());
             insert(&mut items, &[VIEW, properties::TITLE], action);
         }
+        separate(&mut items, MODULES[0]);
+        insert(&mut items, &MODULES, Action::ShowModules);
         for (path, action) in [
-            (OPTIONS, Action::ShowOptions),
             (MINIMIZE, Action::Minimize),
             (ABOUT, Action::ShowAbout),
             (EXIT, Action::Exit),
@@ -200,6 +205,7 @@ impl Menus {
             separate(&mut items, menu);
             insert(&mut items, &path, action);
         }
+        insert(&mut items, &OPTIONS, Action::ShowOptions);
         insert(&mut items, &MANAGE_LAYOUTS, Action::ManageLayouts);
         insert(&mut items, &RESET_LAYOUT, Action::ResetLayout);
         separate(&mut items, VIEW);

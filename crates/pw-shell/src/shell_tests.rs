@@ -14,7 +14,7 @@ use egui::{
     Vec2, ViewportEvent, ViewportId, pos2, vec2,
 };
 use egui_dock::{NodePath, TabInsert, TabPath};
-use pw_host::{Choices, DialogChoice, Trust};
+use pw_host::{DialogChoice, Trust, Usage};
 use pw_testing::{
     ModuleLibrary, ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
     secondary_button, wheel,
@@ -89,7 +89,8 @@ impl Window {
     }
 
     fn with_state(modules: ModulesDir, state: Option<StateDir>) -> Self {
-        Self::with_choices(modules, state, &Choices::default())
+        let choices = state.as_ref().map(module_choices).unwrap_or_default();
+        Self::with_choices(modules, state, &choices)
     }
 
     fn with_choices(modules: ModulesDir, state: Option<StateDir>, choices: &Choices) -> Self {
@@ -116,8 +117,10 @@ impl Window {
     }
 
     /// Saves everything and starts again with the same modules.
-    fn restart(self) -> Self {
-        self.restart_with(&Choices::default())
+    fn restart(mut self) -> Self {
+        self.shell.on_exit(None);
+        let state = self.shell.state.clone();
+        Self::with_state(self.modules, state)
     }
 
     /// The same, but without some modules.

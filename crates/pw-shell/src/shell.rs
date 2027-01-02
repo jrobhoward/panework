@@ -12,7 +12,7 @@ use egui::{
 use egui_dock::tab_viewer::OnCloseResponse;
 use egui_dock::{DockArea, DockState, LeafNode, NodeIndex, NodePath, Split, Style, TabViewer};
 use pw_host::{
-    Catalogue, Dialog, DialogContent, HostError, NoticeLevel, Panel, SLOW_FRAME, StateDir,
+    Catalogue, Choices, Dialog, DialogContent, HostError, NoticeLevel, Panel, SLOW_FRAME, StateDir,
 };
 use pw_manifest::Dock;
 use tracing::error;
@@ -30,6 +30,7 @@ use crate::layouts::Layouts;
 use crate::layouts_window::{self, LayoutsWindow};
 use crate::main_window::{MainWindow, Monitors, WindowSize};
 use crate::menu::{Action, Commands, MINIMIZE, MenuOutput, Menus};
+use crate::modules::{ModuleChoices, ModulesPage};
 use crate::notices::Notices;
 use crate::options::{self, Options};
 use crate::pointer;
@@ -58,6 +59,8 @@ const SAVE_DELAY: f64 = 30.0;
 /// Name of the file with the layout.
 const LAYOUT_FILE: &str = "layout.json";
 const LAYOUTS_FILE: &str = "layouts.json";
+/// Which modules are used.
+const MODULES_FILE: &str = "modules.json";
 /// Name of the file with the shell's own options.
 const APPEARANCE_FILE: &str = "appearance.json";
 
@@ -296,6 +299,8 @@ impl Shell {
         let layout = saved.and_then(|state| read(state, LAYOUT_FILE, Layout::decode));
         let layouts = saved.and_then(|state| read(state, LAYOUTS_FILE, Layouts::decode));
         let layouts = layouts.unwrap_or_default();
+        let choices = saved.and_then(|state| read(state, MODULES_FILE, ModuleChoices::decode));
+        let modules = ModulesPage::new(choices.unwrap_or_default());
         let start = layouts.start().and_then(|name| layouts.get(name)).cloned();
         let panels = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         // Only new panels, since the user may have closed the others.
@@ -360,7 +365,7 @@ impl Shell {
             appearance: appearance.unwrap_or_else(|| Appearance::of(ctx)),
             #[cfg(target_os = "linux")]
             system_theme: None,
-            options: Options::default(),
+            options: Options::new(modules),
             window_frame: MarginF32::ZERO,
             question: None,
             selection_menu: None,
@@ -444,6 +449,19 @@ impl Shell {
         };
         write(state, LAYOUTS_FILE, self.layouts.encode())
             .inspect_err(|error| error!("could not save {LAYOUTS_FILE}: {error}"))
+    }
+
+    /// Saves which modules are used, if the user has just changed that. The page says if it is not possible.
+    fn save_module_choices(&mut self) {
+        let Some(choices) = self.options.modules.take_changed() else {
+            return;
+        };
+        let Some(state) = &self.state else {
+            return;
+        };
+        let saved = write(state, MODULES_FILE, choices.encode());
+        let saved = saved.inspect_err(|error| error!("could not save {MODULES_FILE}: {error}"));
+        self.options.modules.set_error(saved.err());
     }
 
     /// Saves some time after the user did something, so that a crash can't lose much.
@@ -545,6 +563,7 @@ impl Shell {
             self.return_to.clone_from(&self.last_tab);
             ui.ctx().request_repaint();
         }
+        self.save_module_choices();
         self.appearance = Appearance::of(ui.ctx());
         self.panels.catalogue.show_drag();
         if let Some(place) = ui.ctx().pointer_interact_pos() {
@@ -736,6 +755,10 @@ impl Shell {
             }
             Action::ShowOptions => {
                 self.options.open();
+                ctx.request_repaint();
+            }
+            Action::ShowModules => {
+                self.options.open_modules();
                 ctx.request_repaint();
             }
             Action::Text(command) => {
@@ -1589,6 +1612,7 @@ impl Possible {
             | Action::OpenSelectionMenu
             | Action::FindCommand
             | Action::ShowOptions
+            | Action::ShowModules
             | Action::UseLayout(_)
             | Action::ManageLayouts
             | Action::ResetLayout
@@ -1655,6 +1679,13 @@ pub(crate) fn window_size(state: &StateDir) -> WindowSize {
     let last = || read(LAYOUT_FILE).and_then(|layout| Layout::decode(&layout).ok());
     let layout = start.or_else(last);
     layout.map_or_else(WindowSize::default, |layout| layout.main_window())
+}
+
+/// Which modules are used, before there is a shell. [`Shell::new`] says what is wrong if that can't be read.
+pub(crate) fn module_choices(state: &StateDir) -> Choices {
+    let saved = state.read(MODULES_FILE).ok().flatten();
+    let choices = saved.and_then(|choices| ModuleChoices::decode(&choices).ok());
+    choices.unwrap_or_default().for_host()
 }
 
 fn write(state: &StateDir, file: &str, contents: Result<Vec<u8>, String>) -> Result<(), String> {

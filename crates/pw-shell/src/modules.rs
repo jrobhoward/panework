@@ -1,0 +1,344 @@
+//! The page in the options that lists all modules, where the user turns them off and on.
+
+use std::collections::BTreeMap;
+
+use egui::{Response, Ui};
+use pw_host::{Catalogue, Choices, FoundModule, Usage};
+use pw_manifest::{ModuleManifest, Rejection};
+use serde::{Deserialize, Serialize};
+
+const VERSION: u32 = 1;
+
+/// What the user wants of the modules, as it is saved. It counts from the next start, since modules can't be unloaded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ModuleChoices {
+    version: u32,
+    /// Whether a module is to be used, by ID. The others are used.
+    on: BTreeMap<String, bool>,
+    /// The files to use for modules that are in several, by the ID of the module.
+    files: BTreeMap<String, String>,
+}
+
+impl Default for ModuleChoices {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            on: BTreeMap::new(),
+            files: BTreeMap::new(),
+        }
+    }
+}
+
+impl ModuleChoices {
+    pub(crate) fn encode(&self) -> Result<Vec<u8>, String> {
+        serde_json::to_vec_pretty(self).map_err(|error| error.to_string())
+    }
+
+    pub(crate) fn decode(json: &[u8]) -> Result<Self, String> {
+        let choices: Self = serde_json::from_slice(json).map_err(|error| error.to_string())?;
+        if choices.version != VERSION {
+            return Err(format!("it has the unknown version {}", choices.version));
+        }
+        Ok(choices)
+    }
+
+    pub(crate) fn for_host(&self) -> Choices {
+        let off = self.on.iter().filter(|(_, on)| !**on);
+        Choices {
+            off: off.map(|(id, _)| id.clone()).collect(),
+            files: self.files.clone(),
+        }
+    }
+
+    /// The same, with a module turned off.
+    fn without(&self, module_id: &str) -> Self {
+        let mut choices = self.clone();
+        choices.on.insert(module_id.to_owned(), false);
+        choices
+    }
+
+    fn is_on(&self, module_id: &str) -> bool {
+        self.on.get(module_id).copied().unwrap_or(true)
+    }
+}
+
+/// The page.
+#[derive(Debug, Default)]
+pub(crate) struct ModulesPage {
+    choices: ModuleChoices,
+    /// What becomes of the modules at the next start. `None` if that has to be found out again.
+    next: Option<Vec<Usage>>,
+    question: Option<Question>,
+    /// Whether the choices have to be saved.
+    changed: bool,
+    /// Why they could not be saved.
+    error: Option<String>,
+}
+
+/// Asks whether a module is to be turned off that others need.
+#[derive(Debug)]
+struct Question {
+    module: String,
+    others: Vec<String>,
+}
+
+/// What the user did.
+enum Wanted {
+    Turn { module: String, on: bool },
+    UseFile { module: String, file: String },
+    TurnOffAnyway,
+    Cancel,
+}
+
+impl ModulesPage {
+    pub(crate) fn new(choices: ModuleChoices) -> Self {
+        Self {
+            choices,
+            ..Self::default()
+        }
+    }
+
+    /// The choices, if they have changed since the last call.
+    pub(crate) fn take_changed(&mut self) -> Option<&ModuleChoices> {
+        std::mem::take(&mut self.changed).then_some(&self.choices)
+    }
+
+    /// Says on the page why the choices could not be saved.
+    pub(crate) fn set_error(&mut self, error: Option<String>) {
+        self.error = error;
+    }
+
+    pub(crate) fn show(&mut self, ui: &mut Ui, catalogue: &Catalogue) {
+        let next = self.next.take();
+        let next = next.unwrap_or_else(|| catalogue.usages_with(&self.choices.for_host()));
+        let mut usages = catalogue.found().zip(&next);
+        if usages.all(|((_, now), next)| now == next) {
+            ui.weak("A change counts when the program starts again.");
+        } else {
+            ui.strong("The changes count when the program starts again.");
+        }
+        if let Some(error) = &self.error {
+            let color = ui.visuals().error_fg_color;
+            ui.colored_label(color, format!("They could not be saved: {error}"));
+        }
+        let mut wanted = None;
+        for (index, ((module, now), next)) in catalogue.found().zip(&next).enumerate() {
+            ui.separator();
+            ui.push_id(index, |ui| match &module.manifest {
+                Ok(manifest) => {
+                    let entry = Entry {
+                        file: &module.file,
+                        manifest,
+                        now,
+                        next,
+                    };
+                    let done = self.entry(ui, catalogue, &entry);
+                    wanted = done.or(wanted.take());
+                }
+                Err(error) => {
+                    ui.label(&module.file);
+                    ui.weak(format!("Can't be used: {error}"));
+                }
+            });
+        }
+        if next.is_empty() {
+            ui.add_space(8.0);
+            ui.label("There are no modules.");
+        }
+        self.next = Some(next);
+        if let Some(wanted) = wanted {
+            self.follow(wanted, catalogue);
+            ui.ctx().request_repaint();
+        }
+    }
+
+    fn entry(&self, ui: &mut Ui, catalogue: &Catalogue, entry: &Entry<'_>) -> Option<Wanted> {
+        let Entry {
+            file,
+            manifest,
+            now,
+            next,
+        } = entry;
+        let id = &manifest.id;
+        let title = format!("{id} {}", manifest.version);
+        let mut wanted = None;
+        if is_other_file(id, next) {
+            ui.label(title);
+            if keep_in_view(ui.button("Use this file")).clicked() {
+                let (module, file) = (id.clone(), (*file).to_owned());
+                wanted = Some(Wanted::UseFile { module, file });
+            }
+        } else {
+            let mut on = self.choices.is_on(id);
+            if keep_in_view(ui.checkbox(&mut on, title)).changed() {
+                let module = id.clone();
+                wanted = Some(Wanted::Turn { module, on });
+            }
+            wanted = self.question(ui, id).or(wanted);
+            if let Usage::Rejected(Rejection::Duplicate { owner, .. }) = next {
+                let button = ui.button(format!("Use it instead of {owner}"));
+                if keep_in_view(button).clicked() {
+                    let module = owner.clone();
+                    wanted = Some(Wanted::Turn { module, on: false });
+                }
+            }
+        }
+        ui.label(describe(catalogue, id, now));
+        if now != next {
+            ui.label(describe_next(next));
+        }
+        ui.weak(format!("File: {file}"));
+        for (title, content) in additions(manifest) {
+            ui.weak(format!("{title}: {content}"));
+        }
+        wanted
+    }
+
+    /// Asks before a module is turned off that others need, below that module.
+    fn question(&self, ui: &mut Ui, module_id: &str) -> Option<Wanted> {
+        let question = self.question.as_ref();
+        let question = question.filter(|question| question.module == module_id)?;
+        let others = question.others.join(", ");
+        ui.label(format!("These need it, and would be off too: {others}"));
+        let buttons = ui.horizontal(|ui| {
+            let turn_off = keep_in_view(ui.button("Turn off")).clicked();
+            let cancel = keep_in_view(ui.button("Cancel")).clicked();
+            (turn_off, cancel)
+        });
+        match buttons.inner {
+            (true, _) => Some(Wanted::TurnOffAnyway),
+            (_, true) => Some(Wanted::Cancel),
+            _ => None,
+        }
+    }
+
+    fn follow(&mut self, wanted: Wanted, catalogue: &Catalogue) {
+        let question = self.question.take();
+        match wanted {
+            Wanted::Cancel => return,
+            Wanted::Turn { module, on: false } => {
+                let others = self.needing(&module, catalogue);
+                if !others.is_empty() {
+                    self.question = Some(Question { module, others });
+                    return;
+                }
+                self.choices = self.choices.without(&module);
+            }
+            Wanted::Turn { module, on: true } => {
+                self.choices.on.insert(module, true);
+            }
+            Wanted::UseFile { module, file } => {
+                self.choices.files.insert(module, file);
+            }
+            Wanted::TurnOffAnyway => {
+                if let Some(question) = question {
+                    self.choices = self.choices.without(&question.module);
+                }
+            }
+        }
+        self.next = None;
+        self.changed = true;
+    }
+
+    /// The IDs of the modules that would not be used any more without this one.
+    fn needing(&self, module_id: &str, catalogue: &Catalogue) -> Vec<String> {
+        let now = catalogue.usages_with(&self.choices.for_host());
+        let then = catalogue.usages_with(&self.choices.without(module_id).for_host());
+        let found = catalogue.found().map(|(module, _)| module);
+        let changes = found.zip(now.iter().zip(&then));
+        let lost = changes.filter_map(|(module, (now, then))| {
+            let id = id(module).filter(|id| *id != module_id)?;
+            (*now == Usage::Used && *then != Usage::Used).then(|| id.to_owned())
+        });
+        lost.collect()
+    }
+}
+
+/// A module in the list.
+struct Entry<'a> {
+    file: &'a str,
+    manifest: &'a ModuleManifest,
+    now: &'a Usage,
+    /// At the next start.
+    next: &'a Usage,
+}
+
+fn id(module: &FoundModule) -> Option<&str> {
+    let manifest = module.manifest.as_ref().ok()?;
+    Some(&manifest.id)
+}
+
+/// Whether the same module is used from another file.
+fn is_other_file(module_id: &str, usage: &Usage) -> bool {
+    match usage {
+        Usage::OtherFile { .. } => true,
+        Usage::Rejected(Rejection::Duplicate { owner, .. }) => owner == module_id,
+        _ => false,
+    }
+}
+
+fn describe(catalogue: &Catalogue, module_id: &str, usage: &Usage) -> String {
+    match usage {
+        Usage::Used if catalogue.has_failed(module_id) => "Failed".to_owned(),
+        Usage::Used if catalogue.is_loaded(module_id) => "Loaded".to_owned(),
+        Usage::Used => "On, but not loaded yet".to_owned(),
+        Usage::Off => "Off".to_owned(),
+        Usage::Waits { module } => format!("Off, since it needs {module}"),
+        Usage::OtherFile { file } => format!("Not used, since it is in {file} too"),
+        Usage::Rejected(reason) => format!("Can't be used: {reason}"),
+        _ => "Can't be used".to_owned(),
+    }
+}
+
+fn describe_next(usage: &Usage) -> String {
+    match usage {
+        Usage::Used => "From the next start: on".to_owned(),
+        Usage::Off => "From the next start: off".to_owned(),
+        Usage::Waits { module } => format!("From the next start: off, since it needs {module}"),
+        Usage::OtherFile { file } => format!("From the next start: not used, but {file}"),
+        Usage::Rejected(reason) => format!("From the next start, it can't be used: {reason}"),
+        _ => "From the next start, it can't be used".to_owned(),
+    }
+}
+
+/// What a module adds to the shell.
+fn additions(manifest: &ModuleManifest) -> Vec<(&'static str, String)> {
+    let adds = &manifest.contributes;
+    let join = |titles: Vec<&str>| titles.join(", ");
+    let titles = |titles: &mut dyn Iterator<Item = &'_ String>| {
+        let titles: Vec<&str> = titles.map(String::as_str).collect();
+        join(titles)
+    };
+    let mut additions = vec![
+        (
+            "Panels",
+            titles(&mut adds.panels.iter().map(|one| &one.title)),
+        ),
+        (
+            "Commands",
+            titles(&mut adds.commands.iter().map(|one| &one.title)),
+        ),
+        (
+            "Options",
+            titles(&mut adds.settings.iter().map(|one| &one.title)),
+        ),
+        (
+            "Services",
+            titles(&mut manifest.provides.iter().map(|one| &one.service)),
+        ),
+    ];
+    additions.retain(|(_, titles)| !titles.is_empty());
+    additions
+}
+
+/// Scrolls to something that gets the keyboard focus.
+fn keep_in_view(response: Response) -> Response {
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+    response
+}
+
+#[cfg(test)]
+#[path = "modules_tests.rs"]
+mod modules_tests;

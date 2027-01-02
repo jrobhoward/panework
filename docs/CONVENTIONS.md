@@ -39,7 +39,7 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 | | Larger, Smaller, Normal size | Ctrl++, Ctrl+−, Ctrl+0 | Yes |
 | | Full screen | F11 | Yes |
 | Tools | Entries of modules | | Module |
-| | Modules… | | Missing. The About window lists them |
+| | Modules… | | Yes |
 | | Options… | Ctrl+, | Yes |
 | Help | Documentation | F1 | Missing. Modules have entries of their own, such as `Help/Charts` |
 | | Keyboard shortcuts | | Yes |

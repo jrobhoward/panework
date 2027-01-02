@@ -17,6 +17,7 @@ mod layouts;
 mod layouts_window;
 mod main_window;
 mod menu;
+mod modules;
 mod notices;
 mod options;
 mod pointer;
@@ -78,6 +79,7 @@ fn main() -> Result<()> {
     if let Some(icon) = &program.icon {
         viewport = viewport.with_icon(Arc::clone(icon));
     }
+    let choices = shell::module_choices(&state);
     let app_name = program.id.clone();
     let options = NativeOptions {
         viewport,
@@ -92,7 +94,8 @@ fn main() -> Result<()> {
         options,
         Box::new(move |cc| {
             let state = Some(state);
-            let catalogue = Catalogue::scan(&cc.egui_ctx, &modules, trust, state.clone());
+            let catalogue =
+                Catalogue::scan_chosen(&cc.egui_ctx, &modules, trust, state.clone(), &choices);
             if let Some(gpu) = &cc.wgpu_render_state {
                 catalogue.set_renderer(gpu);
             }

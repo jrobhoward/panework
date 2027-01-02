@@ -9,6 +9,7 @@ use pw_host::{Catalogue, HostError, Panel};
 use pw_manifest::SettingsPage;
 
 use crate::appearance;
+use crate::modules::ModulesPage;
 
 /// Size of the window when it opens for the first time, in points.
 const SIZE: [f32; 2] = [560.0, 360.0];
@@ -24,8 +25,9 @@ const FOCUS_FRAMES: u32 = 4;
 #[derive(Default)]
 pub(crate) struct Options {
     is_open: bool,
-    /// The ID of the page that is shown. `None` stands for the shell's own.
-    page: Option<String>,
+    page: Page,
+    /// The list of modules, which is one of the shell's own pages.
+    pub(crate) modules: ModulesPage,
     /// The pages of modules that were shown so far. They stay for the same reason as closed panels.
     created: HashMap<String, Result<Panel, HostError>>,
     /// What should get the keyboard focus, and for how many more frames to try.
@@ -34,6 +36,16 @@ pub(crate) struct Options {
     has_focus: bool,
     /// Whether Escape closed the window if it were pressed now. When it is pressed, egui takes the focus away first.
     escape_closes: bool,
+}
+
+/// A page in the window.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+enum Page {
+    #[default]
+    Appearance,
+    Modules,
+    /// One that a module brings, by its ID.
+    Contributed(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,16 +72,29 @@ pub(crate) fn pages(catalogue: &Catalogue) -> impl Iterator<Item = &SettingsPage
 }
 
 impl Options {
+    pub(crate) fn new(modules: ModulesPage) -> Self {
+        Self {
+            modules,
+            ..Self::default()
+        }
+    }
+
     /// Opens the window in the next frame, and gives it the keyboard focus.
     pub(crate) fn open(&mut self) {
         self.is_open = true;
         self.focus = Some((Target::List, FOCUS_FRAMES));
     }
 
+    /// The same, with the list of modules.
+    pub(crate) fn open_modules(&mut self) {
+        self.page = Page::Modules;
+        self.open();
+    }
+
     /// Opens the window at the page of a module in the next frame, and gives that the keyboard focus.
     pub(crate) fn open_page(&mut self, page_id: &str) {
         self.is_open = true;
-        self.page = Some(page_id.to_owned());
+        self.page = Page::Contributed(page_id.to_owned());
         self.focus = Some((Target::Page, FOCUS_FRAMES));
     }
 
@@ -99,7 +124,10 @@ impl Options {
 
     /// The ID of the page that is shown, if it is one of a module.
     pub(crate) fn page(&self) -> Option<&str> {
-        self.page.as_deref().filter(|_| self.is_open)
+        match &self.page {
+            Page::Contributed(page_id) if self.is_open => Some(page_id),
+            _ => None,
+        }
     }
 
     /// Whether the page that is shown belongs to a module, and works.
@@ -163,18 +191,31 @@ impl Options {
         list.show(ui, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
                 ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
-                    self.entry(ui, None, "Appearance");
+                    self.entry(ui, &Page::Appearance, "Appearance");
+                    self.entry(ui, &Page::Modules, "Modules");
                     for page in pages(catalogue) {
-                        ui.push_id(&page.id, |ui| self.entry(ui, Some(&page.id), &page.title));
+                        let (id, title) = (page.id.clone(), &page.title);
+                        ui.push_id(&page.id, |ui| {
+                            self.entry(ui, &Page::Contributed(id), title);
+                        });
                     }
                 });
             });
         });
-        let Some(page_id) = self.page.clone() else {
+        let Page::Contributed(page_id) = self.page.clone() else {
             let margin = Frame::NONE.inner_margin(vec2(8.0, 0.0));
-            CentralPanel::default()
-                .frame(margin)
-                .show(ui, |ui| ScrollArea::vertical().show(ui, appearance::show));
+            CentralPanel::default().frame(margin).show(ui, |ui| {
+                let is_list = self.page == Page::Modules;
+                // Each has its own position, and uses the whole width.
+                let area = ScrollArea::vertical().id_salt(is_list).auto_shrink(false);
+                area.show(ui, |ui| {
+                    if is_list {
+                        self.modules.show(ui, catalogue);
+                    } else {
+                        appearance::show(ui);
+                    }
+                });
+            });
             return;
         };
         // Modules have margins of their own.
@@ -199,11 +240,11 @@ impl Options {
     }
 
     /// The title of a page in the list.
-    fn entry(&mut self, ui: &mut Ui, page_id: Option<&str>, title: &str) {
-        let is_shown = self.page.as_deref() == page_id;
+    fn entry(&mut self, ui: &mut Ui, page: &Page, title: &str) {
+        let is_shown = self.page == *page;
         let entry = ui.selectable_label(is_shown, title);
         if entry.clicked() {
-            self.page = page_id.map(str::to_owned);
+            self.page = page.clone();
             // The page was perhaps drawn already.
             ui.ctx().request_repaint();
         }

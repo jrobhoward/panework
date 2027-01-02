@@ -47,6 +47,9 @@
 - Notifications cover the lower right corner of the window, and what is below them can't be clicked.
 - `notes` writes a text file while the shell waits. On a slow network drive, that holds up the window.
 - Any module can run any command of another one, and read what a service returns.
+- Turning a module off or on counts only when the program starts again, and the user has to start it. The data of a
+  module that is off stays where it is, and nothing in the program deletes it.
+- Of a module that is off, only its panels keep their places. If its file is removed from the directory, they don't.
 - Data of modules is saved 30 seconds after a change and when the shell closes. A crash of the shell or of
   a module can lose the changes since then. If two shells run at once, the last one to save wins.
 - Saved data is not encrypted.

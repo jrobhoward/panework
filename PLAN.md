@@ -1236,14 +1236,16 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
 - [x] `Help/Keyboard shortcuts`: a list of all of them, from the shell and the modules.
 - [ ] `Help/Documentation` with F1. A module has its texts as Markdown files in its bundle and lists them in the
       manifest. The shell shows them without loading the module, in one window with a list, like the options.
-- [ ] `Tools/Modules…`, a page in the options. It lists all bundles that were found: name, version, file, what they
+- [x] `Tools/Modules…`, a page in the options. It lists all bundles that were found: name, version, file, what they
       add, and whether they are loaded, failed or turned off.
       - Each can be turned off and on. That counts from the next start, since modules can't be unloaded.
       - Before one is turned off that others need, the page says which ones stop working. They are not listed as
         problems then.
       - Panels of a module that is off keep their places in the layouts.
       - There is no order of priority for all modules. The order matters only if two want the same ID, service or
-        shortcut. The page shows such a conflict, and the user chooses who gets it.
+        shortcut. The page shows such a conflict, and the user chooses who gets it. For IDs and services, that means to
+        turn the other module off, or to choose another file with the same module.
+- [ ] The same choice for shortcuts.
 - [ ] `program.json` can name modules that are off at first. `crashy` is one, so that its ten entries vanish from `Tools`
       unless somebody wants them.
 - [ ] A menu entry that does not work yet is not added, also not as a disabled one.
