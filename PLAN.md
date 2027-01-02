@@ -107,7 +107,7 @@ panework/
   Cargo.toml                  workspace
   crates/
     pw-abi/                   wire types, HostApi, message IDs; no egui dependency
-    pw-fonts/                 the bundled font, as bytes; no egui dependency
+    pw-fonts/                 the bundled fonts, as bytes; no egui dependency
     pw-manifest/              module.json types, validation, dependency resolution
     pw-rules/                 what the shell allows its modules, also for tests of modules; no egui dependency
     panework/                 what module authors use; wraps ABI, rustbridge and egui
@@ -525,8 +525,13 @@ can be given with `--program`. `programs/historian` has an example. Without the 
   not possible: a feature of Cargo can't depend on which other one is on.
 - `egui_commonmark` draws it, in a version for each egui version. It is not part of the SDK's API, so that something else
   can take its place. An egui version can only be supported with Markdown once there is an `egui_commonmark` for it.
-- Three things are changed. Roboto has no characters for the button to copy code and for the icons of notes, so the SDK
-  paints the former and uses a dot for the latter. Each text gets an ID of its own, since two with a table would clash.
+- Code has a font in which all characters have the same width, so that columns and drawings made of text line up. It is
+  JetBrains Mono, in the variant without ligatures. Roboto Mono would look more like Roboto, but has no lines for boxes.
+  The font makes each bundle 100 KB larger, and each loaded module needs 0.2 MB more memory (Linux, 20 modules at once).
+  The times for a frame stayed the same.
+- Three things are changed. The fonts have no characters for the button to copy code and for most icons of notes, so
+  the SDK paints the former and uses a dot for the latter. Each text gets an ID of its own, since two with a table
+  would clash.
 - Nothing is loaded for a text, neither from the disk nor from the network. `egui_commonmark` could load images, but these
   features are off.
 
@@ -542,7 +547,7 @@ can be given with `--program`. `programs/historian` has an example. Without the 
 | **Several panels in one module** | One `egui::Context` per panel for the prototype. Measure the font memory this costs |
 | **Blurry text** | Snap the panel origin to whole physical pixels and pass the host's `pixels_per_point` |
 | **Popups cut off** at the panel edge | Accept and document: only popups larger than the panel are cut off. The shell draws the menu for what is selected (`shell.menus`). A later overlay layer could fix the others |
-| **Accessibility.** Module widgets are invisible to screen readers | Known gap. Investigate in phase 5; **treat it as a blocker for a real product** |
+| **Accessibility.** Module widgets are invisible to screen readers | Known gap, with low priority since 2027-01-01 (section 9). **Treat it as a blocker for a real product** |
 | **Panics** | Show an error page in the tab. Build with `panic = "unwind"`: `abort` removes all isolation |
 | **Hangs.** A slow module freezes the shell | Log frames over 8 ms with the module's name. Name panels that are often slow in the Problems menu. In-process code can't be interrupted safely |
 | **Tokio threads per module** | Set `worker_threads` to 1 |
@@ -621,7 +626,7 @@ proves unused modules were never loaded.
 
 ### Phase 5: hardening and verdict
 - [ ] IME test with Japanese input on all three systems, plus X11 and Wayland. Needs a person, and first
-      a font with Japanese characters (open question 3).
+      a font with Japanese characters. Its licence can be OFL-1.1 (question 3).
 - [ ] Move the window between monitors with different scaling. Needs a person. A change of scaling is
       covered by a test.
 - [x] Measure frame time, memory per module and startup with 1, 5 and 20 modules (macOS only).
@@ -1174,7 +1179,7 @@ Not decided. The sizes are rough guesses.
 
 | What | Why | Size |
 |---|---|---|
-| Images and a second font for Markdown | Pictures in the documentation of modules, and code that is monospaced. Needs a way to load files from a bundle, and a font with a licence that fits | Small to medium |
+| Images and a bold font for Markdown | Pictures in the documentation of modules, and bold text that is more than a stronger colour. The first needs a way to load files from a bundle, and the second a third font in each module | Small to medium |
 | `source` follows the primary | It knows one address. If that node is gone, there are no new values, although the standby has taken over. With phase 18, it can ask which node is the primary | Small |
 | More commands for the cluster | Start, stop and upgrade apps, and read their logs. The admin API has all of them. Better after bulkhead has operators with fewer rights | Medium |
 | A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |
@@ -1239,6 +1244,7 @@ Possible, but not needed by the historian. The sizes are rough guesses.
 | What | What it takes | Size |
 |---|---|---|
 | **Printing** | First a PDF: a module writes it (`krilla`, licence accepted) and saves it with the dialog of phase 11. The user prints it from the system's viewer. A print dialog in the shell would be separate work for each system, see `docs/NETBEANS.md` | PDF small, dialog medium |
+| **Screen readers** | A possible addition if somebody needs it. Two new messages: one gets the description of a panel's widgets, which egui makes already, and one passes clicks and the focus back. The contract needs a format of its own for that. The shell checks the descriptions, adds them to its own, and keeps the focus in step, which is the hardest part. Modules are built again, and some add a little: which row of `tags` is selected, rows and columns of `table`, and a sentence for a chart or a diagram. A person has to try it with a screen reader on each system. `FINDINGS.md` has what was tried | Medium |
 | A list of modules, to turn them on and off | Takes effect at the next start | Small |
 | Crash reports | Saved as a file. Sending them needs a server | Small |
 | Splash screen | Name and icon while modules load. Useful only if starting is slow | Small |
@@ -1278,16 +1284,17 @@ Defaults apply unless changed.
 1. **Who writes modules?** Decided: the project owner or people they trust. Untrusted authors would
    favour WASM and change the design.
 2. **Where should the project live?** Decided: `~/git/panework`.
-3. **Are the OFL and Ubuntu font licences acceptable?** Default: no; supply a different font. The
-   shell uses Roboto 2.138 (Apache-2.0) for now, with no monospace font.
+3. **Are the OFL and Ubuntu font licences acceptable?** Decided on 2027-01-01: OFL-1.1 for font files only, and not the
+   Ubuntu licence. So egui's `default_fonts` stay off, since one of them is under it. The shell and the SDK have
+   Roboto 2.138 (Apache-2.0) and JetBrains Mono 2.304 (OFL-1.1). Neither has Japanese characters.
 4. **Do modules need GPU or OpenGL content?** Decided: not up to phase 5. Phase 8 proposes it, with `wgpu`
    preferred and OpenGL kept as an option.
-5. **Is accessibility required?** Default: investigate only. If it is a hard requirement, move that work
-   up to phase 2.
+5. **Is accessibility required?** Decided on 2027-01-01: not now. It is a possible addition with low priority, see
+   section 9.
 6. **May small additions go into rustbridge?** Default: not needed; keep it unmodified.
-7. **Should accessibility use the change of `abi` in phase 7?** It changes the contract too (see
-   `FINDINGS.md`), so doing both at once would break modules only once. Phase 7 kept `abi` at 1, and phases 10 to 16
-   should too. Default: decide before people outside the project write modules, since all others can be built again.
+7. **Should accessibility use a change of `abi`?** The plan was to do both at once, so that modules break only once. But
+   it probably needs no such change: older modules can refuse the new messages, as with those of phase 7. That comes
+   from reading the code, and was not built. So it can wait without a cost for modules.
 8. **When does the repository become public?** Default: when the project owner says so. It does not wait for CI,
    which was dropped on 2027-01-01. The `README.md` says since then that it is a research project without support.
 9. **Do operators share an account of the operating system?** Decided on 2026-12-31: no, each has one of their own. The

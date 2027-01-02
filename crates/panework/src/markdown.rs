@@ -17,7 +17,7 @@ use crate::egui::layers::ShapeIdx;
 use crate::egui::{Rect, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 use crate::version::egui_commonmark::{AlertBundle, CommonMarkCache, CommonMarkViewer};
 
-/// What the button to copy code shows, before and after a click. The font of the SDK has neither.
+/// What the button to copy code shows, before and after a click. The fonts of the SDK have neither.
 const COPY: &str = "🗐";
 const COPIED: &str = "✔";
 /// What notes and warnings begin with, instead of an emoji for each kind. They have different colours and titles.
@@ -35,8 +35,8 @@ thread_local! {
 /// in an [`egui::ScrollArea`](crate::egui::ScrollArea) if it can be long.
 ///
 /// A click on a link opens it in the browser of the system, if it starts with `http://`, `https://` or `mailto:`. The
-/// shell refuses all others, so links to files and to other parts of the text do nothing. Images are not shown, and
-/// HTML appears as it was written.
+/// shell refuses all others, so links to files and to other parts of the text do nothing. Code is monospaced, and can
+/// have lines and corners of boxes. Images are not shown, and HTML appears as it was written.
 pub fn show(ui: &mut Ui, text: &str) {
     let (ctx, layer) = (ui.ctx().clone(), ui.layer_id());
     let first = ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx());

@@ -64,7 +64,7 @@ Some limits matter more than others. [`docs/GAPS.md`](docs/GAPS.md) has the full
 - **Screen readers see nothing inside panels.**
 - **Modules can't be unloaded or replaced** while the shell runs. That needs a restart.
 - **A module that hangs freezes the shell**, since panels are drawn in the same process and on the same thread.
-- The only font covers Latin, Greek and Cyrillic.
+- The fonts cover only Latin, Greek and Cyrillic.
 
 ## Trying it
 
@@ -190,7 +190,8 @@ Licensed under either of
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
 - MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
 
-at your option. The bundled font, Roboto, is under the Apache License 2.0.
+at your option. Of the bundled fonts, Roboto is under the Apache License 2.0, and JetBrains Mono
+under the [SIL Open Font License 1.1](crates/pw-fonts/assets/OFL.txt).
 
 ### Contribution
 

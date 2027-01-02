@@ -77,6 +77,21 @@ fn texts(shapes: &[Shape]) -> Vec<(String, Rect)> {
     texts.collect()
 }
 
+/// For each row of text, how far its last character is from the first one. Empty rows are left out.
+fn widths(shapes: &[Shape]) -> Vec<f32> {
+    let widths = shapes.iter().flat_map(|shape| match shape {
+        Shape::Vec(shapes) => widths(shapes),
+        Shape::Text(text) => {
+            let rows = text.galley.rows.iter().map(|row| &row.glyphs);
+            let rows = rows.filter(|glyphs| glyphs.iter().any(|glyph| glyph.chr != ' '));
+            let widths = rows.map(|glyphs| glyphs[glyphs.len() - 1].pos.x - glyphs[0].pos.x);
+            widths.collect()
+        }
+        _ => Vec::new(),
+    });
+    widths.collect()
+}
+
 /// Characters that were painted although the text does not have them.
 fn strange(texts: &[(String, Rect)]) -> String {
     let chars = texts.iter().flat_map(|(text, _)| text.chars());
@@ -94,6 +109,17 @@ fn show____all_kinds_of_text____need_no_character_that_the_font_lacks() {
         assert!(texts.iter().any(|(text, _)| text == part), "{part}");
     }
     assert_eq!(strange(&texts), "");
+}
+
+#[test]
+fn show____code____has_one_width_for_all_characters() {
+    let mut context = PanelContext::new();
+    let text = "`iiii` `WWWW`\n\n```\niiii\nWWWW\n└─→|\n```";
+
+    let widths = widths(&draw(&mut context, &[text]));
+
+    assert_eq!(widths.len(), 5, "{widths:?}");
+    assert!(widths.iter().all(|width| *width == widths[0]), "{widths:?}");
 }
 
 #[test]

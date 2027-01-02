@@ -125,8 +125,9 @@ That is why the host must refuse re-entrant calls with `busy` (see the risks in 
   Copy the Apache text from rustbridge.
 - **Dependencies must be permissive only.** `deny.toml` is an allow-list. MPL, LGPL, GPL, CDDL and EPL
   are left out on purpose. Needing one is a decision for the user, never a silent `exceptions` entry.
-- egui's bundled fonts are under OFL-1.1 and Ubuntu-font-1.0. Whether to accept them is open question 3.
-  Until it is answered, turn off `default_fonts`.
+- Font files can be under OFL-1.1, decided on 2027-01-01. The Ubuntu font licence is not accepted. One of egui's
+  bundled fonts is under it, so `default_fonts` stays off. In `deny.toml`, only `pw-fonts` may have OFL. Another
+  crate that brings a font needs an entry of its own in `exceptions`, which the user has to agree to.
 - Do not copy code from projects under other licences.
 - Modules are outside the workspace, so run `cargo deny check` in each one too.
 

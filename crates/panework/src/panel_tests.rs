@@ -2,7 +2,7 @@
 
 use pw_abi::{CANVAS_BIT, UiEvent, cursor, modifier};
 
-use crate::egui::{CentralPanel, Key, TextureId, vec2};
+use crate::egui::{CentralPanel, FontId, Key, TextureId, vec2};
 
 use super::*;
 
@@ -43,6 +43,46 @@ fn run____first_frame____sends_whole_font_texture_before_using_it() {
             .iter()
             .all(|primitive| whole.contains(&primitive.texture_id))
     );
+}
+
+/// Draws one frame, in which `look` gets the fonts.
+fn with_fonts<R>(mut look: impl FnMut(&mut Ui) -> R) -> R {
+    let mut result = None;
+    PanelContext::new().run(input(vec![]), |ui| result = Some(look(ui)));
+    result.unwrap()
+}
+
+#[test]
+fn fonts____monospace____has_one_width_for_all_characters() {
+    let (mono, usual) = with_fonts(|ui| {
+        let widths = |font: FontId| {
+            let width = |c| ui.fonts_mut(|fonts| fonts.glyph_width(&font, c));
+            ['i', 'W', '.', '0', 'é', 'Ω', 'Ж', '─', '│', '→'].map(width)
+        };
+        (
+            widths(FontId::monospace(14.0)),
+            widths(FontId::proportional(14.0)),
+        )
+    });
+
+    assert!(mono.iter().all(|width| *width == mono[0]), "{mono:?}");
+    assert!(usual[0] < usual[1], "{usual:?}");
+}
+
+// In egui 0.35, `has_glyph` denies all characters of the font that has the one for missing characters.
+#[cfg(feature = "egui-038")]
+#[test]
+fn fonts____text_of_both_kinds____has_arrows_and_lines_of_boxes() {
+    let missing = with_fonts(|ui| {
+        let fonts = [FontId::monospace(14.0), FontId::proportional(14.0)];
+        fonts.map(|font| {
+            let has = |c| ui.fonts_mut(|fonts| fonts.has_glyph(&font, c));
+            let chars = "Aa09 héß Ω Ж … – € ←↑→↓ ├──└│┌┐█ ≤≥≠ ✓✗".chars();
+            chars.filter(|c| !has(*c)).collect::<String>()
+        })
+    });
+
+    assert_eq!(missing, ["", ""]);
 }
 
 #[test]

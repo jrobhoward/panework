@@ -4,7 +4,8 @@ description = "Fonts bundled with the panework shell and its modules"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+# One of the fonts is under OFL-1.1, see `assets/README.md`.
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
 publish.workspace = true
 
 [lints]

@@ -162,13 +162,15 @@
   directly. This comes from reading its code, and was not tried. Closing the window asks.
 - If the window is minimized when it is told to close, the question waits in it unseen until the window is shown.
 - Changes in a tab that are not saved are lost if the shell or the module crashes, or if the system ends the shell.
-- Screen readers cannot see inside module panels.
-- The only font is Roboto Regular. Monospace text is not monospaced, and characters outside Latin,
-  Greek and Cyrillic, such as Japanese, show as boxes.
-- In Markdown (`panework::markdown`), bold text only has a stronger colour, since there is one font. An image is only a
-  red sign for a missing character. Links to another place in the text, or to another file of the module, do nothing.
-  Cells of tables don't wrap. With egui 0.38, a table that is wider than the panel scrolls sideways. This was not tried
-  with egui 0.35. So lists are better for panels at the side.
+- Screen readers cannot see inside module panels. `PLAN.md` has what it would take, in section 9.
+- The fonts are Roboto and, for monospaced text, JetBrains Mono, both only in their regular form. Characters outside
+  Latin, Greek and Cyrillic, such as Japanese, show as boxes.
+- Bundles and the program don't bring the licences of the fonts and crates in them. Who passes them on to others has to
+  add these, for JetBrains Mono `crates/pw-fonts/assets/OFL.txt`. `rustbridge bundle create` has `--notices` for that.
+- In Markdown (`panework::markdown`), bold text only has a stronger colour, since there is no bold font. An image is
+  only a red warning sign. Links to another place in the text, or to another file of the module, do nothing. Cells of
+  tables don't wrap. With egui 0.38, a table that is wider than the panel scrolls sideways. This was not tried with
+  egui 0.35. So lists are better for panels at the side.
 - A module can open a web page only while one of its panels is drawn, and not from a command, such as one in the menu
   "Help". If it opens several in one frame, only the last one counts. The user is not told when an address is refused.
 - Links can't be dragged to other programs.

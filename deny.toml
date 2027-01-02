@@ -22,7 +22,8 @@ ignore = []
 [licenses]
 # Permissive licences only. MPL, LGPL, GPL, CDDL and EPL are left out on purpose, unlike in
 # rustbridge, which accepts MPL-2.0. Needing one is a decision for the project owner.
-# The font licences OFL-1.1 and Ubuntu-font-1.0 are open question 3 in PLAN.md.
+# OFL-1.1 is accepted for font files only, so it is not here, where it would count for all crates. See `exceptions`, and
+# question 3 in PLAN.md.
 allow = [
     "MIT",
     "Apache-2.0",
@@ -43,6 +44,10 @@ allow = [
 ]
 confidence-threshold = 0.93
 unused-allowed-license = "allow"
+# Most of the workspaces that share this file have no font.
+unused-license-exception = "allow"
+# Crates that hold a font, and nothing else under this licence.
+exceptions = [{ allow = ["OFL-1.1"], crate = "pw-fonts" }]
 
 [licenses.private]
 ignore = false

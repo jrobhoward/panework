@@ -1236,7 +1236,7 @@ fn new____each_text_style____has_glyphs_for_european_text() {
     // Panics if a glyph is missing.
     let output = window.ctx.run_ui(RawInput::default(), |ui| {
         for style in [TextStyle::Body, TextStyle::Monospace, TextStyle::Heading] {
-            ui.label(egui::RichText::new("Aa 09 héllo ß Ω Ж … – €").text_style(style));
+            ui.label(egui::RichText::new("Aa 09 héllo ß Ω Ж … – € → └─").text_style(style));
         }
     });
 

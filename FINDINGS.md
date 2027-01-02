@@ -18,7 +18,6 @@ Before building on it, in this order:
    is the largest unknown.
 2. Choose a font that covers Japanese, or whatever else is needed, and then test input methods by hand.
 3. Keep unpacked libraries between runs. See "Startup".
-4. Decide whether screen readers must be supported. It is possible, but it changes the module contract.
 
 ## Success criteria
 
@@ -473,7 +472,7 @@ steps were not recorded.
 - Simulated input method events work: unfinished text, committed text and the place of the candidate
   window. **No real input method was tried.**
 - Japanese text shows as boxes, since Roboto has no such characters. A test by hand needs another font
-  first. Open question 3 in `PLAN.md` is about font licences.
+  first. Its licence can be OFL-1.1 (question 3 in `PLAN.md`).
 - A change of scaling while a panel is in use works in a test: the text is drawn at the new resolution, and
   the text field keeps its content and focus. **Moving a real window between monitors was not tried.**
 
@@ -491,8 +490,22 @@ screen reader, asked whether that can be changed. It can:
 - The IDs must be changed for each panel, since two panels can use the same ones.
 - A click sent through AccessKit reached the button in the module.
 
-Not tried: a real screen reader, moving the focus, and the cost per frame. It would add fields to `FrameIn`
-and `FrameOut`, which is a breaking change of the contract. It is cheaper to make before others write modules.
+Not tried: a real screen reader, and moving the focus.
+
+**It need not break the contract.** At first, the plan was to add fields to `FrameIn` and `FrameOut`, which would be a
+breaking change. New messages can do the same, and older modules refuse those without harm, as with drag and drop. This
+comes from reading the code, and was not built.
+
+**What it costs in a frame.** It costs something only while a screen reader runs. Time for one frame on the Linux
+computer, with a copy of the SDK in which egui always describes its widgets. Two runs of 3000 frames, and one for the
+chart. What the shell would do with the descriptions is not included.
+
+| Panel | Without, median / p99 | With, median / p99 | Widgets |
+|---|---|---|---|
+| `notes`, 20 notes | 0.18 / 0.20 ms | 0.22 / 0.23 ms | 61 |
+| `search`, 1000 notes | 0.13 / 0.15 ms | 0.16 / 0.19 ms | 91 |
+| `trend`, 8 lines, an hour | 2.76 / 3.04 ms | 2.83 / 3.50 ms | not counted |
+| `table`, 8 columns, 30 days | 1.88 / 2.25 ms | 2.76 / 3.42 ms | 1,591 |
 
 ## What else was learned
 

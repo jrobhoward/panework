@@ -76,7 +76,7 @@ phase 10 on.
 | Themes, light and dark | built in | egui's own. Modules only hear "dark" or "light" | **Do** light, dark and size. Own colours: **Later** |
 | Branding: name, icon, About window | built in | The name `panework` is fixed in the code | **Do**, small, from a file |
 | Splash screen | built in | No | **Low**. It makes sense only if starting is slow |
-| Localization | 8 | No. Titles in the manifest are fixed | **Later**. Text outside Latin, Greek and Cyrillic needs a font first (open question 3) |
+| Localization | 8 | No. Titles in the manifest are fixed | **Later**. Text outside Latin, Greek and Cyrillic needs a font first (question 3) |
 | Passwords in the system's keychain | 1 | No | **Module**, with the crate `keyring` |
 
 ## Data
@@ -110,7 +110,7 @@ phase 10 on.
 | Turning modules on and off | built in, while running | No | **Low**: a list of modules, which counts from the next start. While running: **No** |
 | Scripting | not counted | No | **Low**, as a module |
 | OSGi, HTML user interfaces | not counted | No | **No**. OSGi is for Java. Web pages need a window of the system |
-| Accessibility | through Swing | No. Screen readers see nothing in panels | Still to be decided. It would break the contract, see `FINDINGS.md` |
+| Accessibility | through Swing | No. Screen readers see nothing in panels | **Low** |
 
 ## What can't work like in NetBeans
 

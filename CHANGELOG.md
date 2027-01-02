@@ -26,7 +26,8 @@ Notable changes to panework. The format follows
 - `pw-rules`: what the shell allows its modules, such as how many dialogs and tasks. Tests of modules use it too.
 - `pw-host`: finds and loads modules, and shows their panels.
 - `panework`: what modules are built with, on egui 0.38 or 0.35.
-- `pw-fonts`: Roboto (Apache-2.0), for the shell and the SDK.
+- `pw-fonts`: Roboto (Apache-2.0) and, for monospaced text, JetBrains Mono (OFL-1.1), for the shell and the SDK. Modules
+  get the second one with egui's `monospace` and `code`. It also has arrows and the lines of boxes, for all text.
 - `notes`: a module with a list of notes and an editor. Other modules can read and select notes through
   its service `notes.store`.
 - `search`: a module on egui 0.35 that searches the notes and opens them.
@@ -92,8 +93,8 @@ Notable changes to panework. The format follows
 - Links in panels open in the browser of the system. Addresses other than `http`, `https` and `mailto`, such as those of
   files, are refused.
 - `panework::markdown`, with the feature `markdown`, or `markdown-035` for egui 0.35: a module can show texts in
-  Markdown, such as its documentation. They can have headings, lists, tables, notes, code and links. Images are not
-  shown.
+  Markdown, such as its documentation. They can have headings, lists, tables, notes, code and links. Code is monospaced.
+  Images are not shown.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.
 - `table`: a module that shows the values of the chart that was used last as numbers, and saves them as a CSV file. If

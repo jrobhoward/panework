@@ -6,6 +6,9 @@ use crate::egui::{Context, FontData, FontDefinitions, FontFamily, FullOutput, Ui
 use crate::input::InputState;
 use crate::output;
 
+const ROBOTO: &str = "Roboto";
+const MONO: &str = "JetBrains Mono";
+
 /// One panel's egui state.
 pub(crate) struct PanelContext {
     ctx: Context,
@@ -48,13 +51,22 @@ impl PanelContext {
     }
 }
 
+/// The same fonts as those of the shell. Each fills in the characters that the other one lacks.
 pub(crate) fn fonts() -> FontDefinitions {
-    let name = "Roboto";
     let mut fonts = FontDefinitions::empty();
-    let roboto = FontData::from_static(pw_fonts::ROBOTO_REGULAR);
-    fonts.font_data.insert(name.to_owned(), Arc::new(roboto));
-    for family in [FontFamily::Proportional, FontFamily::Monospace] {
-        fonts.families.insert(family, vec![name.to_owned()]);
+    for (name, bytes) in [
+        (ROBOTO, pw_fonts::ROBOTO_REGULAR),
+        (MONO, pw_fonts::JETBRAINS_MONO_REGULAR),
+    ] {
+        let font = Arc::new(FontData::from_static(bytes));
+        fonts.font_data.insert(name.to_owned(), font);
+    }
+    for (family, names) in [
+        (FontFamily::Proportional, [ROBOTO, MONO]),
+        (FontFamily::Monospace, [MONO, ROBOTO]),
+    ] {
+        let names = names.map(str::to_owned).to_vec();
+        fonts.families.insert(family, names);
     }
     fonts
 }
