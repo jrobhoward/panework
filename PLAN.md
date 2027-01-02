@@ -1204,7 +1204,7 @@ with the SDK. The first two steps came in before it, since the shell lacks what 
 | 1 | **One workspace for the usual modules.** Done | The first build of all modules takes 6 to 7 minutes, see below | Small |
 | 2 | **Phase 21: what every program has.** The tasks are done | Needs nothing new from modules, and every program has it from then on | Medium |
 | 3 | **Clean up the SDK.** Done | Before more modules are written. Modules call services with types, and the SDK turns these into bytes. `Host` is split into a part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` went away | Medium |
-| 4 | **One change of `abi`** | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled first, in case it belongs here | Medium |
+| 4 | **One change of `abi`** | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled, see below | Medium |
 | 5 | **Phase 22: themes** | Modules know only light or dark today. The more modules there are, the more have to be adapted | Medium |
 | 6 | **Phase 23: a text editor** | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium. Large with a language server |
 | 7 | **Phase 24: diagrams with live values** | Shows more of bulkhead than charts do | Medium |
@@ -1252,6 +1252,48 @@ work with the new ones and with the shell, in both directions. Their source has 
 
 **Gate:** no module handles the bytes of a service itself. All tests pass, also with the modules from before. Frames take
 no longer than before.
+
+### One change of `abi`
+**State:** started on 2027-01-01.
+
+Modules that were built with `abi` 1 have to be built again, once. Nobody else has written any yet. So this is the time
+for everything that can't be added later, and for a format that lets the rest be added without such a change.
+
+**What belongs in it:**
+
+| What | Why it can't wait |
+|---|---|
+| Each event in `FrameIn` is encoded on its own, and modules ignore what comes after the fields that they know | With `abi` 1, a new kind of event or a new field makes a module refuse the whole message |
+| What a panel asks for besides its picture, such as text for the clipboard, is a list in `FrameOut`, encoded in the same way | The same in the other direction. The shell skips what it doesn't know |
+| A service gets the ID of the module that calls it | A new field in a message that modules of `abi` 1 read strictly |
+| The corners of triangles are plain bytes, as the vertices are, instead of numbers of different length | Another encoding of what is there. It takes less time, see `FINDINGS.md` |
+| Touch, pinch and turning with two fingers. Whether scrolling begins or ends, and with what. The place of a key on the keyboard. The part of an unfinished text that an input method is converting, and whether to break it off | The last ones are new fields in events. The others could come later now, but `egui` already handles them |
+
+**What does not,** since it can be added later:
+
+| What | How |
+|---|---|
+| Colours of a theme (phase 22) | A new message. Modules from before refuse it, and follow light and dark |
+| Opening a file, and asking for a file to open (phase 23) | A new message, and a field in the manifest |
+| `Save as` (phase 23) | A new version of the service `shell.commands` |
+| A panel that takes all keys (phase 23) | A field in the manifest. Modules see no difference |
+| Images in the clipboard, and pasting with the middle button | New events, and a new entry in the list of `FrameOut` |
+| Which module ran a command | A field at the end of `COMMAND`. Nothing needs it yet |
+| Accessibility | A new message in each direction, see section 11 |
+
+The ID of the caller is information, and no protection. Modules are native code in one process, and an ID is what the
+manifest says.
+
+- [ ] `abi` 2, with a format that can grow in both directions. A bundle for another version is refused, and the shell
+      says whether the module or the shell is too old.
+- [ ] `Request::caller()` in the SDK, for answers at once and later. Tests of modules can choose the caller.
+- [ ] The corners of triangles as plain bytes.
+- [ ] Touch, zoom and turning reach the panel where the fingers were put down.
+- [ ] The other details of input that were dropped.
+
+**Gate:** old bundles are refused with a reason that a user understands, and the shell goes on with the others. A chart
+can be zoomed with two fingers. Events and entries that are not known are skipped, in both directions. Frames take no
+longer than before. All checks pass.
 
 ### Phase 21: what every program has
 **State:** the tasks are done, since 2027-01-01. Nobody has gone through the gate at a desk yet. `docs/LINUX.md` has the
