@@ -126,3 +126,39 @@ fn exit____changes_not_saved____asks_like_the_button_of_the_window() {
     assert!(stays_open);
     assert!(window.shows("They are lost if the program closes without saving."));
 }
+
+/// The size of the interface, and whether `View/Normal size` can be used.
+fn zoom(window: &Window) -> (f32, bool) {
+    let catalogue = &window.shell.panels.catalogue;
+    let possible = window.shell.possible(None);
+    let can_reset = possible.can_run(catalogue, &Action::Zoom(Zoom::Normal));
+    (window.ctx.zoom_factor(), can_reset)
+}
+
+#[test]
+fn zoom____by_menu_and_by_key____changes_the_size() {
+    let mut window = window_with_open_note();
+    assert_eq!(zoom(&window), (1.0, false));
+
+    window.click_text("View");
+    window.click_text("Smaller");
+
+    assert_eq!(zoom(&window), (0.9, true));
+    window.key(Key::Plus, Modifiers::COMMAND);
+    window.frame(vec![]);
+    assert_eq!(zoom(&window), (1.0, false));
+}
+
+#[test]
+fn full_screen____by_key_and_by_menu____goes_on_and_off() {
+    let mut window = window_with_open_note();
+
+    window.key(Key::F11, Modifiers::NONE);
+    assert!(window.full_screen);
+    window.type_text("!");
+    window.click_text("View");
+    window.click_text("Full screen");
+
+    assert!(!window.full_screen);
+    assert_eq!(window.text().as_deref(), Some("first!"));
+}

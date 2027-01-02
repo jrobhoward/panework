@@ -71,6 +71,8 @@ struct Window {
     may_fail: bool,
     /// What the shell has asked of its window so far.
     commands: Vec<ViewportCommand>,
+    /// Whether the window has the whole screen.
+    full_screen: bool,
     /// What was copied last.
     clipboard: String,
     /// Whether that comes with the next frame, since the shell has asked for it.
@@ -98,6 +100,7 @@ impl Window {
             size: vec2(800.0, 600.0),
             may_fail: false,
             commands: Vec::new(),
+            full_screen: false,
             clipboard: String::new(),
             pastes: false,
             modules,
@@ -141,6 +144,7 @@ impl Window {
         };
         let viewport = input.viewports.entry(ViewportId::ROOT).or_default();
         viewport.events = window_events;
+        viewport.fullscreen = Some(self.full_screen);
         let mut output = self.ctx.run_ui(input, |ui| {
             // eframe does the same, by way of `App`.
             self.shell.before_frame(ui.ctx());
@@ -148,6 +152,11 @@ impl Window {
         });
         output.textures_delta.clear();
         self.commands.extend_from_slice(commands(&output));
+        for command in commands(&output) {
+            if let ViewportCommand::Fullscreen(full_screen) = command {
+                self.full_screen = *full_screen;
+            }
+        }
         self.pastes = commands(&output).contains(&ViewportCommand::RequestPaste);
         self.clipboard = copied(&output).unwrap_or(mem::take(&mut self.clipboard));
         let pages = self.shell.options.created();

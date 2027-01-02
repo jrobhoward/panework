@@ -4,6 +4,7 @@ use egui::{
 };
 use pw_host::Catalogue;
 
+use crate::appearance::Zoom;
 use crate::properties;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
@@ -34,6 +35,8 @@ pub(crate) const MINIMIZE: [&str; 2] = [VIEW, "Minimize"];
 pub(crate) const MANAGE_LAYOUTS: [&str; 3] = [VIEW, "Layouts", "Manage layouts…"];
 /// The item that puts all panels back to where their manifests want them, and its menu.
 pub(crate) const RESET_LAYOUT: [&str; 2] = [VIEW, "Reset layout"];
+/// The item for the whole screen, and its menu.
+pub(crate) const FULL_SCREEN: [&str; 2] = [VIEW, "Full screen"];
 /// The item that says what the program is, and its menu.
 pub(crate) const ABOUT: [&str; 2] = ["Help", "About"];
 /// Width of the list of problems, in points.
@@ -69,6 +72,10 @@ pub(crate) enum Action {
     ManageLayouts,
     /// Puts all panels back to where their manifests want them.
     ResetLayout,
+    /// Makes everything in the window larger or smaller.
+    Zoom(Zoom),
+    /// Gives the window the whole screen, or ends that.
+    FullScreen,
     /// Says what the program is.
     ShowAbout,
 }
@@ -184,6 +191,12 @@ impl Menus {
         }
         insert(&mut items, &MANAGE_LAYOUTS, Action::ManageLayouts);
         insert(&mut items, &RESET_LAYOUT, Action::ResetLayout);
+        separate(&mut items, VIEW);
+        for zoom in Zoom::ALL {
+            insert(&mut items, &[VIEW, zoom.title()], Action::Zoom(zoom));
+        }
+        separate(&mut items, VIEW);
+        insert(&mut items, &FULL_SCREEN, Action::FullScreen);
         // The usual order. The others go between, in the order the modules were found.
         items.sort_by_key(|item| match item.title.as_str() {
             "File" => 0,

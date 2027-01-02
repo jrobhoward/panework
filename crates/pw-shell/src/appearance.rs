@@ -1,5 +1,5 @@
 use egui::gui_zoom::{self, kb_shortcuts};
-use egui::{Button, Context, ThemePreference, Ui};
+use egui::{Button, Context, KeyboardShortcut, ThemePreference, Ui};
 use serde::{Deserialize, Serialize};
 
 const VERSION: u32 = 1;
@@ -23,7 +23,54 @@ enum Theme {
     Dark,
 }
 
+/// Another size of the interface. egui has the keys for it, so this is for menus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Zoom {
+    Larger,
+    Smaller,
+    Normal,
+}
+
+impl Zoom {
+    pub(crate) const ALL: [Self; 3] = [Self::Larger, Self::Smaller, Self::Normal];
+
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Self::Larger => "Larger",
+            Self::Smaller => "Smaller",
+            Self::Normal => "Normal size",
+        }
+    }
+
+    pub(crate) fn keys(self) -> KeyboardShortcut {
+        match self {
+            Self::Larger => kb_shortcuts::ZOOM_IN,
+            Self::Smaller => kb_shortcuts::ZOOM_OUT,
+            Self::Normal => kb_shortcuts::ZOOM_RESET,
+        }
+    }
+
+    pub(crate) fn apply(self, ctx: &Context) {
+        match self {
+            Self::Larger => gui_zoom::zoom_in(ctx),
+            Self::Smaller => gui_zoom::zoom_out(ctx),
+            Self::Normal => ctx.set_zoom_factor(1.0),
+        }
+    }
+}
+
 impl Appearance {
+    /// Whether this would change anything.
+    pub(crate) fn can_zoom(self, zoom: Zoom) -> bool {
+        let size = f32::from(self.size);
+        let (min, max) = SIZE;
+        match zoom {
+            Zoom::Larger => size < max,
+            Zoom::Smaller => size > min,
+            Zoom::Normal => self.size != 100,
+        }
+    }
+
     /// What egui uses now. The user can change the size with keys too.
     pub(crate) fn of(ctx: &Context) -> Self {
         let theme = match ctx.options(|options| options.theme_preference) {
@@ -84,23 +131,18 @@ pub(crate) fn show(ui: &mut Ui) {
     let size = percent(&ctx);
     ui.horizontal_wrapped(|ui| {
         if ui.button("Smaller").clicked() {
-            gui_zoom::zoom_out(&ctx);
+            Zoom::Smaller.apply(&ctx);
         }
         ui.label(format!("{size} %"));
         if ui.button("Larger").clicked() {
-            gui_zoom::zoom_in(&ctx);
+            Zoom::Larger.apply(&ctx);
         }
         let reset = Button::new("Reset");
         if ui.add_enabled(size != 100, reset).clicked() {
-            ctx.set_zoom_factor(1.0);
+            Zoom::Normal.apply(&ctx);
         }
     });
-    let [smaller, larger, reset] = [
-        kb_shortcuts::ZOOM_OUT,
-        kb_shortcuts::ZOOM_IN,
-        kb_shortcuts::ZOOM_RESET,
-    ]
-    .map(|keys| ctx.format_shortcut(&keys));
+    let [larger, smaller, reset] = Zoom::ALL.map(|zoom| ctx.format_shortcut(&zoom.keys()));
     ui.weak(format!("{smaller}, {larger} and {reset} do the same."));
 }
 

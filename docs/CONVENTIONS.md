@@ -36,8 +36,8 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 | | Find | Ctrl+F | Yes |
 | View | The panels, and Properties | | Yes |
 | | Layouts, Minimize, Reset layout | | Yes |
-| | Larger, Smaller, Normal size | Ctrl++, Ctrl+−, Ctrl+0 | Only the keys work, and the size in the options |
-| | Full screen | F11 | Missing |
+| | Larger, Smaller, Normal size | Ctrl++, Ctrl+−, Ctrl+0 | Yes |
+| | Full screen | F11 | Yes |
 | Tools | Entries of modules | | Module |
 | | Modules… | | Missing. The About window lists them |
 | | Options… | Ctrl+, | Yes |

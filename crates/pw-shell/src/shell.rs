@@ -18,7 +18,7 @@ use pw_manifest::Dock;
 use tracing::error;
 
 use crate::about::About;
-use crate::appearance::Appearance;
+use crate::appearance::{Appearance, Zoom};
 use crate::command_search::{CommandSearch, Outcome};
 use crate::context_menu::SelectionMenu;
 use crate::dialogs::Asked;
@@ -605,6 +605,10 @@ impl Shell {
         Possible {
             offered: self.offered(current),
             in_tab: self.is_in_tab(current),
+            zoom: Zoom::ALL
+                .into_iter()
+                .filter(|zoom| self.appearance.can_zoom(*zoom))
+                .collect(),
             can_close: self.used_tab().is_some(),
             can_copy: current.is_some(),
             has_text_field: current
@@ -711,6 +715,15 @@ impl Shell {
             Action::UseLayout(name) => self.use_layout(ctx, name),
             Action::ManageLayouts => self.layouts_window = Some(LayoutsWindow::new(&self.layouts)),
             Action::ResetLayout => self.reset_layout(ctx),
+            Action::Zoom(zoom) => {
+                zoom.apply(ctx);
+                self.return_to = current.map(str::to_owned);
+            }
+            Action::FullScreen => {
+                let is_full = ctx.input(|input| input.viewport().fullscreen == Some(true));
+                ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!is_full));
+                self.return_to = current.map(str::to_owned);
+            }
             Action::ShowAbout => self.about = Some(About::new(ctx, &self.program)),
             Action::FindCommand => {
                 let possible = self.possible(self.current().as_deref());
@@ -1485,6 +1498,8 @@ struct Possible {
     offered: Vec<Standard>,
     /// Whether that panel has a tab.
     in_tab: bool,
+    /// The sizes that differ from the one now.
+    zoom: Vec<Zoom>,
     /// Whether there is a tab to close.
     can_close: bool,
     /// Whether there may be something to copy. The shell does not know what is selected in a panel, which can also be a
@@ -1501,6 +1516,7 @@ impl Possible {
             Action::Standard(standard) => self.offered.contains(standard),
             Action::Minimize => self.in_tab,
             Action::CloseTab => self.can_close,
+            Action::Zoom(zoom) => self.zoom.contains(zoom),
             Action::Text(TextCommand::Copy) => self.can_copy,
             Action::Text(_) => self.has_text_field,
             Action::ShowPanel(_)
@@ -1511,6 +1527,7 @@ impl Possible {
             | Action::UseLayout(_)
             | Action::ManageLayouts
             | Action::ResetLayout
+            | Action::FullScreen
             | Action::ShowAbout
             | Action::Exit => true,
         }

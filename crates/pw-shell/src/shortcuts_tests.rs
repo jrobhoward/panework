@@ -186,6 +186,8 @@ fn new____same_keys____first_one_keeps_them() {
 #[case::save("Mod+S", "belongs to File/Save")]
 #[case::find("Mod+F", "belongs to Edit/Find")]
 #[case::quit("Mod+Q", "the shell or the system needs")]
+#[case::close("Mod+F4", "the shell or the system needs")]
+#[case::full_screen("F11", "the shell or the system needs")]
 #[case::next_panel("F6", "the shell or the system needs")]
 #[case::previous_panel("Shift+F6", "the shell or the system needs")]
 #[case::menus("F10", "the shell or the system needs")]

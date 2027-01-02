@@ -57,7 +57,7 @@ fn new____no_modules____has_the_items_of_the_shell() {
     };
     assert_eq!(
         outline(&menus.items).replace(exit, "Exit"),
-        "File[Save Close - Exit] Edit[Undo Redo - Cut Copy Paste Select all - Find -] View[Minimize Layouts[Manage layouts…] Reset layout] Tools[Options…] Help[Find command… - About]"
+        "File[Save Close - Exit] Edit[Undo Redo - Cut Copy Paste Select all - Find -] View[Minimize Layouts[Manage layouts…] Reset layout - Larger Smaller Normal size - Full screen] Tools[Options…] Help[Find command… - About]"
     );
 }
 
@@ -99,7 +99,7 @@ fn set_layouts____twice____lists_the_last_ones() {
     menus.set_layouts(["Day", "Week"].into_iter());
 
     let outline = outline(&menus.items);
-    let expected = "View[Minimize Layouts[Day Week - Manage layouts…] Reset layout]";
+    let expected = "View[Minimize Layouts[Day Week - Manage layouts…] Reset layout -";
     assert!(outline.contains(expected), "{outline}");
 }
 

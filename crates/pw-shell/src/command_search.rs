@@ -6,8 +6,9 @@ use egui::{
 };
 use pw_host::Catalogue;
 
+use crate::appearance::Zoom;
 use crate::menu::{
-    ABOUT, Action, CLOSE, EXIT, MANAGE_LAYOUTS, MINIMIZE, OPTIONS, RESET_LAYOUT, VIEW,
+    ABOUT, Action, CLOSE, EXIT, FULL_SCREEN, MANAGE_LAYOUTS, MINIMIZE, OPTIONS, RESET_LAYOUT, VIEW,
 };
 use crate::options;
 use crate::properties;
@@ -109,11 +110,15 @@ impl CommandSearch {
             (CLOSE, Action::CloseTab),
             (MINIMIZE, Action::Minimize),
             (RESET_LAYOUT, Action::ResetLayout),
+            (FULL_SCREEN, Action::FullScreen),
             (OPTIONS, Action::ShowOptions),
             (ABOUT, Action::ShowAbout),
             (EXIT, Action::Exit),
         ] {
             add(title, menu.to_owned(), action);
+        }
+        for zoom in Zoom::ALL {
+            add(zoom.title(), VIEW.to_owned(), Action::Zoom(zoom));
         }
         for page in options::pages(catalogue) {
             let action = Action::ShowPanel(page.id.clone());

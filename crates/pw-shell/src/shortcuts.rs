@@ -23,9 +23,12 @@ const TEXT_KEYS: [Key; 10] = [
 const FIND_COMMAND: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P);
 
+/// Gives the window the whole screen.
+const FULL_SCREEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F11);
+
 /// The keys of the shell's own commands. A menu shows the first ones of a command. [`reserved`] has those that a manifest
 /// could name too.
-fn own() -> [(KeyboardShortcut, Action); 7] {
+fn own() -> [(KeyboardShortcut, Action); 8] {
     let keys = KeyboardShortcut::new;
     // Elsewhere, text fields delete a word with Ctrl+W, so a slip would close a tab.
     let close = if cfg!(target_os = "macos") {
@@ -39,6 +42,7 @@ fn own() -> [(KeyboardShortcut, Action); 7] {
         (keys(Modifiers::SHIFT, Key::F10), Action::OpenSelectionMenu),
         (keys(Modifiers::NONE, Key::Menu), Action::OpenSelectionMenu),
         (FIND_COMMAND, Action::FindCommand),
+        (FULL_SCREEN, Action::FullScreen),
         (keys(Modifiers::COMMAND, Key::Comma), Action::ShowOptions),
         (keys(Modifiers::COMMAND, close), Action::CloseTab),
         (keys(Modifiers::COMMAND, Key::Q), Action::Exit),
@@ -163,6 +167,7 @@ impl Shortcuts {
             }
             Action::Standard(standard) => *standard.keys().first()?,
             Action::Text(command) => command.keys(),
+            Action::Zoom(zoom) => zoom.keys(),
             _ => own().into_iter().find(|(_, one)| one == action)?.0,
         };
         Some(ctx.format_shortcut(&keys))
@@ -207,7 +212,7 @@ fn reserved(keys: KeyboardShortcut) -> Option<Reason> {
         // With 0, egui resets the size of everything. The others are the same on all systems, so that a module does not
         // lose its shortcut on one of them.
         (true, Key::F4 | Key::Q | Key::Num0) | (false, Key::F6 | Key::F10) => Some(Reason::Shell),
-        _ if keys == FIND_COMMAND => Some(Reason::Shell),
+        _ if [FIND_COMMAND, FULL_SCREEN].contains(&keys) => Some(Reason::Shell),
         _ => {
             let mut standard = Standard::ALL.into_iter();
             let standard = standard.find(|standard| standard.keys().contains(&keys));
