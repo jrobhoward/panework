@@ -557,6 +557,27 @@ fn vim____write_and_quit____saves_and_closes() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "e");
 }
 
+#[rstest]
+#[case::replaced(DialogChoice::Button(0), false, "ne")]
+#[case::cancelled(DialogChoice::Button(1), true, "other program")]
+fn vim____write_and_quit_after_another_program____waits_for_the_answer(
+    #[case] choice: DialogChoice,
+    #[case] is_open: bool,
+    #[case] expected: &str,
+) {
+    let (dir, mut test) = with_vim("one");
+    let path = dir.path().join("a.txt");
+    test.panel(FIRST).type_text("x");
+    fs::write(&path, "other program").unwrap();
+
+    line(&mut test, ":wq");
+    assert!(test.is_open(FIRST));
+    test.answer_dialog(choice);
+
+    assert_eq!(test.is_open(FIRST), is_open);
+    assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+}
+
 #[test]
 fn vim____quit_without_saving____leaves_the_file_as_it_was() {
     let (dir, mut test) = with_vim("one");
