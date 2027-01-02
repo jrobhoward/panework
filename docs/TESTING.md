@@ -52,7 +52,7 @@ fn search____part_of_a_text____finds_the_note() {
   them like a panel too.
 - **The pointer** stays where it was last. `leave` moves it out of the panel.
 - **Touch screens.** `long_touch` stands for a right click there. `pinch_at` moves two fingers apart or together.
-- **Threads.** `wait_until` goes on until something is there, for at most ten seconds. It tells the module only if a
+- **Threads.** `wait_until` goes on until something is there, for at most 30 seconds. It tells the module only if a
   thread has called `Waker::wake`, so a test finds out if that is missing.
 - **Old content.** A panel is drawn only for a reason, as in the shell. `check_current` draws it once more without one,
   and fails if the panel shows something else then.

@@ -51,9 +51,10 @@ cargo xtask check
 - Tests that need Postgres are skipped.
 - On the first computer, 13 of the 18 tests in `historian_tests.rs` failed, and so did the tests
   `historian____no_database____charts_say_so_until_there_are_other_settings` of the shell and
-  `page____both_connections_are_missing____status_line_has_both` of `source`. The reasons are not certain. Probably,
-  the tests don't wait long enough: on Linux, 13 of the 18 fail as well if `source` answers 100 milliseconds late, and
-  the one of the shell if a connection is refused after two seconds. The one of `source` passes even then.
+  `page____both_connections_are_missing____status_line_has_both` of `source`. Probably, they did not wait long enough.
+  Since 2027-01-01, they wait until the answers are there. On Linux, they pass even if `source` answers a second late and
+  a connection is refused after two seconds. They were not run on Windows again yet, and the one of `source` never failed
+  on Linux, so its reason is not certain.
 - With other builds running, some tests of `source` also failed because something took too long.
 
 ## With a window

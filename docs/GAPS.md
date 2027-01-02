@@ -73,8 +73,9 @@
 - Without `--trusted-key`, bundles are not checked for who made them. Whoever can write to the modules
   directory can then run code in the shell. The shell logs a warning.
 - Modules are found when the shell starts. Changes to the directory need a restart.
-- If the directory has two versions of a module, the one whose file name comes first is used, even if the other one is
-  newer. The other one is listed under Problems.
+- If the directory has several versions of a module, the newest is used, unless the user has chosen another file in
+  `Tools/Modules…`. That choice stays when a newer version comes. If the newest needs something that is missing, an older
+  one does not take its place. Two files with the same version are a problem, and the one whose name comes first is used.
 - Loading a module holds up the window, for about 0.15 seconds on the one Mac that was measured. With 20
   modules shown at the start, that is 3 seconds. `FINDINGS.md` has the cause and a way out.
 - Each loaded module keeps 4 files open on macOS. The usual limit there is 256 for a program, so the shell
@@ -83,7 +84,8 @@
 - No system has been tried completely by a person. On macOS with Apple Silicon, phases 1 to 4 and 6 were tried by hand,
   and `scene`. On Linux, the tests pass on one computer, and phases 10, 13, 14 and 17 were tried by hand. `LINUX.md`
   lists what is left to try. On Windows, the shell was built and opened on one computer, and `scene` was drawn. Some
-  tests fail there. `WINDOWS.md` has them, and lists what is left to try.
+  tests failed there, and were not run there again since they were changed. `WINDOWS.md` has them, and lists what is left
+  to try.
 - The historian was not tried by hand on macOS or Windows. On Windows, `source` was built and its tests ran. Whether it
   was ever built on macOS was not recorded. It needs the C library `aws-lc` for its encryption.
 - Links and Markdown in panels were not tried on macOS or Windows.

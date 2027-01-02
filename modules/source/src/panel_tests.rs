@@ -327,14 +327,12 @@ fn page____both_connections_are_missing____status_line_has_both() {
 
     follow(&mut test, "https://localhost");
     connect(&mut test, 1, "");
-    let count =
-        |test: &mut Harness<Source>| test.status().map_or(0, |text| text.matches(": ").count());
-    test.wait_until(|test| count(test) >= 3);
-
-    let status = test.status().unwrap();
-    assert!(status.contains("Historian: No connection"), "{status}");
     let problem = "bulkhead: Encrypted connections are not possible yet.";
-    assert!(status.ends_with(problem), "{status}");
+
+    test.wait_until(|test| {
+        let status = test.status().unwrap_or_default();
+        status.contains("Historian: No connection") && status.ends_with(problem)
+    });
 }
 
 #[test]

@@ -221,7 +221,8 @@ fn answer(test: &mut Harness<Table>) -> String {
     let pending = test.requests().remove(0);
     let request = pending.read(VALUES);
     assert_eq!(request.to - request.from, 100 * SECOND);
-    assert!((now() - request.to).abs() < 5 * SECOND);
+    // Computers can be slow. A chart that does not follow the time asks for values from 1970.
+    assert!((now() - request.to).abs() < 60 * SECOND);
     let first = request.from.div_euclid(SECOND) + 1;
     let times: Vec<Time> = (first..).map(|second| second * SECOND).take(99).collect();
     let values: Vec<f64> = times.iter().copied().map(value_at).collect();

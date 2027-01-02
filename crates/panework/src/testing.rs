@@ -66,7 +66,7 @@ const FRAME: f64 = 1.0 / 60.0;
 /// How many frames the harness waits for a panel to come to rest. Some never do, such as one with an animation.
 const MAX_FRAMES: usize = 60;
 /// How long [`Harness::wait_until`] waits.
-const PATIENCE: Duration = Duration::from_secs(10);
+const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Runs a module without the shell. See the [module](self) for an example.
 pub struct Harness<M> {
@@ -225,7 +225,7 @@ impl<M: UiModule> Harness<M> {
     ///
     /// # Panics
     ///
-    /// Panics if that takes longer than ten seconds.
+    /// Panics if that takes longer than 30 seconds.
     pub fn wait_until(&mut self, mut is_done: impl FnMut(&mut Self) -> bool) {
         let start = Instant::now();
         self.settle();

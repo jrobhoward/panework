@@ -523,6 +523,10 @@ impl Registry {
         }
     }
 
+    pub(crate) fn has_open_requests(&self) -> bool {
+        self.requests.are_open()
+    }
+
     /// Tells the loaded modules what has changed: services that they use, and the selection. Not while a
     /// module runs.
     pub(crate) fn deliver_changes(&self) {

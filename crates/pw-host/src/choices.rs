@@ -7,7 +7,7 @@ use pw_manifest::{ModuleManifest, Provided, Rejection, Resolution, resolve};
 pub struct Choices {
     /// The IDs of modules that are not to be used.
     pub off: BTreeSet<String>,
-    /// The name of the file to use, for modules that are in several. Otherwise, the first one is used.
+    /// The name of the file to use, for modules that are in several. Otherwise, the one with the newest version is used.
     pub files: BTreeMap<String, String>,
 }
 
@@ -34,7 +34,7 @@ pub enum Usage {
         /// The ID of the module that is turned off.
         module: String,
     },
-    /// The user has chosen another file with the same module.
+    /// The same module is in another file, which the user has chosen or which has a newer version.
     OtherFile {
         /// The name of that file.
         file: String,
@@ -59,7 +59,11 @@ pub(crate) fn arrange(
             Ok(manifest) if choices.off.contains(&manifest.id) => Usage::Off,
             Ok(manifest) => match chosen_file(found, choices, &manifest.id) {
                 Some(file) if *file != module.file => Usage::OtherFile { file: file.clone() },
-                _ => Usage::Used,
+                Some(_) => Usage::Used,
+                None => newer_file(found, manifest).map_or(Usage::Used, |file| {
+                    let file = file.to_owned();
+                    Usage::OtherFile { file }
+                }),
             },
         })
         .collect();
@@ -91,6 +95,25 @@ fn chosen_file<'a>(
         module.file == *file && manifest.is_ok_and(|manifest| manifest.id == module_id)
     });
     is_there.then_some(file)
+}
+
+/// The file with the newest version of a module, if that is newer than this one. Files that can't be read don't count.
+fn newer_file<'a>(found: &'a [FoundModule], than: &ModuleManifest) -> Option<&'a str> {
+    let others = found.iter().filter_map(|module| {
+        let manifest = module.manifest.as_ref().ok()?;
+        let version = &manifest.version;
+        let is_newer = version.cmp_precedence(&than.version).is_gt();
+        (manifest.id == than.id && is_newer).then_some((version, module.file.as_str()))
+    });
+    // The first of several with the same version, which is the one that is used.
+    let newest = others.reduce(|newest, other| {
+        if other.0.cmp_precedence(newest.0).is_gt() {
+            other
+        } else {
+            newest
+        }
+    });
+    newest.map(|(_, file)| file)
 }
 
 /// Finds the modules that are rejected only because others are off. That is no mistake, but what the user wants.

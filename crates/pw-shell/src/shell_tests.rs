@@ -6,7 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use egui::epaint::text::MissingGlyphPolicy;
 use egui::{
@@ -29,6 +29,9 @@ use super::*;
 const EDITOR: Pos2 = pos2(500.0, 150.0);
 /// In the lower panel's text field, on the module with the other egui version.
 const SEARCH: Pos2 = pos2(300.0, 426.0);
+
+/// How long the tests wait for something that has to come. Only slow computers need much of it.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// Height of the menu bar.
 const MENU_BAR: f32 = 24.0;
@@ -2851,9 +2854,24 @@ impl Window {
         self.shell.dock.leaf(path.node_path()).unwrap().viewport
     }
 
-    /// Goes on for a while. The source of the values works on a thread.
+    /// Goes on for a while, and until no module waits for values. Their source works on a thread.
     fn wait(&mut self) {
-        for _ in 0..40 {
+        let start = Instant::now();
+        let mut quiet = 0;
+        while quiet < 40 {
+            assert!(start.elapsed() < PATIENCE, "a module still waits");
+            self.frame(vec![]);
+            thread::sleep(Duration::from_millis(3));
+            let is_waiting = self.shell.panels.catalogue.has_open_requests();
+            quiet = if is_waiting { 0 } else { quiet + 1 };
+        }
+    }
+
+    /// Goes on until this is the case.
+    fn wait_until(&mut self, mut is_done: impl FnMut(&mut Self) -> bool) {
+        let start = Instant::now();
+        while !is_done(self) {
+            assert!(start.elapsed() < PATIENCE, "it never happened");
             self.frame(vec![]);
             thread::sleep(Duration::from_millis(3));
         }
@@ -3395,12 +3413,9 @@ fn historian____no_database____charts_say_so_until_there_are_other_settings() {
         texts.iter().any(|(text, _)| text.contains(part))
     };
 
-    window.wait();
-    // The status line of the shell. The panel is drawn by its module, so its texts are not known here.
-    assert!(has(
-        &mut window,
-        "Historian: No connection to the database: "
-    ));
+    // In the status line of the shell. The panel is drawn by its module, so its texts are not known here. Windows takes
+    // two seconds to say that nobody listens.
+    window.wait_until(|window| has(window, "Historian: No connection to the database: "));
     let drawn = |window: &Window| {
         let panel = window.shell.panels.created["tags.main"].as_ref();
         panel.unwrap().frames()

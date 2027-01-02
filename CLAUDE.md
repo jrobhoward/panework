@@ -17,8 +17,9 @@ questions. This file holds the rules for working on it.
 
 **Current state:** phases 1 to 4 passed on macOS. Phase 5 is done except for what needs a person or another system:
 Japanese input, several monitors, and trying it on Linux and Windows. On Linux, the tests pass and the window opens on
-one computer, but nobody has gone through `docs/LINUX.md` yet. On Windows, the window opens on one computer, some
-tests fail, and nobody has gone through `docs/WINDOWS.md` yet. `FINDINGS.md` has the results and what to do next.
+one computer, but nobody has gone through `docs/LINUX.md` yet. On Windows, the window opens on one computer. Some
+tests failed there and were changed since, but not run there again. Nobody has gone through `docs/WINDOWS.md` yet.
+`FINDINGS.md` has the results and what to do next.
 Phase 6 passed on macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window
 yet. Phase 8 (GPU canvas) has been started: modules can draw with wgpu on macOS (Metal), Linux (Vulkan) and Windows
 (Direct3D 12). The project owner saw `scene` draw in a window on all three. The other tasks of the phase are open.

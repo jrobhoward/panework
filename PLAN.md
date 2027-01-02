@@ -1235,7 +1235,7 @@ with the SDK. The first two steps came in before it, since the shell lacks what 
 | 5 | **Phase 22: themes** | Modules know only light or dark today. The more modules there are, the more have to be adapted | Medium |
 | 6 | **Phase 23: a text editor** | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium. Large with a language server |
 | 7 | **Phase 24: diagrams with live values** | Shows more of bulkhead than charts do | Medium |
-| 8 | **Updates of modules from a folder** | If there are several versions of a module, the highest one is used. Today it is the one whose file name comes first. `Help/Check for updates…` comes with it, and looks into a folder before it ever looks into a network | Medium |
+| 8 | **Updates of modules from a folder** | If there are several versions of a module, the newest is used already. `Help/Check for updates…` comes with it, and looks into a folder before it ever looks into a network | Medium |
 | 9 | **A login, and modules for each operator** | Only when somebody needs it | Medium |
 
 ### A faster first build

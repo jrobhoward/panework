@@ -5,6 +5,16 @@ use rstest::rstest;
 
 use super::*;
 
+/// A module in the file `<file>.rbp` in this version, with nothing in it.
+fn version(file: &str, id: &str, version: &str) -> FoundModule {
+    let json =
+        format!(r#"{{ "manifest_version": 1, "id": "{id}", "version": "{version}", "abi": 2 }}"#);
+    FoundModule {
+        file: format!("{file}.rbp"),
+        manifest: ModuleManifest::parse(json.as_bytes()).map_err(|error| error.to_string()),
+    }
+}
+
 /// A module in the file `<file>.rbp` that needs and has services.
 fn module(file: &str, id: &str, requires: &[&str], provides: &[&str]) -> FoundModule {
     let list = |services: &[&str], version: &str| {
@@ -125,4 +135,70 @@ fn arrange____module_in_two_files____uses_the_chosen_one(
     assert_eq!(order.len(), 2);
     let is_other = |usage: &Usage| matches!(usage, Usage::OtherFile { .. });
     assert_eq!(is_other(&usages[0]), !uses_first);
+}
+
+#[rstest]
+#[case::newer_later(["1.9.0", "1.10.0"], 1)]
+#[case::newer_first(["2.0.0", "1.10.0"], 0)]
+#[case::before_its_release(["1.0.0-rc.1", "1.0.0"], 1)]
+fn arrange____several_versions____uses_the_newest(
+    #[case] versions: [&str; 2],
+    #[case] newest: usize,
+) {
+    let found = [
+        version("a", "x", versions[0]),
+        version("b", "x", versions[1]),
+    ];
+
+    let (usages, order) = arrange(&found, &Choices::default(), &shell_services());
+
+    assert_eq!(order, [newest]);
+    assert_eq!(usages[newest], Usage::Used);
+    let file = found[newest].file.clone();
+    assert_eq!(usages[1 - newest], Usage::OtherFile { file });
+}
+
+#[test]
+fn arrange____older_version_chosen____uses_that() {
+    let found = [version("a", "x", "1.0.0"), version("b", "x", "2.0.0")];
+    let mut choices = Choices::default();
+    choices.files.insert("x".to_owned(), "a.rbp".to_owned());
+
+    let (usages, order) = arrange(&found, &choices, &shell_services());
+
+    assert_eq!(order, [0]);
+    let file = "a.rbp".to_owned();
+    assert_eq!(usages[1], Usage::OtherFile { file });
+}
+
+#[test]
+fn arrange____newest_version_twice____second_one_is_a_mistake() {
+    let found = [
+        version("a", "x", "1.0.0"),
+        version("b", "x", "2.0.0+linux"),
+        version("c", "x", "2.0.0"),
+    ];
+
+    let (usages, order) = arrange(&found, &Choices::default(), &shell_services());
+
+    assert_eq!(order, [1]);
+    let file = "b.rbp".to_owned();
+    assert_eq!(usages[0], Usage::OtherFile { file });
+    assert!(matches!(
+        usages[2],
+        Usage::Rejected(Rejection::Duplicate { .. })
+    ));
+}
+
+#[test]
+fn arrange____newest_version_unreadable____uses_the_one_before() {
+    let broken = FoundModule {
+        file: "b.rbp".to_owned(),
+        manifest: Err("it is damaged".to_owned()),
+    };
+    let found = [version("a", "x", "1.0.0"), broken];
+
+    let (usages, _) = arrange(&found, &Choices::default(), &shell_services());
+
+    assert_eq!(usages, [Usage::Used, Usage::Unreadable]);
 }

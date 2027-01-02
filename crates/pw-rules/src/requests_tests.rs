@@ -103,3 +103,18 @@ fn finish____shell_provides_the_service____no_module_can_answer() {
 
     assert_eq!(requests.take_answers(), [(CALLER, done(id))]);
 }
+
+#[test]
+fn are_open____until_the_caller_has_the_answer____is_true() {
+    let requests = Requests::default();
+    requests.add(CALLER, Provider::Shell).unwrap();
+    assert!(!requests.are_open());
+
+    let id = ask(&requests, CALLER, PROVIDER);
+    let asked = requests.are_open();
+    requests.answer(PROVIDER, done(id));
+    let answered = requests.are_open();
+    requests.take_answers();
+
+    assert_eq!([asked, answered, requests.are_open()], [true, true, false]);
+}

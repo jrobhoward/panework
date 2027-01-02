@@ -63,8 +63,9 @@ impl fmt::Debug for Catalogue {
 impl Catalogue {
     /// Reads the manifests of the bundles (`*.rbp`) in `dir`, without loading a module.
     ///
-    /// Bundles that can't be used are left out and listed in [`Catalogue::problems`]. When two modules
-    /// want the same ID, the one whose file name comes first gets it.
+    /// Bundles that can't be used are left out and listed in [`Catalogue::problems`]. If a module is there in several
+    /// versions, the newest is used. When two modules want the same ID otherwise, the one whose file name comes first gets
+    /// it.
     ///
     /// Modules keep their state in `state`. Without it, they start afresh each time.
     #[must_use]
@@ -109,6 +110,10 @@ impl Catalogue {
                 (Err(message), _) => report(module.file.clone(), message.clone()),
                 (_, Usage::Rejected(reason)) => report(module.file.clone(), reason.to_string()),
                 (Ok(manifest), Usage::Off) => info!(module = %manifest.id, "is turned off"),
+                (Ok(manifest), Usage::OtherFile { file }) => {
+                    let (module, version) = (&manifest.id, &manifest.version);
+                    info!(%module, %version, %file, "is not used, but the one in another file");
+                }
                 _ => {}
             }
         }
@@ -384,6 +389,12 @@ impl Catalogue {
     /// when nothing is drawn since the window can't be seen: modules may be waiting for each other.
     pub fn deliver_changes(&self) {
         self.registry.deliver_changes();
+    }
+
+    /// Whether a module waits for the answer of another one. Tests go on until that is over, however slow the computer is.
+    #[must_use]
+    pub fn has_open_requests(&self) -> bool {
+        self.registry.has_open_requests()
     }
 
     /// The dialogs that modules want, at most one of each module. Ask after [`Catalogue::deliver_changes`]. One

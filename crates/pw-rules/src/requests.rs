@@ -104,6 +104,15 @@ impl Requests {
         }
     }
 
+    /// Whether a module waits for an answer of another one. Those that wait for the shell wait for the user, such as with a
+    /// dialog.
+    pub fn are_open(&self) -> bool {
+        let waiting = self.waiting.borrow();
+        let mut providers = waiting.values().map(|waiting| waiting.provider);
+        let is_module = |provider| matches!(provider, Provider::Module(_));
+        providers.any(is_module) || !self.answers.borrow().is_empty()
+    }
+
     /// The answers that came since the last time, with the modules that wait for them.
     pub fn take_answers(&self) -> Vec<(usize, Answer)> {
         self.answers.take()

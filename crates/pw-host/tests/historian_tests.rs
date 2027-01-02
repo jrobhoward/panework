@@ -122,15 +122,16 @@ impl Window {
         }
     }
 
-    /// Goes on until no module has drawn anything for a while. The source works on a thread.
+    /// Goes on until no module has drawn anything for a while, or waits for values. The source works on a thread.
     fn settle(&mut self) {
         let start = Instant::now();
         let mut quiet = 0;
         while quiet < 15 {
-            assert!(start.elapsed() < Duration::from_secs(20), "never quiet");
+            assert!(start.elapsed() < Duration::from_secs(60), "never quiet");
             let before = self.drawn();
             self.frame(vec![]);
-            quiet = if self.drawn() == before { quiet + 1 } else { 0 };
+            let is_quiet = self.drawn() == before && !self.catalogue.has_open_requests();
+            quiet = if is_quiet { quiet + 1 } else { 0 };
             thread::sleep(Duration::from_millis(2));
         }
     }
