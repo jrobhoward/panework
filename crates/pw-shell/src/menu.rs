@@ -37,6 +37,10 @@ pub(crate) const MANAGE_LAYOUTS: [&str; 3] = [VIEW, "Layouts", "Manage layouts�
 pub(crate) const RESET_LAYOUT: [&str; 2] = [VIEW, "Reset layout"];
 /// The item for the whole screen, and its menu.
 pub(crate) const FULL_SCREEN: [&str; 2] = [VIEW, "Full screen"];
+/// The item that lists all shortcuts, and its menu.
+pub(crate) const SHORTCUTS: [&str; 2] = ["Help", "Keyboard shortcuts"];
+/// The item for the search for commands, and its menu.
+pub(crate) const FIND_COMMAND: [&str; 2] = ["Help", "Find command…"];
 /// The item that says what the program is, and its menu.
 pub(crate) const ABOUT: [&str; 2] = ["Help", "About"];
 /// Width of the list of problems, in points.
@@ -76,8 +80,14 @@ pub(crate) enum Action {
     Zoom(Zoom),
     /// Gives the window the whole screen, or ends that.
     FullScreen,
+    /// Lists all shortcuts.
+    ShowShortcuts,
     /// Says what the program is.
     ShowAbout,
+    /// Gives the keyboard to the next panel.
+    NextPanel,
+    /// Gives the keyboard to the panel before.
+    PreviousPanel,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -156,7 +166,8 @@ impl Menus {
             insert(&mut items, &standard.path(), Action::Standard(standard));
         }
         insert(&mut items, &CLOSE, Action::CloseTab);
-        insert(&mut items, &["Help", "Find command…"], Action::FindCommand);
+        insert(&mut items, &SHORTCUTS, Action::ShowShortcuts);
+        insert(&mut items, &FIND_COMMAND, Action::FindCommand);
         for menu in ["File", EDIT, "Help"] {
             separate(&mut items, menu);
         }

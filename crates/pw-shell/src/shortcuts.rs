@@ -28,7 +28,7 @@ const FULL_SCREEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key
 
 /// The keys of the shell's own commands. A menu shows the first ones of a command. [`reserved`] has those that a manifest
 /// could name too.
-fn own() -> [(KeyboardShortcut, Action); 8] {
+pub(crate) fn own() -> [(KeyboardShortcut, Action); 10] {
     let keys = KeyboardShortcut::new;
     // Elsewhere, text fields delete a word with Ctrl+W, so a slip would close a tab.
     let close = if cfg!(target_os = "macos") {
@@ -37,6 +37,8 @@ fn own() -> [(KeyboardShortcut, Action); 8] {
         Key::F4
     };
     [
+        (keys(Modifiers::NONE, Key::F6), Action::NextPanel),
+        (keys(Modifiers::SHIFT, Key::F6), Action::PreviousPanel),
         // Opens the menus, or closes them.
         (keys(Modifiers::NONE, Key::F10), Action::OpenMenus),
         (keys(Modifiers::SHIFT, Key::F10), Action::OpenSelectionMenu),
@@ -158,19 +160,33 @@ impl Shortcuts {
         actions
     }
 
-    /// The keys for an action, in the way that is usual on this system.
+    /// The first keys for an action, in the way that is usual on this system. Menus have no room for more.
     pub(crate) fn text(&self, ctx: &Context, action: &Action) -> Option<String> {
-        let keys = match action {
+        let keys = self.all_keys(action);
+        keys.first().map(|keys| ctx.format_shortcut(keys))
+    }
+
+    /// Like [`Shortcuts::text`], with all keys for the action.
+    pub(crate) fn all_texts(&self, ctx: &Context, action: &Action) -> Vec<String> {
+        let keys = self.all_keys(action);
+        keys.iter().map(|keys| ctx.format_shortcut(keys)).collect()
+    }
+
+    fn all_keys(&self, action: &Action) -> Vec<KeyboardShortcut> {
+        match action {
             Action::RunCommand(command_id) => {
                 let mut entries = self.entries.iter();
-                entries.find(|entry| entry.command.id == *command_id)?.keys
+                let entry = entries.find(|entry| entry.command.id == *command_id);
+                entry.map(|entry| entry.keys).into_iter().collect()
             }
-            Action::Standard(standard) => *standard.keys().first()?,
-            Action::Text(command) => command.keys(),
-            Action::Zoom(zoom) => zoom.keys(),
-            _ => own().into_iter().find(|(_, one)| one == action)?.0,
-        };
-        Some(ctx.format_shortcut(&keys))
+            Action::Standard(standard) => standard.keys().to_vec(),
+            Action::Text(command) => vec![command.keys()],
+            Action::Zoom(zoom) => vec![zoom.keys()],
+            _ => {
+                let own = own().into_iter().filter(|(_, one)| one == action);
+                own.map(|(keys, _)| keys).collect()
+            }
+        }
     }
 
     /// The commands that did not get their shortcut, and why.

@@ -1233,7 +1233,7 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
       Modules need nothing for it. But only those that are built again keep the selection when the button is pressed.
 - [x] `File/New` as a submenu, at the top of the menu. `notes` and `trend` have moved their entries there.
 - [x] `View` with Larger, Smaller, Normal size and Full screen (F11).
-- [ ] `Help/Keyboard shortcuts`: a list of all of them, from the shell and the modules.
+- [x] `Help/Keyboard shortcuts`: a list of all of them, from the shell and the modules.
 - [ ] `Help/Documentation` with F1. A module has its texts as Markdown files in its bundle and lists them in the
       manifest. The shell shows them without loading the module, in one window with a list, like the options.
 - [ ] `Tools/Modules…`, a page in the options. It lists all bundles that were found: name, version, file, what they

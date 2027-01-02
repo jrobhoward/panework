@@ -2714,9 +2714,16 @@ fn search_commands____not_possible_now____are_not_offered() {
 fn search_commands____from_the_menu____enter_does_not_choose_at_once() {
     let mut window = window_with_menus();
 
+    // It is the second item of the last menu.
     press(
         &mut window,
-        &[Key::F10, Key::ArrowLeft, Key::ArrowDown, Key::Enter],
+        &[
+            Key::F10,
+            Key::ArrowLeft,
+            Key::ArrowDown,
+            Key::ArrowDown,
+            Key::Enter,
+        ],
     );
     assert!(window.shell.search.is_some());
     assert_eq!(window.tabs(), ["m.main"]);

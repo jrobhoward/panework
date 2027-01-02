@@ -36,6 +36,7 @@ use crate::program::Program;
 use crate::properties::{self, Properties};
 use crate::question::{Answer, Closing, Question};
 use crate::shortcuts::Shortcuts;
+use crate::shortcuts_window::ShortcutsWindow;
 use crate::standard::Standard;
 use crate::status_bar;
 use crate::strip::{Strip, Wanted};
@@ -105,6 +106,8 @@ pub(crate) struct Shell {
     search: Option<CommandSearch>,
     /// What the program is, while that is shown.
     about: Option<About>,
+    /// The list of all shortcuts, while that is shown.
+    shortcuts_window: Option<ShortcutsWindow>,
     /// The list of saved layouts, while that is shown.
     layouts_window: Option<LayoutsWindow>,
     /// What to do in a text field, and the ID of its panel. It waits until that has the focus again.
@@ -338,6 +341,7 @@ impl Shell {
             selection_menu: None,
             search: None,
             about: None,
+            shortcuts_window: None,
             layouts_window: None,
             text_command: None,
             found: None,
@@ -446,13 +450,14 @@ impl Shell {
     /// Draws one frame. Kept apart from [`App`] so that tests can call it without a window.
     pub(crate) fn draw(&mut self, ui: &mut Ui) {
         let resized = self.main_window.follow(ui.ctx());
-        // Taken out of the input before any panel sees it.
+        // Taken out of the input before any panel sees it, also while nothing can have the keyboard.
         let shift_f6 = ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::F6));
         let f6 = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F6));
         // What is shown over everything else comes first.
         if self.question.is_some() {
             self.search = None;
             self.about = None;
+            self.shortcuts_window = None;
             self.layouts_window = None;
         }
         let is_free = self.is_free();
@@ -555,6 +560,7 @@ impl Shell {
         self.ask(ui.ctx());
         self.search_commands(ui.ctx(), current.clone());
         self.show_about(ui.ctx(), current.clone());
+        self.show_shortcuts(ui.ctx(), current.clone());
         self.show_layouts(ui.ctx(), current);
         self.show_questions(ui.ctx());
         self.find_slow_panels(ui.ctx());
@@ -572,6 +578,7 @@ impl Shell {
         self.question.is_none()
             && self.search.is_none()
             && self.about.is_none()
+            && self.shortcuts_window.is_none()
             && self.layouts_window.is_none()
     }
 
@@ -583,6 +590,18 @@ impl Shell {
         let state = self.state.as_ref().map(StateDir::path);
         if about.show(ctx, &self.program, &self.panels.catalogue, state) {
             self.about = None;
+            self.return_to = current;
+            ctx.request_repaint();
+        }
+    }
+
+    /// Lists the shortcuts, if the user wants that. `current` is the panel that the user works in.
+    fn show_shortcuts(&mut self, ctx: &Context, current: Option<String>) {
+        let Some(window) = &mut self.shortcuts_window else {
+            return;
+        };
+        if window.show(ctx) {
+            self.shortcuts_window = None;
             self.return_to = current;
             ctx.request_repaint();
         }
@@ -724,7 +743,13 @@ impl Shell {
                 ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!is_full));
                 self.return_to = current.map(str::to_owned);
             }
+            Action::ShowShortcuts => {
+                let window = ShortcutsWindow::new(ctx, catalogue, &self.shortcuts);
+                self.shortcuts_window = Some(window);
+            }
             Action::ShowAbout => self.about = Some(About::new(ctx, &self.program)),
+            Action::NextPanel => self.move_focus(ctx, false),
+            Action::PreviousPanel => self.move_focus(ctx, true),
             Action::FindCommand => {
                 let possible = self.possible(self.current().as_deref());
                 let can_run = |action: &Action| possible.can_run(catalogue, action);
@@ -1528,7 +1553,10 @@ impl Possible {
             | Action::ManageLayouts
             | Action::ResetLayout
             | Action::FullScreen
+            | Action::ShowShortcuts
             | Action::ShowAbout
+            | Action::NextPanel
+            | Action::PreviousPanel
             | Action::Exit => true,
         }
     }

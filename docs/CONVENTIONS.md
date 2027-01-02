@@ -42,7 +42,7 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 | | Modules… | | Missing. The About window lists them |
 | | Options… | Ctrl+, | Yes |
 | Help | Documentation | F1 | Missing. Modules have entries of their own, such as `Help/Charts` |
-| | Keyboard shortcuts | | Missing |
+| | Keyboard shortcuts | | Yes |
 | | Find command… | Ctrl+Shift+P | Yes |
 | | Check for updates… | | Missing. Comes with updates from a folder |
 | | About | | Yes |

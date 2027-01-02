@@ -162,3 +162,38 @@ fn full_screen____by_key_and_by_menu____goes_on_and_off() {
     assert!(!window.full_screen);
     assert_eq!(window.text().as_deref(), Some("first!"));
 }
+
+#[test]
+fn shortcuts____listed____can_be_scrolled_and_closed_by_key() {
+    let commands = (1..=12).map(|n| {
+        format!(r#"{{ "id": "m.{n}", "title": "Command {n}", "shortcut": "Mod+Shift+F{n}" }}"#)
+    });
+    let commands: Vec<String> = commands
+        .filter(|c| !c.contains("F4") && !c.contains("F6"))
+        .collect();
+    let manifest = format!(
+        r#"{{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+            "contributes": {{ "commands": [{}] }} }}"#,
+        commands.join(",")
+    );
+    let modules = ModulesDir::new().with_module("notes");
+    let mut window = Window::new(modules.with_module_as("m", "crashy", &manifest));
+    window.click(EDITOR);
+    window.type_text("one");
+
+    window.click_text("Help");
+    window.click_text("Keyboard shortcuts");
+    window.frame(vec![]);
+    assert!(window.shows("Save") && window.shows("In all panels"));
+    assert!(!window.shows("Command 9"));
+    press(&mut window, &[Key::PageDown, Key::PageDown]);
+    // The list moves there smoothly.
+    wait(&mut window, 1.0);
+    window.frame(vec![]);
+    assert!(window.shows("Command 9"));
+    press(&mut window, &[Key::Escape]);
+    window.type_text("!");
+
+    assert!(!window.shows("Command 9"));
+    assert_eq!(window.text().as_deref(), Some("one!"));
+}

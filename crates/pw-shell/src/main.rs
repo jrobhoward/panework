@@ -24,6 +24,7 @@ mod properties;
 mod question;
 mod shell;
 mod shortcuts;
+mod shortcuts_window;
 mod standard;
 mod status_bar;
 mod strip;
