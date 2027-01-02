@@ -368,6 +368,65 @@ fn wheel____turned____scrolls_without_the_cursor() {
     assert_eq!(window.cursor(), (0, 0));
 }
 
+/// Distances between the lines of [`lines`] and their numbers.
+fn distances(window: &Window) -> Vec<f32> {
+    let painted = window.painted();
+    let numbered = painted.iter().filter_map(|(text, place)| {
+        let number = text.strip_prefix("line ")?;
+        let (_, beside) = painted.iter().find(|(text, _)| text == number)?;
+        Some((place.y - beside.y).abs())
+    });
+    numbered.collect()
+}
+
+#[test]
+fn line_numbers____after_a_jump_to_long_lines____are_beside_their_lines() {
+    // The scroll bar at the bottom comes with the long line.
+    let long = "long ".repeat(50);
+    let mut window = Window::new(&format!("{}\n{long}\nline 202", lines(200)));
+    let end = window.text.buffer().end();
+
+    window.text.set_cursor(end);
+    window.view.reveal();
+
+    for _ in 0..10 {
+        window.frames(1);
+        let distances = distances(&window);
+        assert!(distances.len() > 10);
+        assert!(
+            distances.iter().all(|distance| *distance < 0.1),
+            "{distances:?}"
+        );
+    }
+}
+
+#[test]
+fn line_numbers____while_scrolling____are_beside_their_lines() {
+    let mut window = Window::new(&lines(200));
+    let place = window.place(3, 3);
+
+    window.frame(vec![
+        Event::PointerMoved(place),
+        Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, -300.0),
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+
+    for _ in 0..10 {
+        window.frames(1);
+        let distances = distances(&window);
+        assert!(distances.len() > 10);
+        assert!(
+            distances.iter().all(|distance| *distance < 0.1),
+            "{distances:?}"
+        );
+    }
+}
+
 #[test]
 fn clipboard____cut_and_paste____moves_the_text() {
     let mut window = Window::new("one two");

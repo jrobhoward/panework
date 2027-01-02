@@ -256,12 +256,14 @@ impl View {
             scroll = scroll.scroll_offset(self.offset);
         }
         let output = scroll.show_viewport(&mut inner, |ui, visible| {
-            self.contents(ui, visible, id, text, style)
+            let response = self.contents(ui, visible, id, text, style);
+            (response, place.min - ui.max_rect().min)
         });
-        let response = output.inner;
+        let (response, painted) = output.inner;
         self.size = output.inner_rect.size();
         self.offset = output.state.unclamped_offset();
-        self.line_numbers(ui, numbers, text, cursor.line, look, grid);
+        // Scrolling counts from the next frame on. Until then, the numbers belong to what was painted.
+        self.line_numbers(ui, numbers, painted, text, cursor.line, style);
         ui.advance_cursor_after_rect(area);
 
         if self.wants_focus {
@@ -312,6 +314,8 @@ impl View {
         } else if right + margin > self.offset.x + size.x {
             self.offset.x = right + margin - size.x;
         }
+        let end = grid.y(text.buffer().lines().len()) - size.y;
+        self.offset.y = self.offset.y.min(end);
         self.offset = self.offset.max(Vec2::ZERO);
         self.is_moved = true;
     }
@@ -543,20 +547,21 @@ impl View {
         });
     }
 
-    /// The numbers beside the text. A click on one selects the line.
+    /// The numbers beside the text, which was painted with this offset. A click on one selects the line.
     fn line_numbers(
         &mut self,
         ui: &Ui,
         area: Rect,
+        offset: Vec2,
         text: &mut Text,
         current: usize,
-        look: Look<'_>,
-        grid: Grid,
+        style: Style<'_>,
     ) {
+        let Style { look, grid, .. } = style;
         let painter = ui.painter_at(area.with_max_y(area.top() + self.size.y));
-        let (first, _, _) = grid.at(self.offset);
-        let (last, _, _) = grid.at(self.offset + self.size);
-        let top = area.top() - self.offset.y;
+        let (first, _, _) = grid.at(offset);
+        let (last, _, _) = grid.at(offset + self.size);
+        let top = area.top() - offset.y;
         for line in first..(last + 1).min(text.buffer().lines().len()) {
             let color = if line == current {
                 ui.visuals().text_color()
