@@ -562,10 +562,10 @@ fn dialogs____encoded____have_pinned_bytes() {
 
 #[test]
 fn commands____encoded____have_pinned_bytes() {
-    use StandardCommand::{Find, Redo, Undo};
+    use StandardCommand::{Find, Redo, SaveAs, Undo};
     let available = AvailableCommands {
         panel_id: "p".into(),
-        commands: vec![Undo, Redo, Find],
+        commands: vec![Undo, Redo, Find, SaveAs],
     };
     let command = PanelCommand {
         panel_id: "p".into(),
@@ -573,9 +573,9 @@ fn commands____encoded____have_pinned_bytes() {
     };
 
     assert_eq!(commands::SERVICE, "shell.commands");
-    assert_eq!(commands::VERSION, [1, 0, 0]);
+    assert_eq!(commands::VERSION, [1, 1, 0]);
     assert_eq!(commands::SET_AVAILABLE, "set_available");
-    assert_encoding(&available, b"\x01p\x03\x00\x01\x02");
+    assert_encoding(&available, b"\x01p\x04\x00\x01\x02\x03");
     assert_encoding(&command, b"\x01p\x02");
 }
 

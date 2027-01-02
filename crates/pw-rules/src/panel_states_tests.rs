@@ -48,16 +48,17 @@ fn open____number_used_before____knows_nothing_of_the_old_copy() {
 
 #[test]
 fn set_commands____many____keeps_each_once_and_the_rest() {
-    use StandardCommand::{Find, Redo, Undo};
+    use StandardCommand::{Find, Redo, SaveAs, Undo};
     let states = PanelStates::default();
     states.set("p#1", "A", true);
 
-    assert!(states.set_commands("p#1", &[Find, Undo].repeat(1000)));
-    assert!(!states.set_commands("p#1", &[Undo, Find]));
+    assert!(states.set_commands("p#1", &[SaveAs, Find, Undo].repeat(1000)));
+    assert!(!states.set_commands("p#1", &[Undo, Find, SaveAs]));
 
     let can_run = |command| states.can_run("p#1", command);
-    assert_eq!([Undo, Redo, Find].map(can_run), [true, false, true]);
-    assert_eq!(states.0.borrow()["p#1"].commands.len(), 2);
+    let all = [Undo, Redo, Find, SaveAs];
+    assert_eq!(all.map(can_run), [true, false, true, true]);
+    assert_eq!(states.0.borrow()["p#1"].commands.len(), 3);
     assert!(!states.set("p#1", "A", true));
     assert!(can_run(Undo));
     states.close("p#1");

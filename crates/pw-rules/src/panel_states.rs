@@ -57,9 +57,9 @@ impl PanelStates {
 
     /// Notes what a panel can do. Returns whether that changed anything.
     pub fn set_commands(&self, panel_id: &str, commands: &[StandardCommand]) -> bool {
-        use StandardCommand::{Find, Redo, Undo};
+        use StandardCommand::{Find, Redo, SaveAs, Undo};
         // The list comes from a module, so it can be long.
-        let known = [Undo, Redo, Find].into_iter();
+        let known = [Undo, Redo, Find, SaveAs].into_iter();
         let commands: Vec<_> = known.filter(|known| commands.contains(known)).collect();
         let mut states = self.0.borrow_mut();
         let state = states.entry(panel_id.to_owned()).or_default();

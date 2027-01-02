@@ -77,10 +77,11 @@ const VALUES: Method<(), String> = Method::new("historian.source", "values");
 const LATER: [&str; 6] = ["forget", "later", "never", "panic", "refuse", "who"];
 /// The kind of item that this module selects and drags.
 const TEXT: &str = "crashy.text";
-const ALL: [StandardCommand; 3] = [
+const ALL: [StandardCommand; 4] = [
     StandardCommand::Undo,
     StandardCommand::Redo,
     StandardCommand::Find,
+    StandardCommand::SaveAs,
 ];
 /// The parts of the work that a thread does.
 const STEPS: u16 = 100;

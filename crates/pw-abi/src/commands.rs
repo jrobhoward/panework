@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 /// Name of the service.
 pub const SERVICE: &str = "shell.commands";
 /// Its version. A new method or command raises the second number, and a change to what is here the first.
-pub const VERSION: [u64; 3] = [1, 0, 0];
+pub const VERSION: [u64; 3] = [1, 1, 0];
 
 /// Says which commands a panel of the calling module can do at the moment. Request: [`AvailableCommands`]. Response:
 /// empty. It is for [`HostApi::call_service`](crate::HostApi::call_service).
@@ -31,6 +31,8 @@ pub enum StandardCommand {
     Redo,
     /// Searches in the panel, for example by showing a field for the text.
     Find,
+    /// Lets the user choose a new place for what the panel shows, and saves it there. Since version 1.1 of the service.
+    SaveAs,
 }
 
 /// Request of [`SET_AVAILABLE`].

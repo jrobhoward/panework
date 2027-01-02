@@ -28,7 +28,7 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 | File | New: a submenu, with one entry for each kind of thing | | Module, as `File/New/Note` |
 | | Open…, and Open recent: a submenu | Ctrl+O | Yes, if a module opens files |
 | | Save | Ctrl+S | Yes |
-| | Save as… | Ctrl+Shift+S | Module, as `File/Save note as text file…` |
+| | Save as… | Ctrl+Shift+S | Yes, for panels that can do it |
 | | Close | Ctrl+F4 | Yes |
 | | Exit, on macOS Quit | Ctrl+Q | Yes |
 | Edit | Undo, Redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Yes |

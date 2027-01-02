@@ -14,10 +14,10 @@ use pw_testing::{ModuleLibrary, ModulesDir};
 use rstest::rstest;
 use tempfile::TempDir;
 
-use StandardCommand::{Find, Redo, Undo};
+use StandardCommand::{Find, Redo, SaveAs, Undo};
 
 const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
-    "requires": [{ "service": "shell.commands", "version": "^1.0" }],
+    "requires": [{ "service": "shell.commands", "version": "^1.1" }],
     "contributes": {
         "commands": [
             { "id": "m.offer", "title": "O" },
@@ -64,7 +64,7 @@ impl Fixture {
     }
 
     fn offered(&self, panel_id: &str) -> Vec<StandardCommand> {
-        let all = [Undo, Redo, Find].into_iter();
+        let all = [Undo, Redo, Find, SaveAs].into_iter();
         all.filter(|command| self.catalogue.can_run_in_panel(panel_id, *command))
             .collect()
     }
@@ -87,7 +87,7 @@ fn run_in_panel____offered____reaches_the_module(#[case] library: ModuleLibrary)
     assert!(fixture.ctx.has_requested_repaint());
     fixture.catalogue.run_in_panel("m.main", Redo).unwrap();
 
-    assert_eq!(fixture.offered("m.main"), [Undo, Redo, Find]);
+    assert_eq!(fixture.offered("m.main"), [Undo, Redo, Find, SaveAs]);
     assert_eq!(fixture.answer(), "Redo in m.main");
 }
 
@@ -122,7 +122,7 @@ fn offer____copy____ends_when_it_is_closed() {
     let fixture = Fixture::new(&ModuleLibrary::build("crashy"));
     fixture.run("open-copy");
     fixture.run("offer-copy");
-    assert_eq!(fixture.offered("m.copies#1"), [Undo, Redo, Find]);
+    assert_eq!(fixture.offered("m.copies#1"), [Undo, Redo, Find, SaveAs]);
     assert_eq!(fixture.offered("m.main"), []);
 
     fixture.catalogue.close_panel("m.copies#1");

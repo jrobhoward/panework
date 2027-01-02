@@ -83,6 +83,8 @@ Notable changes to panework. The format follows
 - `File/Open…`, or Ctrl+O, lets the user choose a file, which opens in a module. `File/Open recent` has the last ten. They
   are only there if a module opens files. No module can have Ctrl+O as a shortcut any more, so `notes` has none for opening
   a note in a tab. The search for commands and a double click still do that.
+- `File/Save as…`, or Ctrl+Shift+S, for panels that offer it with the new `StandardCommand::SaveAs`. It is in version 1.1
+  of `shell.commands`. `File/Save note as text file…` has no shortcut any more, since a note stays a note.
 - `Edit` has Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same.
 - `File/New` is a submenu at the top of the menu, with what modules can make: a note or a chart.
 - `View` has Larger, Smaller and Normal size, and Full screen with F11. No module can have that key any more.

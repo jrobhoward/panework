@@ -18,8 +18,7 @@
       {
         "id": "notes.save-as",
         "title": "Save note as text file",
-        "needs": "notes.note",
-        "shortcut": "Mod+Shift+S"
+        "needs": "notes.note"
       },
       { "id": "notes.delete", "title": "Delete note", "panel": "notes.main", "needs": "notes.note" }
     ],

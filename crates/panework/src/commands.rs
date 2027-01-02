@@ -17,7 +17,7 @@ pub fn undo_in_text_field(ui: &Ui, field: Id, command: StandardCommand) {
     let modifiers = match command {
         StandardCommand::Undo => Modifiers::COMMAND,
         StandardCommand::Redo => Modifiers::COMMAND | Modifiers::SHIFT,
-        StandardCommand::Find => return,
+        StandardCommand::Find | StandardCommand::SaveAs => return,
     };
     ui.memory_mut(|memory| memory.request_focus(field));
     // egui has no function for this, but the field knows these keys on all systems.
@@ -40,6 +40,9 @@ impl Host {
     ///
     /// While a panel offers a command, it does not see the keys of that command, such as Ctrl+Z. Otherwise it gets them
     /// like all others, so a text field can undo without this. Then it only lacks the menu item.
+    ///
+    /// For [`StandardCommand::SaveAs`], the manifest has to ask for version `^1.1`. A panel that offers it lets the user
+    /// choose a file with [`Host::save_file`], and shows what is in that file afterwards.
     ///
     /// Save is not one of them: a panel can be saved if it is marked as modified with [`Host::set_panel`].
     ///

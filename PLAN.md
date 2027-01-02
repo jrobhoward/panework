@@ -191,7 +191,7 @@ Rules:
   keyboards, and is Ctrl and Alt on Windows.
 - Some shortcuts can't be had. Text fields need the letters A, C, H, K, U, V, W, X, Y and Z, with and without Shift. The
   shell or the system needs `Mod+O`, `Mod+Q`, `Mod+F4`, `Mod+0`, `Mod+Shift+P`, `F11`, and `F1`, `F6` and `F10` with and without Shift. The
-  standard commands of section 5.6 need `Mod+S` and `Mod+F`. If two commands want the same one, the first keeps it, unless
+  standard commands of section 5.6 need `Mod+S`, `Mod+Shift+S` and `Mod+F`. If two commands want the same one, the first keeps it, unless
   the user chooses the other one in `Tools/Modules…`. In all these cases the command works without a shortcut, and the Problems menu says why.
 - The shell takes shortcuts out of the input before a panel sees it. While the shell asks whether to save, they do
   nothing. Holding the keys down runs the command once.
@@ -447,14 +447,15 @@ closed the dialog without a choice.
 - A module can have 20 tasks and 20 notifications. Texts are cut to a fixed length, and only notifications can have
   several lines.
 
-`shell.commands`, version 1.0, for commands that many panels have:
+`shell.commands`, version 1.1, for commands that many panels have:
 
 | Method | Called with | Request | Answer |
 |---|---|---|---|
-| `set_available` | `call_service` | `{ panel_id, commands: [Undo, Redo or Find] }` | none |
+| `set_available` | `call_service` | `{ panel_id, commands: [Undo, Redo, Find or SaveAs] }` | none |
 
-- The shell has the menu items `File/Save`, `Edit/Undo`, `Edit/Redo` and `Edit/Find`, with the keys `Mod+S`, `Mod+Z`,
-  `Mod+Shift+Z` or `Mod+Y`, and `Mod+F`. A panel does what they stand for.
+- The shell has the menu items `File/Save`, `File/Save as…`, `Edit/Undo`, `Edit/Redo` and `Edit/Find`, with the keys
+  `Mod+S`, `Mod+Shift+S`, `Mod+Z`, `Mod+Shift+Z` or `Mod+Y`, and `Mod+F`. A panel does what they stand for.
+- `SaveAs` came with version 1.1. A module that offers it has to ask for that version.
 - A panel says with `set_available` which of them it can do at the moment. The message `STANDARD_COMMAND` then has it do
   one. Save needs no such call: a panel can be saved if it is marked as modified, with the message from phase 10.
 - Keys go only to the panel with the keyboard focus. If it does not offer the command, it gets the keys like all others.
@@ -1402,7 +1403,7 @@ and says why. A person looks at all modules with high contrast.
       open one. Modules from before refuse it, but they don't ask for files either.
 - [x] `File/Open…` in the shell, with the system's dialog, and a submenu with recent files. If several modules open a kind
       of file, one that names it goes before one that opens all.
-- [ ] `File/Save as…` is a standard command, in version 1.1 of `shell.commands`.
+- [x] `File/Save as…` is a standard command, in version 1.1 of `shell.commands`.
 - [ ] A module `editor`, with a tab for each file. Line numbers, the current line, and a search in the file. It keeps
       line ends as they were, writes a file completely or not at all, and notices if another program changed it. Only
       UTF-8.

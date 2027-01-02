@@ -96,6 +96,7 @@ fn take____other_modifiers____leaves_the_key(#[case] modifiers: Modifiers) {
 
 #[rstest]
 #[case::save(Key::S, Modifiers::COMMAND, Standard::Save)]
+#[case::save_as(Key::S, Modifiers::COMMAND | Modifiers::SHIFT, Standard::SaveAs)]
 #[case::undo(Key::Z, Modifiers::COMMAND, Standard::Undo)]
 #[case::redo(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT, Standard::Redo)]
 #[case::redo_on_windows(Key::Y, Modifiers::COMMAND, Standard::Redo)]
