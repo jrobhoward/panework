@@ -8,6 +8,7 @@
 use std::env;
 use std::error::Error;
 use std::fmt::Write as _;
+use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
@@ -15,7 +16,10 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use egui::epaint::Primitive;
-use egui::{Context, Event, Pos2, RawInput, Rect, UiBuilder, pos2, vec2};
+use egui::{
+    Context, Event, Modifiers, MouseWheelSource, MouseWheelUnit, Pos2, RawInput, Rect, TouchPhase,
+    UiBuilder, pos2, vec2,
+};
 use pw_host::{Catalogue, Panel, StateDir, Trust};
 use pw_testing::{ModulesDir, button, click};
 use rustbridge_bundle::BundleLoader;
@@ -36,9 +40,11 @@ fn main() -> Result<()> {
         [bundles] => all(Path::new(bundles)),
         // Started by `all`, since memory can only be measured in a new process.
         [bundles, "copies"] => copies(Path::new(bundles)),
+        // Alone, for changes to the editor.
+        [bundles, "editor"] => editor(Path::new(bundles)),
         [bundles, "database", name] => database(Path::new(bundles), name),
         [bundles, modules, panels] => scale(Path::new(bundles), modules.parse()?, panels.parse()?),
-        _ => Err("usage: measure <directory with bundles> [database <name>]".into()),
+        _ => Err("usage: measure <directory with bundles> [editor | database <name>]".into()),
     }
 }
 
@@ -61,6 +67,7 @@ fn all(bundles: &Path) -> Result<()> {
         frames(bundles, &name, "search.results", (notes, length), false)?;
     }
 
+    editor(bundles)?;
     historian(bundles)?;
 
     println!(
@@ -153,6 +160,75 @@ fn frames(
         }
         events
     })
+}
+
+/// Measures the text editor with a large file.
+fn editor(bundles: &Path) -> Result<()> {
+    const LINES: u32 = 100_000;
+    let dir = TempDir::new()?;
+    let path = dir.path().join("large.rs");
+    let lines: Vec<String> = (0..LINES)
+        .map(|line| match line % 4 {
+            0 => format!("/// Adds {line} to a number, and says \"done\"."),
+            1 => format!("fn add_{line}(number: u64) -> u64 {{"),
+            2 => format!("    number + {line} // as it is"),
+            _ => "}".to_owned(),
+        })
+        .collect();
+    fs::write(&path, lines.join("\n"))?;
+    let ctx = Context::default();
+    let catalogue = Catalogue::scan(&ctx, bundles, Trust::Anyone, None);
+    // Loading the module is not part of it.
+    catalogue.run_command("editor.new")?;
+    let start = Instant::now();
+    catalogue.open_file(&path)?;
+    let opened = ms(start.elapsed());
+    let mut panels = vec![catalogue.create_panel("editor.text#2")?];
+    let mut window = Window::new(ctx);
+    for event in click(pos2(600.0, 300.0)) {
+        window.frame(&mut panels, vec![event])?;
+    }
+    for _ in 0..WARM_UP {
+        window.frame(&mut panels, Vec::new())?;
+    }
+    let name = "editor, 100,000 lines";
+    row(name, &mut window, &mut panels, |frame| vec![pointer(frame)])?;
+    let before = window.picture;
+    row(
+        &format!("{name}, scrolling"),
+        &mut window,
+        &mut panels,
+        |frame| {
+            // It does not end where it began.
+            let delta = vec2(0.0, if frame % 1000 < 600 { -60.0 } else { 60.0 });
+            vec![
+                pointer(frame),
+                Event::MouseWheel {
+                    unit: MouseWheelUnit::Point,
+                    delta,
+                    phase: TouchPhase::Move,
+                    source: MouseWheelSource::Wheel,
+                    modifiers: Modifiers::NONE,
+                },
+            ]
+        },
+    )?;
+    let scrolled = window.picture;
+    row(
+        &format!("{name}, typing"),
+        &mut window,
+        &mut panels,
+        |frame| {
+            let typed = (frame % 4 == 0).then(|| Event::Text("a".to_owned()));
+            [pointer(frame)].into_iter().chain(typed).collect()
+        },
+    )?;
+    // Otherwise the numbers would be for a text that stays as it is.
+    if before == scrolled || scrolled == window.picture {
+        return Err("the text in the editor did not change".into());
+    }
+    eprintln!("Opening the file with 100,000 lines took {opened:.0} ms.");
+    Ok(())
 }
 
 /// Goes from left to right, again and again.

@@ -538,6 +538,20 @@ Found while phase 21 was built, on the Linux computer, in a release build where 
 - **What happens out of view did not happen**, for the user. In the list of modules, the question about modules that need
   another one came up below the visible part. Only a picture showed that, and no test did. The page scrolls there now.
 
+## A text editor
+
+### A large file
+Measured on 2027-01-01 on the Linux computer above, with the release build of `editor` and a file of 100,000 lines. Time
+for one frame of the panel in ms, 3000 frames each. Three runs differ by at most 0.01 ms at the median and at p99:
+
+| The user | Median | p99 | Longest |
+|---|---|---|---|
+| moves the pointer | 0.16 | 0.17 | 0.18 to 0.26 |
+| scrolls with the wheel | 0.21 | 0.22 | 0.68 to 0.69 |
+| types a letter every fourth frame | 0.10 | 0.21 to 0.22 | 0.72 to 0.98 |
+
+Opening the file takes 11 ms until the module has the text. `cargo xtask measure` repeats this.
+
 ## Input methods and several monitors
 
 - Simulated input method events work: unfinished text, committed text and the place of the candidate

@@ -1404,11 +1404,12 @@ and says why. A person looks at all modules with high contrast.
 - [x] `File/Open…` in the shell, with the system's dialog, and a submenu with recent files. If several modules open a kind
       of file, one that names it goes before one that opens all.
 - [x] `File/Save as…` is a standard command, in version 1.1 of `shell.commands`.
-- [ ] A module `editor`, with a tab for each file. Line numbers, the current line, and a search in the file. It keeps
+- [x] A module `editor`, with a tab for each file. Line numbers, the current line, and a search in the file. It keeps
       line ends as they were, writes a file completely or not at all, and notices if another program changed it. Only
       UTF-8.
-- [ ] Measure how long a frame takes with a file of 100,000 lines. egui's text field lays out the whole text, so the
-      module has a widget of its own that draws only the visible lines.
+- [x] Measure how long a frame takes with a file of 100,000 lines. egui's text field lays out the whole text, so the
+      module has a widget of its own that draws only the visible lines. The panel takes 0.22 ms at p99 on the Linux
+      computer, also while scrolling and typing.
 
 **Second part: keys of Vim, and colours for the syntax**
 - [ ] Vim uses keys with Ctrl that are shortcuts of the shell, such as Ctrl+F. So a panel can say which of them it takes
