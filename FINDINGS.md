@@ -468,6 +468,20 @@ Tried in tests, in pictures drawn without a window, and by starting the program 
 on Linux. The project owner also tried it in a window there, on Wayland, and reported that it looks good. The single
 steps were not recorded.
 
+## What every program has
+
+Found while phase 21 was built, on the Linux computer, in a release build where times are given:
+
+- **Nested Markdown can end the program.** A list in a list in a list takes more time and memory with each level: the
+  first frame took 20 ms with 200 levels, 0.4 s with 1,000 and 3.1 s with 3,000. A line of 40 KB with 20,000 levels used
+  up the memory, and the system ended the program. So no more than 32 are drawn. Other odd texts did no harm.
+- **A long text costs time in every frame**, since all of it is laid out, also what can't be seen: 245 ms for 280 KB of
+  short lines. In one long paragraph, 250 KB take 2 ms after the first frame. So the shell takes at most 100,000 bytes from a module.
+- **egui loses keys while it scrolls.** A new movement starts from where the animation is, and not from where it leads. Of
+  three quick presses of Page down, one counted. The shell scrolls without an animation there.
+- **What happens out of view did not happen**, for the user. In the list of modules, the question about modules that need
+  another one came up below the visible part. Only a picture showed that, and no test did. The page scrolls there now.
+
 ## Input methods and several monitors
 
 - Simulated input method events work: unfinished text, committed text and the place of the candidate

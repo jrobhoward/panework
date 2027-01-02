@@ -64,7 +64,7 @@ after phase 20.
 | Notifications | 6 | Yes, without a list of old ones | **Have**, 11 |
 | Wizards (dialogs with several steps) | 5 | A module can draw one in a panel | **Module** |
 | Output window for text | 5 | Logs go to the terminal | **Later** |
-| Help | 8 | A module can show Markdown in a panel, and put it into the menu "Help" | **Module**. A search in the help of all modules: **Later** |
+| Help | 8 | Yes, Markdown files of all modules in one window | **Have**, 21. A search in them: **Later** |
 | Reports about crashes | built in | Error page and Problems menu | **Have**. A report as a file: **Low** |
 
 ## Settings and appearance
@@ -107,7 +107,7 @@ after phase 20.
 | Start and stop hooks | 8 | Yes. Modules hear that the shell closes, and can ask to be loaded at the start | **Have**, 10 and 18 |
 | Command line options and files to open | 4 | Only the shell's own | **Later** |
 | Update centre | 6 | No | From a folder: planned, see "Order of work" in `PLAN.md`. From a server: **Low** |
-| Turning modules on and off | built in, while running | No | **Low**: a list of modules, which counts from the next start. While running: **No** |
+| Turning modules on and off | built in, while running | Yes, from the next start | **Have**, 21. While running: **No** |
 | Scripting | not counted | No | **Low**, as a module |
 | OSGi, HTML user interfaces | not counted | No | **No**. OSGi is for Java. Web pages need a window of the system |
 | Accessibility | through Swing | No. Screen readers see nothing in panels | **Low** |

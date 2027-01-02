@@ -1200,8 +1200,8 @@ with the SDK. The first two steps came in before it, since the shell lacks what 
 
 | Step | What | Why there | Size |
 |---|---|---|---|
-| 1 | **One workspace for the usual modules** | The first build of all modules takes 6 to 7 minutes, see below | Small |
-| 2 | **Phase 21: what every program has** | Needs nothing new from modules, and every program has it from then on | Medium |
+| 1 | **One workspace for the usual modules.** Done | The first build of all modules takes 6 to 7 minutes, see below | Small |
+| 2 | **Phase 21: what every program has.** The tasks are done | Needs nothing new from modules, and every program has it from then on | Medium |
 | 3 | **Clean up the SDK** | Before more modules are written. Modules call services with types, and the SDK turns these into bytes. `Host` is split into a part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` goes away | Medium |
 | 4 | **One change of `abi`** | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled first, in case it belongs here | Medium |
 | 5 | **Phase 22: themes** | Modules know only light or dark today. The more modules there are, the more have to be adapted | Medium |
@@ -1231,7 +1231,20 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
 `markdown` for `trend`. That made the bundles of the eight up to 17 KB larger.
 
 ### Phase 21: what every program has
-**State:** started on 2027-01-01. `docs/CONVENTIONS.md` has the menus and rules, and where they come from.
+**State:** the tasks are done, since 2027-01-01. Nobody has gone through the gate at a desk yet. `docs/LINUX.md` has the
+steps, from 85 on. macOS and Windows were not tried. `docs/CONVENTIONS.md` has the menus and rules, and where they come
+from.
+
+Tried on Linux in a session without a screen, with real pointer and key events:
+
+- All eleven bundles from before this phase were accepted, with no Problems menu, and a note could be written. `notes` and
+  `trend` have "New note" and "New chart" directly in `File` then, and no texts in `Help/Documentation`.
+- `notes` was turned off with the keyboard. After a restart, neither its library nor that of `search`, which needs it, was
+  in the memory of the program. Turned on again, all panels were in the same places as before.
+- Ctrl+Q ended the program in the usual way.
+
+In tests without a window, three runs with random clicks and keys, 4024 steps in all with six modules, led to no panic.
+They had 62 restarts in them, with modules turned off and on at random. No panel was lost or there twice afterwards.
 
 - [x] `File/Exit` with `Mod+Q`, called Quit on macOS. It asks about changes like the X of the window does. On macOS,
       winit's own menu probably ends the program without asking, so that has to be tried there.
@@ -1256,7 +1269,7 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
 - [x] The same choice for shortcuts. It counts at once, since no module has to be loaded for it.
 - [x] `program.json` can name modules that are off at first. `crashy` is one, so that its ten entries vanish from `Tools`
       unless somebody wants them.
-- [ ] A menu entry that does not work yet is not added, also not as a disabled one.
+- [x] A menu entry that does not work yet is not added, also not as a disabled one.
 
 **Gate:** a person finds each entry of `docs/CONVENTIONS.md` that is planned for this phase, and uses it with the mouse
 and with the keyboard. A module that is turned off is not loaded at the next start, adds nothing to the menus, and its

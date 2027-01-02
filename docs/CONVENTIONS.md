@@ -100,6 +100,6 @@ A right click, Shift+F10 or the Menu key open it.
 3. Use the standard commands for Save, Undo, Redo and Find, and not shortcuts of its own.
 4. Take colours from egui's style, and not fixed ones. Otherwise a theme can't change them.
 5. Offer everything without the mouse too.
-6. Put its documentation into `Help`.
+6. Explain itself in Markdown files that the manifest lists under `docs`.
 
 Rules 1, 2 and 6 could be checked when a manifest is read. Nothing does that today.

@@ -76,6 +76,9 @@ WGPU_BACKEND=vulkan target/release/pw-shell target/modules                # wgpu
 `echo $XDG_SESSION_TYPE` tells whether the desktop runs on Wayland or X11. `--state <directory>` keeps a trial
 apart from saved notes.
 
+The steps with the test module need `pw.crashy` turned on in `Tools/Modules…`, and the program started again. Without that,
+its entries are not in the menus.
+
 | # | Check | Wayland | X11 |
 |---|---|---|---|
 | 1 | The window opens, with a title bar. Text is sharp. Which renderer does the log name? | | |
@@ -162,6 +165,13 @@ apart from saved notes.
 | 82 | A node with alarms (`BULKHEAD.md`), and the program started with the panel of the alarms closed: a new alarm leads to a notification | | |
 | 83 | `Tools/Modules…`, `pw.crashy` turned on, the shell started again. `View/Crashy`, then "Open a web page": the browser opens it, and comes to the front. "Open a file, which is refused" does nothing | | |
 | 84 | `Help/Charts`: a panel at the right explains the charts, with headings and lists. Code such as `File/New/Chart` is in a font of its own. It can be read in dark and in light, and its lines wrap when the panel gets narrower | | |
+| 85 | A right click in a text field, such as the one of a note: a menu has Cut, Copy, Paste and Select all. What was selected stays selected, and can be pasted into another program | | |
+| 86 | `File/New/Note`, then `File/Close` or Ctrl+F4: the tab that was used closes, and typing goes on in the next one. `File/Exit` or Ctrl+Q ends the program. With a note changed in a tab of its own, both ask first | | |
+| 87 | `View/Larger`, `View/Smaller` and `View/Normal size`. F11 gives the window the whole screen, and takes it back | | |
+| 88 | F1 opens the documentation, with "The window", "Notes" and "Charts" in the list. Page down, Escape, and a click into the text before either of them. The window stays open while a panel is used | | |
+| 89 | `Help/Keyboard shortcuts` lists all of them, and the arrow keys move the list | | |
+| 90 | `Tools/Modules…`, `pw.notes` turned off: the page says that `pw.search` needs it. After a restart, neither is in the menus. Turned on again and restarted, both panels are where they were | | |
+| 91 | All entries that `CONVENTIONS.md` calls there are found, with the mouse, and with F10 and the arrow keys | | |
 
 ## What is known not to work
 
