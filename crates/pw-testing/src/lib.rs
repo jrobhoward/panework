@@ -6,11 +6,12 @@
     reason = "only tests use this crate, and a failure should fail them"
 )]
 
+use std::collections::HashMap;
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 use egui::mutex::RwLock;
@@ -37,8 +38,8 @@ pub struct ModuleLibrary {
 }
 
 impl ModuleLibrary {
-    /// Builds the module in `modules/<name>` if needed, and copies its library. Modules have their own
-    /// workspaces and target directories, so cargo can run inside cargo.
+    /// Builds the module in `modules/<name>` if needed, and copies its library. Modules are in other workspaces than the
+    /// tests, with target directories of their own, so cargo can run inside cargo.
     ///
     /// # Panics
     ///
@@ -64,20 +65,25 @@ impl ModuleLibrary {
         #[cfg(unix)]
         allow_many_files();
         let module = modules().join(name);
-        // Debug information is most of a library, and each test would bundle, check and unpack it.
-        let strip = r#"profile.dev.strip="debuginfo""#;
-        let status = Command::new(env!("CARGO"))
-            .args(["build", "--quiet", "--locked", "--config", strip])
-            .args(["--target-dir", target])
-            .args(features)
-            .current_dir(&module)
-            .status()
-            .expect("cargo should run");
-        assert!(status.success(), "the module {name} should build");
+        // Seen from the module, since that is where cargo runs.
+        let target = workspace(&module).join(target);
         let file = format!("{DLL_PREFIX}{name}{DLL_SUFFIX}");
+        let built = target.join("debug").join(&file);
+        build_once(&built, || {
+            // Debug information is most of a library, and each test would bundle, check and unpack it.
+            let strip = r#"profile.dev.strip="debuginfo""#;
+            let status = Command::new(env!("CARGO"))
+                .args(["build", "--quiet", "--locked", "--config", strip])
+                .arg("--target-dir")
+                .arg(&target)
+                .args(features)
+                .current_dir(&module)
+                .status()
+                .expect("cargo should run");
+            assert!(status.success(), "the module {name} should build");
+        });
         let dir = TempDir::new().unwrap();
         let path = dir.path().join(&file);
-        let built = module.join(target).join("debug").join(&file);
         fs::copy(built, &path).unwrap();
         Self { path, _dir: dir }
     }
@@ -87,6 +93,19 @@ impl ModuleLibrary {
     pub fn path(&self) -> &Path {
         &self.path
     }
+}
+
+/// Calls `build` if this process has not built the library yet. Cargo would find out that there is nothing to do, but most
+/// modules share a target directory, so the tests would wait for each other.
+fn build_once(library: &Path, build: impl FnOnce()) {
+    static BUILT: Mutex<Option<HashMap<PathBuf, Arc<OnceLock<()>>>>> = Mutex::new(None);
+    let built = {
+        let mut all = BUILT.lock().unwrap();
+        let all = all.get_or_insert_default();
+        Arc::clone(all.entry(library.to_owned()).or_default())
+    };
+    // Others that need the same library wait here. If it can't be built, the next one tries again.
+    built.get_or_init(build);
 }
 
 /// Raises the limit on open files, which is only 256 in a macOS terminal. Each instance of a module has 4
@@ -209,6 +228,16 @@ pub fn bundle_builder(name: &str, manifest: &str, library: &Path) -> BundleBuild
 
 fn modules() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../modules")
+}
+
+/// The directory of the workspace that a module belongs to: its own, or the one that most modules share.
+fn workspace(module: &Path) -> PathBuf {
+    let manifest = fs::read_to_string(module.join("Cargo.toml")).unwrap();
+    if manifest.lines().any(|line| line.trim() == "[workspace]") {
+        module.to_owned()
+    } else {
+        modules()
+    }
 }
 
 /// A press or release of the primary button.

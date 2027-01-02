@@ -72,9 +72,9 @@ needs a step there.
 
 ## An app with its modules in one repository
 
-The modules in this repository are not in the shell's workspace, to prove that they need nothing from it. An app does
-not have to do that. In a trial, `tags` and `table` were members of one workspace, with one lock file. `cargo test
---workspace` ran their tests, and `cargo build --workspace` made their libraries. Neither of them had the harness in it.
+The modules in this repository are not in the shell's workspace, to prove that they need nothing from it. Most are in
+one workspace of their own, in `modules/`. There, `cargo test --workspace` runs the tests of all of them, and
+`cargo build --workspace` makes their libraries, which don't have the harness in them. An app can do the same.
 
 All modules in a workspace have to use the same egui version. The features `egui-035` and `egui-038` exclude each other,
 and Cargo turns on both if members need different ones. A module on another version needs a workspace of its own.

@@ -120,7 +120,7 @@ panework/
     historian-data/           what the modules of the historian say to each other, as bytes
     historian-postgres/       reads the values of the historian from Postgres
     postgres-testing/         a Postgres server of their own for tests
-  modules/                    each excluded from the workspace, with its own Cargo.lock
+  modules/                    a workspace of its own. Three modules are outside of that too, see their comments
     notes/                    egui 0.38
     search/                   egui 0.35
     scene/                    draws in 3D, with another wgpu version than the shell
@@ -139,7 +139,8 @@ panework/
 ```
 
 Modules sit outside the workspace on purpose. This proves they build independently and stops Cargo
-from unifying their dependencies with the shell's.
+from unifying their dependencies with the shell's. Most share a workspace with each other, so that egui is compiled once
+for all of them.
 
 `panework` must support two egui versions. For the prototype, use Cargo features (`egui-035`,
 `egui-038`) with renamed dependencies, and keep the version-specific code in one small file each.
@@ -1196,27 +1197,24 @@ with the SDK. The first two steps came in before it, since the shell lacks what 
 | 9 | **A login, and modules for each operator** | Only when somebody needs it | Medium |
 
 ### A faster first build
-Each module compiles egui and all else anew, although ten of the eleven use the same version, 0.38.1. Measured on the
-Linux computer (Threadripper 1950X with 16 cores), release builds from nothing, without downloads, one run each:
+**State:** done on 2027-01-01.
+
+Each module compiled egui and all else anew, although ten of the eleven use the same version, 0.38.1. Now the eight that
+need nothing special are in one workspace in `modules/`, with one lock file. `search` (egui 0.35), `scene` (another wgpu)
+and `cluster` (Rust 1.99) are still on their own. They go on proving that a module can choose its versions.
+
+Measured on the Linux computer (Threadripper 1950X with 16 cores), release builds from nothing, without downloads, one
+run each:
 
 | Way | Modules | Time | On disk |
 |---|---|---|---|
-| Today: each module by itself | 11 | 402 s | 4.5 GB |
+| Before: each module by itself | 11 | 402 s | 4.5 GB |
 | The same, with one directory for what is built | 11 | 238 s | 2.0 GB |
-| One workspace, built at once | 8 | 52 s | 0.8 GB |
-| Those 8 today | 8 | 279 s | |
+| Now | 11 | 159 s, of which 58 s for the eight | 2.1 GB |
 
-- [ ] `alarms`, `notes`, `source`, `table`, `tags`, `topology`, `trend` and `crashy` go into one workspace in `modules/`,
-      with one lock file and one version of egui. It stays apart from the workspace of the shell.
-- [ ] `search` (egui 0.35), `scene` (another wgpu) and `cluster` (Rust 1.99) stay on their own. They go on proving that a
-      module can choose its versions. All together then take about 2 to 3 minutes, which is an estimate.
-- [ ] `cargo xtask check` has four workspaces of modules to go through instead of eleven.
-- [ ] Look at the size of the modules: in one workspace, a feature that one of them turns on, such as `markdown`, is
-      compiled into the SDK for all.
-
-Nothing changes while the program runs: each module still has its own copy of egui in its library, and only bytes cross
-the boundary. But it changes a design rule in `CLAUDE.md`, by which each module has its own `Cargo.lock`. So the project
-owner has to agree.
+While the program runs, nothing is different: each module still has its own copy of egui in its library, and only bytes
+cross the boundary. In one workspace, a feature that one module turns on is compiled into the SDK for all, such as
+`markdown` for `trend`. That made the bundles of the eight up to 17 KB larger.
 
 ### Phase 21: what every program has
 **State:** proposed. `docs/CONVENTIONS.md` has the menus and rules, and where they come from.

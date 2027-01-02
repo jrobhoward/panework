@@ -19,7 +19,7 @@ run     Do the same, then open the shell with these modules.
 measure Do the same, then print frame times, memory and startup times. Takes about a minute.
         With the name of a Postgres database, print only how long charts wait for its values.
 check   Run formatting, lints, tests, documentation, dependency policy and the MSRV check, in the
-        workspace, in what modules share, and in each module. Needs cargo-deny, and the toolchain of each
+        workspace, in what modules share, and in the modules. Needs cargo-deny, and the toolchain of each
         Rust version that a manifest names.";
 
 /// Arguments for `cargo`, one line per check. `CONFIG` stands for the path of `deny.toml`, and `MSRV` for the oldest Rust
@@ -94,6 +94,8 @@ const SDK_CHECKS: &[&[&str]] = &[
 /// More checks for the module `crashy`, which tests also build with egui 0.35.
 const CRASHY_CHECKS: &[&[&str]] = &[&[
     "clippy",
+    "-p",
+    "crashy",
     "--no-default-features",
     "--features=egui-035",
     "--all-targets",
@@ -119,6 +121,13 @@ fn bundle(options: &[&str]) -> Result<PathBuf> {
     let root = root()?;
     let output = root.join("target/modules");
     fs::create_dir_all(&output)?;
+    for workspace in module_workspaces(&root)? {
+        // The target directory is set because the user's configuration could move it.
+        let build = ["build", "--release", "--workspace", "--locked"];
+        let build = build.into_iter().chain(["--target-dir", "target"]);
+        let name = workspace.display();
+        ensure!(cargo(&workspace, build)?, "could not build {name}");
+    }
     for module in modules(&root)? {
         let name = module.file_name().context("a module has no name")?;
         let name = name.to_string_lossy();
@@ -128,10 +137,8 @@ fn bundle(options: &[&str]) -> Result<PathBuf> {
         let version = ModuleManifest::parse(&json)
             .with_context(|| format!("could not use {}", manifest.display()))?
             .version;
-        // The target directory is set because the user's configuration could move it.
-        let build = ["build", "--release", "--locked", "--target-dir", "target"];
-        ensure!(cargo(&module, build)?, "could not build the module {name}");
-        let library = module.join(format!("target/release/{DLL_PREFIX}{name}{DLL_SUFFIX}"));
+        let library = format!("target/release/{DLL_PREFIX}{name}{DLL_SUFFIX}");
+        let library = workspace(&module)?.join(library);
         let status = Command::new("rustbridge")
             .args(["bundle", "create", "--name", &name])
             .args(["--version", &version.to_string()])
@@ -195,11 +202,11 @@ fn check() -> Result<()> {
     let mut failed = Vec::new();
     let mut workspaces = vec![root.clone()];
     workspaces.extend(crates_in(&root.join("libs"))?);
-    workspaces.extend(modules(&root)?);
+    workspaces.extend(module_workspaces(&root)?);
     for dir in workspaces {
         let more = if dir == root {
             SDK_CHECKS
-        } else if dir.ends_with("crashy") {
+        } else if dir.ends_with("modules") {
             CRASHY_CHECKS
         } else {
             &[]
@@ -245,6 +252,29 @@ fn root() -> Result<PathBuf> {
 /// The directory of each module, sorted.
 fn modules(root: &Path) -> Result<Vec<PathBuf>> {
     crates_in(&root.join("modules"))
+}
+
+/// The directory of each workspace with modules: first the one that most share, then those with a single module.
+fn module_workspaces(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut workspaces = vec![root.join("modules")];
+    for module in modules(root)? {
+        if workspace(&module)? == module {
+            workspaces.push(module);
+        }
+    }
+    Ok(workspaces)
+}
+
+/// The directory of the workspace that a module belongs to: its own, or the one that most modules share.
+fn workspace(module: &Path) -> Result<PathBuf> {
+    let path = module.join("Cargo.toml");
+    let manifest =
+        fs::read_to_string(&path).with_context(|| format!("could not read {}", path.display()))?;
+    if manifest.lines().any(|line| line.trim() == "[workspace]") {
+        return Ok(module.to_owned());
+    }
+    let parent = module.parent().context("a module has no directory")?;
+    Ok(parent.to_owned())
 }
 
 fn crates_in(dir: &Path) -> Result<Vec<PathBuf>> {

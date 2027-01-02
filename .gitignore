@@ -1,6 +1,7 @@
 /target
 /spike/target
 /libs/*/target
+/modules/target
 /modules/*/target
 .DS_Store
 .idea/

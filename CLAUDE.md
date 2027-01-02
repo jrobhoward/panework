@@ -95,9 +95,11 @@ These hold the design together. Do not break one without asking.
   before painting. This guards against bugs; it is not a sandbox, since modules are native code.
 - **Use the published `rustbridge` crates, unmodified.** If something seems to need a change there,
   stop and propose it. Do not fork it or edit its checkout (see "Reference projects").
-- **Modules stay outside the shell's workspace**, each with its own `Cargo.lock`. The root manifest
-  must `exclude` `spike` and each directory in `modules/` and `libs/`. `libs/` holds what several modules share. It must
-  not depend on the shell or on egui, and the shell must not depend on it.
+- **Modules stay outside the shell's workspace.** Most are in one workspace in `modules/`, with one `Cargo.lock`, so that
+  they are built quickly. `search`, `scene` and `cluster` need another version of egui, wgpu or Rust, and have a workspace
+  and a `Cargo.lock` of their own. At least one has to stay on another egui version. The root manifest must `exclude`
+  `spike`, `modules` and each directory in `libs/`. `libs/` holds what several modules share. It must not depend on the
+  shell or on egui, and the shell must not depend on it.
 
 ## FFI safety
 
@@ -130,15 +132,15 @@ That is why the host must refuse re-entrant calls with `busy` (see the risks in 
   bundled fonts is under it, so `default_fonts` stays off. In `deny.toml`, only `pw-fonts` may have OFL. Another
   crate that brings a font needs an entry of its own in `exceptions`, which the user has to agree to.
 - Do not copy code from projects under other licences.
-- Modules are outside the workspace, so run `cargo deny check` in each one too.
+- Modules are outside the workspace, so run `cargo deny check` in each of their workspaces too.
 
 ## Toolchain and workspace
 
 - Edition 2024, `resolver = "3"`, `rust-version = "1.95"` (needed by rustbridge 3.2 and egui 0.38).
 - Shared versions go in `[workspace.dependencies]`, package fields in `[workspace.package]`, lints in
   `[workspace.lints]`. Every crate has `[lints] workspace = true`. Relax a lint with a scoped
-  `#[allow]` and a reason, not a crate-local table. Modules, being outside the workspace, repeat the
-  lints in their own manifests.
+  `#[allow]` and a reason, not a crate-local table. The workspaces of the modules repeat the
+  lints in their manifests.
 - `Cargo.lock` is committed.
 - Starting lints:
 

@@ -38,7 +38,7 @@ Some of this needs branches of bulkhead that are prototypes, and not merged yet.
   draws everything, menus too, with fonts that come along, so that a panel looks and behaves the same on Linux, macOS
   and Windows. File dialogs are still those of the system, and shortcuts use Cmd instead of Ctrl on macOS. The systems
   were not compared side by side yet.
-- **Modules are independent.** Each has its own lock file, and can use another egui or wgpu version than the shell. Only
+- **Modules are independent.** They are not built with the shell, and can use another egui or wgpu version. Only
   bytes and C types cross the boundary.
 - **A manifest says what a module adds**: panels, commands, menus, shortcuts, pages with options or properties. The shell
   reads it without loading the module. That happens when something in it is first used.
@@ -158,8 +158,9 @@ impl UiModule for Hello {
 export_module!(Hello);
 ```
 
-Two more steps are needed once: `"modules/hello"` goes into `exclude` in the `Cargo.toml` of the repository, and
-`cargo generate-lockfile` in the module's directory makes its lock file. Then `cargo xtask run` takes it along.
+`cargo generate-lockfile` in the module's directory makes its lock file, which is needed once. Then `cargo xtask run`
+takes it along. Most of the modules here share a workspace in `modules/`, so that egui is compiled only once. Without the
+line `[workspace]`, and with its name in `members` in `modules/Cargo.toml`, this one can be in it too.
 
 A module can show its documentation with `panework::markdown::show(ui, include_str!("help.md"))`. This needs the feature
 `markdown` of `panework`. `trend` does it for `Help/Charts`.

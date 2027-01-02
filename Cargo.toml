@@ -1,24 +1,15 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]
-# Separate workspaces, each with its own lock file. Add each directory in `modules/` and `libs/` here.
+# Separate workspaces, each with its own lock file. Add each directory in `libs/` here. The modules have a workspace of their
+# own in `modules/`.
 exclude = [
-    "spike",
     "libs/cluster-data",
     "libs/historian-data",
     "libs/historian-postgres",
     "libs/postgres-testing",
-    "modules/alarms",
-    "modules/cluster",
-    "modules/crashy",
-    "modules/notes",
-    "modules/scene",
-    "modules/search",
-    "modules/source",
-    "modules/table",
-    "modules/tags",
-    "modules/topology",
-    "modules/trend",
+    "modules",
+    "spike",
 ]
 
 [workspace.package]

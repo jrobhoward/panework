@@ -1,47 +1,28 @@
-# A workspace of its own, to prove that modules build independently of the shell.
-[workspace]
-
 [package]
 name = "trend"
 version = "0.1.0"
-edition = "2024"
-rust-version = "1.95"
-license = "MIT OR Apache-2.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 description = "A panework module: charts of the values of the data historian"
-publish = false
+publish.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-egui_plot = { version = "0.39", default-features = false }
-historian-data = { path = "../../libs/historian-data", version = "0.1.0" }
-jiff = { version = "1.1", default-features = false, features = [
-    "std",
-    "tz-system",
-    "tzdb-bundle-platform",
-    "tzdb-zoneinfo",
-] }
-panework = { path = "../../crates/panework", version = "0.1.0", features = ["markdown"] }
-rustbridge = "3.2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+egui_plot.workspace = true
+historian-data.workspace = true
+jiff.workspace = true
+panework = { workspace = true, features = ["egui-038", "markdown"] }
+rustbridge.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
-panework = { path = "../../crates/panework", version = "0.1.0", features = ["markdown", "testing"] }
-proptest = "1"
-rstest = "0.26"
+panework = { workspace = true, features = ["egui-038", "markdown", "testing"] }
+proptest.workspace = true
+rstest.workspace = true
 
-[lints.rust]
-unsafe_op_in_unsafe_fn = "forbid"
-missing_debug_implementations = "warn"
-
-[lints.clippy]
-unwrap_used = "warn"
-expect_used = "warn"
-await_holding_lock = "deny"
-undocumented_unsafe_blocks = "warn"
-cognitive_complexity = "warn"
-exhaustive_enums = "warn"
-cast_possible_truncation = "warn"
-cast_ptr_alignment = "warn"
+[lints]
+workspace = true
