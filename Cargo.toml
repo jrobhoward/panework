@@ -37,6 +37,7 @@ cast_ptr_alignment = "warn"
 # Internal crates
 pw-abi = { path = "crates/pw-abi", version = "0.1.0" }
 pw-fonts = { path = "crates/pw-fonts", version = "0.1.0" }
+pw-markdown = { path = "crates/pw-markdown", version = "0.1.0", default-features = false }
 pw-host = { path = "crates/pw-host", version = "0.1.0" }
 pw-manifest = { path = "crates/pw-manifest", version = "0.1.0" }
 pw-rules = { path = "crates/pw-rules", version = "0.1.0" }
@@ -59,6 +60,7 @@ egui-035 = { package = "egui", version = "0.35", default-features = false }
 egui-038 = { package = "egui", version = "0.38", default-features = false }
 # Markdown for modules, in the version for each egui version. Without the default features, it reads no images, and
 # colours no code with syntect.
+pulldown-cmark = { version = "0.13", default-features = false }
 egui_commonmark-035 = { package = "egui_commonmark", version = "0.24", default-features = false, features = ["pulldown_cmark"] }
 egui_commonmark-038 = { package = "egui_commonmark", version = "0.27", default-features = false, features = ["pulldown_cmark"] }
 egui-wgpu = { version = "0.38", default-features = false }

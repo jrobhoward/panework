@@ -4,8 +4,6 @@ use egui_035::{
     ColorImage, Event, ImageData, Modifiers, MouseWheelUnit, RawInput, TextureId, TexturesDelta,
     TouchPhase, Vec2, epaint::ImageDelta,
 };
-#[cfg(feature = "markdown-035")]
-pub(crate) use egui_commonmark_035 as egui_commonmark;
 
 /// Tells egui which modifier keys are held. This version has a field for them.
 pub(crate) fn set_modifiers(raw_input: &mut RawInput, modifiers: Modifiers, _changed: bool) {

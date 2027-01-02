@@ -4,8 +4,6 @@ use egui_038::{
     Event, ImageData, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, TextureId,
     TexturesDelta, TouchPhase, Vec2, epaint::ImageDelta,
 };
-#[cfg(feature = "markdown")]
-pub(crate) use egui_commonmark_038 as egui_commonmark;
 
 /// Tells egui which modifier keys are held. This version has an event for them. Any event makes egui
 /// draw another frame, so it must not be sent every time.

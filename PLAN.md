@@ -109,6 +109,7 @@ panework/
   crates/
     pw-abi/                   wire types, HostApi, message IDs; no egui dependency
     pw-fonts/                 the bundled fonts, as bytes; no egui dependency
+    pw-markdown/              draws texts in Markdown, for the shell and the SDK, on two egui versions
     pw-manifest/              module.json types, validation, dependency resolution
     pw-rules/                 what the shell allows its modules, also for tests of modules; no egui dependency
     panework/                 what module authors use; wraps ABI, rustbridge and egui
@@ -532,6 +533,9 @@ can be given with `--program`. `programs/historian` has an example. Without the 
   the library (`include_str!`), or made while the module runs. `trend` has the first one: `Help/Charts`.
 - It is drawn on the module's side, like everything else in a panel. So the ABI, the host and the shell know nothing of
   it, and links take the way of 5.11.
+- Lists and quotes can be nested 32 times. Each level takes more memory than the one before, and a line with 20,000 of
+  them ended the program. A text with more is shown as it was written.
+- The code is in the crate `pw-markdown`, which the shell uses too.
 - It comes with a feature of the SDK. `markdown` is for egui 0.38, and `markdown-035` for egui 0.35. One name for both is
   not possible: a feature of Cargo can't depend on which other one is on.
 - `egui_commonmark` draws it, in a version for each egui version. It is not part of the SDK's API, so that something else

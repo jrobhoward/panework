@@ -14,8 +14,8 @@ egui-035 = ["dep:egui-035"]
 egui-038 = ["dep:egui-038"]
 # Texts in Markdown: `panework::markdown`. Each of them turns on its egui version, since a feature can't depend on which
 # other one is on.
-markdown = ["egui-038", "dep:egui_commonmark-038"]
-markdown-035 = ["egui-035", "dep:egui_commonmark-035"]
+markdown = ["egui-038", "dep:pw-markdown", "pw-markdown/egui-038"]
+markdown-035 = ["egui-035", "dep:pw-markdown", "pw-markdown/egui-035"]
 # Drawing with the GPU: `Host::canvas`. Works on Linux, macOS and Windows.
 wgpu = ["dep:wgpu-31", "dep:ash", "dep:objc2", "dep:objc2-metal", "dep:pollster", "dep:windows"]
 # Tests of modules without the shell: `panework::testing`. For `dev-dependencies` only.
@@ -24,11 +24,10 @@ testing = ["dep:pw-manifest", "dep:pw-rules"]
 [dependencies]
 egui-035 = { workspace = true, optional = true }
 egui-038 = { workspace = true, optional = true }
-egui_commonmark-035 = { workspace = true, optional = true }
-egui_commonmark-038 = { workspace = true, optional = true }
 pw-abi.workspace = true
 pw-fonts.workspace = true
 pw-manifest = { workspace = true, optional = true }
+pw-markdown = { workspace = true, optional = true }
 pw-rules = { workspace = true, optional = true }
 rustbridge.workspace = true
 thiserror.workspace = true

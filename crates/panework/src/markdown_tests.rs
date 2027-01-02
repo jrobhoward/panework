@@ -1,13 +1,19 @@
 #![allow(non_snake_case)]
 
+use std::cell::RefCell;
+
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 use pw_abi::{FrameIn, UiEvent, button};
+use rstest::rstest;
 
 use super::*;
-use crate::egui::CentralPanel;
 use crate::egui::epaint::ClippedShape;
+use crate::egui::{CentralPanel, Rect, Shape, Ui};
 use crate::panel::PanelContext;
+
+/// What notes and warnings begin with.
+const NOTE: char = '•';
 
 /// Something of each kind, in ASCII.
 const ALL: &str = "# Pumps\nThe module shows the **state** of each pump, and *when* it changed. See \
@@ -237,4 +243,34 @@ fn show____any_text____is_drawn() {
     });
 
     assert_eq!(result, Ok(()));
+}
+
+/// Without a limit, the last ones would take seconds, and more memory than there is.
+#[rstest]
+#[case::one_line("- ".repeat(20_000))]
+#[case::quotes("> ".repeat(20_000))]
+#[case::both("> - ".repeat(10_000))]
+#[case::like_metadata(format!("---\na: b\n{}x\n---\n", "- ".repeat(20_000)))]
+#[case::lines((0..300).map(|level| format!("{}- a\n", "  ".repeat(level))).collect())]
+fn show____nested_too_deeply____is_shown_as_it_was_written(#[case] nested: String) {
+    let text = format!("{nested}end");
+    let mut context = PanelContext::new();
+
+    let texts = texts(&draw(&mut context, &[&text]));
+
+    assert_eq!(texts.len(), 1);
+    assert!(texts[0].0.ends_with("end"));
+}
+
+#[test]
+fn show____nested_like_usual____is_a_list() {
+    let text: String = (0..8)
+        .map(|level| format!("{}- item\n", "  ".repeat(level)))
+        .collect();
+    let mut context = PanelContext::new();
+
+    let texts = texts(&draw(&mut context, &[&text]));
+
+    let items = texts.iter().filter(|(text, _)| text == "item").count();
+    assert_eq!(items, 8);
 }
