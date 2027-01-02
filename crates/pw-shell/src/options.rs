@@ -10,6 +10,7 @@ use pw_manifest::SettingsPage;
 
 use crate::appearance;
 use crate::modules::ModulesPage;
+use crate::shortcuts::Shortcuts;
 
 /// Size of the window when it opens for the first time, in points.
 const SIZE: [f32; 2] = [560.0, 360.0];
@@ -145,7 +146,12 @@ impl Options {
     }
 
     /// Call it in every frame. Returns whether the user has closed the window.
-    pub(crate) fn show(&mut self, ctx: &Context, catalogue: &Catalogue) -> bool {
+    pub(crate) fn show(
+        &mut self,
+        ctx: &Context,
+        catalogue: &Catalogue,
+        shortcuts: &Shortcuts,
+    ) -> bool {
         if !self.is_open {
             return false;
         }
@@ -161,7 +167,7 @@ impl Options {
             .default_size(SIZE)
             .min_size(MIN_SIZE)
             .open(&mut open);
-        let window = window.show(ctx, |ui| self.contents(ui, catalogue));
+        let window = window.show(ctx, |ui| self.contents(ui, catalogue, shortcuts));
         if let Some((_, frames)) = &mut self.focus {
             *frames = frames.saturating_sub(1);
             if *frames == 0 {
@@ -182,7 +188,7 @@ impl Options {
         !self.is_open
     }
 
-    fn contents(&mut self, ui: &mut Ui, catalogue: &Catalogue) {
+    fn contents(&mut self, ui: &mut Ui, catalogue: &Catalogue, shortcuts: &Shortcuts) {
         // The window can be small if everything in it is large.
         let (width, share) = LIST_WIDTH;
         let width = width.min(ui.available_width() * share);
@@ -210,7 +216,7 @@ impl Options {
                 let area = ScrollArea::vertical().id_salt(is_list).auto_shrink(false);
                 area.show(ui, |ui| {
                     if is_list {
-                        self.modules.show(ui, catalogue);
+                        self.modules.show(ui, catalogue, shortcuts);
                     } else {
                         appearance::show(ui);
                     }

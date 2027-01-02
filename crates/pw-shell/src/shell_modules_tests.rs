@@ -204,3 +204,40 @@ fn start____choices_of_modules_unusable____uses_all_and_keeps_the_file() {
     let mut names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
     assert!(names.any(|name| name.starts_with("modules.json.unusable-")));
 }
+
+#[test]
+fn modules____want_the_same_shortcut____user_chooses_who_gets_it() {
+    let dir = TempDir::new().unwrap();
+    let manifest = |id: &str| {
+        format!(
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+                "contributes": {{ "commands": [
+                    {{ "id": "{id}.run", "title": "Run {id}", "shortcut": "Mod+T" }}
+                ] }} }}"#
+        )
+    };
+    let modules = ["a", "b"].iter().fold(ModulesDir::new(), |modules, id| {
+        modules.with_broken_library(id, &manifest(id))
+    });
+    let mut window = Window::with_state(modules, Some(StateDir::new(dir.path())));
+    window.size = vec2(900.0, 900.0);
+    let keys_of = |window: &Window, id: &str| {
+        let action = Action::RunCommand(format!("{id}.run"));
+        window.shell.shortcuts.text(&window.ctx, &action)
+    };
+    assert!(keys_of(&window, "a").is_some() && window.shows("Problems"));
+    window.click_text("Tools");
+    window.click_text("Modules…");
+    window.wait();
+
+    window.click_text("Run b (b.run)");
+
+    // At once, and also after a restart.
+    assert!(window.shows("A change counts when the program starts again."));
+    for _ in 0..2 {
+        window.frame(vec![]);
+        assert_eq!(keys_of(&window, "a"), None);
+        assert!(keys_of(&window, "b").is_some() && !window.shows("Problems"));
+        window = window.restart();
+    }
+}

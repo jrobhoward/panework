@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use egui::{Context, Event, Key, KeyboardShortcut, Modifiers};
 use pw_manifest::{Command, ModuleManifest, Shortcut};
 
@@ -56,6 +58,18 @@ pub(crate) fn own() -> [(KeyboardShortcut, Action); 10] {
 pub(crate) struct Shortcuts {
     entries: Vec<Entry>,
     refused: Vec<Refused>,
+    /// The commands that the user has chosen, by the text of their shortcut in the manifest.
+    chosen: BTreeMap<String, String>,
+}
+
+/// Several commands of modules that want the same keys.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Conflict {
+    /// The keys as in a manifest.
+    pub(crate) shortcut: String,
+    pub(crate) keys: KeyboardShortcut,
+    /// The first one has the keys.
+    pub(crate) commands: Vec<Name>,
 }
 
 #[derive(Debug)]
@@ -67,6 +81,8 @@ struct Entry {
 /// A shortcut that its command does not get.
 #[derive(Debug)]
 struct Refused {
+    /// The keys as in a manifest.
+    shortcut: String,
     keys: KeyboardShortcut,
     command: Name,
     reason: Reason,
@@ -82,25 +98,40 @@ enum Reason {
 }
 
 /// A command, in the way that the user and the author of the module know it.
-#[derive(Debug, Clone)]
-struct Name {
-    id: String,
-    title: String,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Name {
+    pub(crate) id: String,
+    pub(crate) title: String,
 }
 
 impl Shortcuts {
-    /// If several commands want the same keys, the first one gets them.
-    pub(crate) fn new<'a>(manifests: impl Iterator<Item = &'a ModuleManifest>) -> Self {
-        let mut shortcuts = Self::default();
-        for command in manifests.flat_map(|manifest| &manifest.contributes.commands) {
-            if let Some(keys) = command.shortcut.as_ref().and_then(keys) {
-                shortcuts.add(command, keys);
-            }
+    /// If several commands want the same keys, the first one gets them, or the one that the user has chosen. `chosen` has
+    /// the IDs of such commands, by the text of their shortcut in the manifest.
+    pub(crate) fn new<'a>(
+        manifests: impl Iterator<Item = &'a ModuleManifest>,
+        chosen: &BTreeMap<String, String>,
+    ) -> Self {
+        let mut shortcuts = Self {
+            chosen: chosen.clone(),
+            ..Self::default()
+        };
+        let commands = manifests.flat_map(|manifest| &manifest.contributes.commands);
+        let with_keys = commands.filter_map(|command| {
+            let shortcut = command.shortcut.as_ref()?;
+            Some((command, shortcut, keys(shortcut)?))
+        });
+        let is_chosen = |command: &Command, shortcut: &Shortcut| {
+            chosen.get(&shortcut.to_string()) == Some(&command.id)
+        };
+        let (first, others): (Vec<_>, Vec<_>) =
+            with_keys.partition(|(command, shortcut, _)| is_chosen(command, shortcut));
+        for (command, shortcut, keys) in first.into_iter().chain(others) {
+            shortcuts.add(command, shortcut, keys);
         }
         shortcuts
     }
 
-    fn add(&mut self, command: &Command, keys: KeyboardShortcut) {
+    fn add(&mut self, command: &Command, shortcut: &Shortcut, keys: KeyboardShortcut) {
         let command = Name {
             id: command.id.clone(),
             title: command.title.clone(),
@@ -109,6 +140,7 @@ impl Shortcuts {
         let owner = owner.map(|entry| Reason::Command(entry.command.clone()));
         if let Some(reason) = reserved(keys).or(owner) {
             self.refused.push(Refused {
+                shortcut: shortcut.to_string(),
                 keys,
                 command,
                 reason,
@@ -189,9 +221,34 @@ impl Shortcuts {
         }
     }
 
-    /// The commands that did not get their shortcut, and why.
+    /// The keys that several commands want, each time with the one first that has them.
+    pub(crate) fn conflicts(&self) -> Vec<Conflict> {
+        let mut conflicts: Vec<Conflict> = Vec::new();
+        for refused in &self.refused {
+            let Reason::Command(owner) = &refused.reason else {
+                continue;
+            };
+            let mut others = conflicts.iter_mut();
+            if let Some(conflict) = others.find(|one| one.shortcut == refused.shortcut) {
+                conflict.commands.push(refused.command.clone());
+            } else {
+                conflicts.push(Conflict {
+                    shortcut: refused.shortcut.clone(),
+                    keys: refused.keys,
+                    commands: vec![owner.clone(), refused.command.clone()],
+                });
+            }
+        }
+        conflicts
+    }
+
+    /// The commands that did not get their shortcut, and why. Those are left out for which the user has decided it.
     pub(crate) fn problems(&self, ctx: &Context) -> impl Iterator<Item = String> {
-        self.refused.iter().map(|refused| {
+        let is_problem = |refused: &&Refused| match &refused.reason {
+            Reason::Command(owner) => self.chosen.get(&refused.shortcut) != Some(&owner.id),
+            _ => true,
+        };
+        self.refused.iter().filter(is_problem).map(|refused| {
             let Name { id, title } = &refused.command;
             let keys = ctx.format_shortcut(&refused.keys);
             let reason = match &refused.reason {

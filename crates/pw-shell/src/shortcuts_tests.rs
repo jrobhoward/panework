@@ -21,7 +21,7 @@ fn module(id: &str, shortcuts: &[String]) -> ModuleManifest {
 }
 
 fn shortcuts(modules: &[ModuleManifest]) -> Shortcuts {
-    Shortcuts::new(modules.iter())
+    Shortcuts::new(modules.iter(), &BTreeMap::new())
 }
 
 fn run(command_id: &str) -> Action {
@@ -178,6 +178,45 @@ fn new____same_keys____first_one_keeps_them() {
         "The command \"T0\" (b.0) has no shortcut, since F4 belongs to \"T2\" (a.2).",
     ];
     assert!(shortcuts.problems(&ctx).eq(expected));
+}
+
+#[test]
+fn new____user_has_chosen____that_one_has_the_keys_and_it_is_no_problem() {
+    let modules = ["a", "b", "c"].map(|id| module(id, &["Mod+T".to_owned()]));
+    let ctx = Context::default();
+    let chosen = |command: &str| {
+        let chosen = BTreeMap::from([("Mod+T".to_owned(), command.to_owned())]);
+        Shortcuts::new(modules.iter(), &chosen)
+    };
+    let order = |shortcuts: &Shortcuts| {
+        let conflicts = shortcuts.conflicts();
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].shortcut, "Mod+T");
+        let ids = conflicts[0].commands.iter().map(|name| name.id.clone());
+        ids.collect::<Vec<_>>()
+    };
+
+    let (second, gone) = (chosen("b.0"), chosen("gone.0"));
+
+    assert!(second.text(&ctx, &run("b.0")).is_some());
+    assert_eq!(second.text(&ctx, &run("a.0")), None);
+    assert_eq!(order(&second), ["b.0", "a.0", "c.0"]);
+    assert_eq!(second.problems(&ctx).count(), 0);
+    // A command that is not there can't have them.
+    assert!(gone.text(&ctx, &run("a.0")).is_some());
+    assert_eq!(order(&gone), ["a.0", "b.0", "c.0"]);
+    assert_eq!(gone.problems(&ctx).count(), 2);
+}
+
+#[test]
+fn new____user_has_chosen_keys_of_the_shell____is_refused_all_the_same() {
+    let chosen = BTreeMap::from([("F11".to_owned(), "a.0".to_owned())]);
+    let modules = [module("a", &["F11".to_owned()])];
+
+    let shortcuts = Shortcuts::new(modules.iter(), &chosen);
+
+    assert!(shortcuts.entries.is_empty() && shortcuts.conflicts().is_empty());
+    assert_eq!(shortcuts.problems(&Context::default()).count(), 1);
 }
 
 #[rstest]

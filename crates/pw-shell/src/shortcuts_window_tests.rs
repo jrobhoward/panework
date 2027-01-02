@@ -1,5 +1,7 @@
 #![allow(non_snake_case)]
 
+use std::collections::BTreeMap;
+
 use pw_host::Trust;
 use pw_testing::ModulesDir;
 
@@ -18,7 +20,7 @@ fn new____shell_and_module____lists_every_shortcut_once() {
     let ctx = Context::default();
     let modules = ModulesDir::new().with_broken_library("m", MANIFEST);
     let catalogue = Catalogue::scan(&ctx, modules.path(), Trust::Anyone, None);
-    let shortcuts = Shortcuts::new(catalogue.manifests());
+    let shortcuts = Shortcuts::new(catalogue.manifests(), &BTreeMap::new());
 
     let window = ShortcutsWindow::new(&ctx, &catalogue, &shortcuts);
 

@@ -7,9 +7,12 @@ use pw_host::{Catalogue, Choices, FoundModule, Usage};
 use pw_manifest::{ModuleManifest, Rejection};
 use serde::{Deserialize, Serialize};
 
+use crate::shortcuts::{Conflict, Shortcuts};
+
 const VERSION: u32 = 1;
 
-/// What the user wants of the modules, as it is saved. It counts from the next start, since modules can't be unloaded.
+/// What the user wants of the modules, as it is saved. Apart from the shortcuts, it counts from the next start, since
+/// modules can't be unloaded.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ModuleChoices {
     version: u32,
@@ -17,6 +20,8 @@ pub(crate) struct ModuleChoices {
     on: BTreeMap<String, bool>,
     /// The files to use for modules that are in several, by the ID of the module.
     files: BTreeMap<String, String>,
+    /// The IDs of the commands that get keys that several want, by the text of the shortcut in the manifest.
+    shortcuts: BTreeMap<String, String>,
 }
 
 impl Default for ModuleChoices {
@@ -25,6 +30,7 @@ impl Default for ModuleChoices {
             version: VERSION,
             on: BTreeMap::new(),
             files: BTreeMap::new(),
+            shortcuts: BTreeMap::new(),
         }
     }
 }
@@ -48,6 +54,11 @@ impl ModuleChoices {
             off: off.map(|(id, _)| id.clone()).collect(),
             files: self.files.clone(),
         }
+    }
+
+    /// The commands that get keys that several want, by the text of the shortcut in the manifest.
+    pub(crate) fn shortcuts(&self) -> &BTreeMap<String, String> {
+        &self.shortcuts
     }
 
     /// The same, with a module turned off.
@@ -86,6 +97,7 @@ struct Question {
 enum Wanted {
     Turn { module: String, on: bool },
     UseFile { module: String, file: String },
+    GiveShortcut { shortcut: String, command: String },
     TurnOffAnyway,
     Cancel,
 }
@@ -108,7 +120,7 @@ impl ModulesPage {
         self.error = error;
     }
 
-    pub(crate) fn show(&mut self, ui: &mut Ui, catalogue: &Catalogue) {
+    pub(crate) fn show(&mut self, ui: &mut Ui, catalogue: &Catalogue, shortcuts: &Shortcuts) {
         let next = self.next.take();
         let next = next.unwrap_or_else(|| catalogue.usages_with(&self.choices.for_host()));
         let mut usages = catalogue.found().zip(&next);
@@ -121,7 +133,7 @@ impl ModulesPage {
             let color = ui.visuals().error_fg_color;
             ui.colored_label(color, format!("They could not be saved: {error}"));
         }
-        let mut wanted = None;
+        let mut wanted = show_conflicts(ui, &shortcuts.conflicts());
         for (index, ((module, now), next)) in catalogue.found().zip(&next).enumerate() {
             ui.separator();
             ui.push_id(index, |ui| match &module.manifest {
@@ -230,6 +242,9 @@ impl ModulesPage {
             Wanted::UseFile { module, file } => {
                 self.choices.files.insert(module, file);
             }
+            Wanted::GiveShortcut { shortcut, command } => {
+                self.choices.shortcuts.insert(shortcut, command);
+            }
             Wanted::TurnOffAnyway => {
                 if let Some(question) = question {
                     self.choices = self.choices.without(&question.module);
@@ -252,6 +267,29 @@ impl ModulesPage {
         });
         lost.collect()
     }
+}
+
+/// Lets the user choose who gets keys that several commands want.
+fn show_conflicts(ui: &mut Ui, conflicts: &[Conflict]) -> Option<Wanted> {
+    let mut wanted = None;
+    for conflict in conflicts {
+        ui.separator();
+        let keys = ui.ctx().format_shortcut(&conflict.keys);
+        ui.label(format!(
+            "Several commands want {keys}. A choice counts at once."
+        ));
+        for (index, command) in conflict.commands.iter().enumerate() {
+            let has_keys = index == 0;
+            let title = format!("{} ({})", command.title, command.id);
+            if keep_in_view(ui.radio(has_keys, title)).clicked() && !has_keys {
+                wanted = Some(Wanted::GiveShortcut {
+                    shortcut: conflict.shortcut.clone(),
+                    command: command.id.clone(),
+                });
+            }
+        }
+    }
+    wanted
 }
 
 /// A module in the list.

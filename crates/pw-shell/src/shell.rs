@@ -300,7 +300,8 @@ impl Shell {
         let layouts = saved.and_then(|state| read(state, LAYOUTS_FILE, Layouts::decode));
         let layouts = layouts.unwrap_or_default();
         let choices = saved.and_then(|state| read(state, MODULES_FILE, ModuleChoices::decode));
-        let modules = ModulesPage::new(choices.unwrap_or_default());
+        let choices = choices.unwrap_or_default();
+        let shortcuts = Shortcuts::new(catalogue.manifests(), choices.shortcuts());
         let start = layouts.start().and_then(|name| layouts.get(name)).cloned();
         let panels = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         // Only new panels, since the user may have closed the others.
@@ -338,7 +339,7 @@ impl Shell {
         menus.set_layouts(layouts.names());
         let mut shell = Self {
             menus,
-            shortcuts: Shortcuts::new(catalogue.manifests()),
+            shortcuts,
             main_window: MainWindow::new(main_window.unwrap_or_default()),
             dock,
             strip,
@@ -365,7 +366,7 @@ impl Shell {
             appearance: appearance.unwrap_or_else(|| Appearance::of(ctx)),
             #[cfg(target_os = "linux")]
             system_theme: None,
-            options: Options::new(modules),
+            options: Options::new(ModulesPage::new(choices)),
             window_frame: MarginF32::ZERO,
             question: None,
             selection_menu: None,
@@ -451,11 +452,13 @@ impl Shell {
             .inspect_err(|error| error!("could not save {LAYOUTS_FILE}: {error}"))
     }
 
-    /// Saves which modules are used, if the user has just changed that. The page says if it is not possible.
+    /// Saves what the user wants of the modules, if that has just changed. The page says if it is not possible.
     fn save_module_choices(&mut self) {
         let Some(choices) = self.options.modules.take_changed() else {
             return;
         };
+        let manifests = self.panels.catalogue.manifests();
+        self.shortcuts = Shortcuts::new(manifests, choices.shortcuts());
         let Some(state) = &self.state else {
             return;
         };
@@ -559,7 +562,8 @@ impl Shell {
         let wanted = self.show_strip(ui);
         self.panels.catalogue.find_dragged_files();
         self.draw_panels(ui);
-        if self.options.show(ui.ctx(), &self.panels.catalogue) {
+        let catalogue = &self.panels.catalogue;
+        if self.options.show(ui.ctx(), catalogue, &self.shortcuts) {
             self.return_to.clone_from(&self.last_tab);
             ui.ctx().request_repaint();
         }

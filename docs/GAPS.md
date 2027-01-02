@@ -151,7 +151,8 @@
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.
 - The search for commands does not forgive typing errors, does not know other names for a command, and does not list
   those that can't be used at the moment.
-- The user can't change shortcuts. If two modules want the same one, the order in which they are found decides.
+- The user can't change shortcuts. If two modules want the same one, the order in which they are found decides, or the
+  user in `Tools/Modules…`. The other command has none then.
 - `notes` can't find text within a note. Find works in `search`.
 - In `notes`, Undo and Redo can be clicked even if there is nothing to undo.
 - For Undo in the menu, a text field needs some code in its module. Without that, only the keys work.

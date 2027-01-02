@@ -1245,7 +1245,7 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
       - There is no order of priority for all modules. The order matters only if two want the same ID, service or
         shortcut. The page shows such a conflict, and the user chooses who gets it. For IDs and services, that means to
         turn the other module off, or to choose another file with the same module.
-- [ ] The same choice for shortcuts.
+- [x] The same choice for shortcuts. It counts at once, since no module has to be loaded for it.
 - [ ] `program.json` can name modules that are off at first. `crashy` is one, so that its ten entries vanish from `Tools`
       unless somebody wants them.
 - [ ] A menu entry that does not work yet is not added, also not as a disabled one.
