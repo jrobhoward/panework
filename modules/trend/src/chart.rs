@@ -16,7 +16,7 @@ const DEFAULT_LENGTH: Time = 3600 * SECOND;
 #[derive(Debug, Default)]
 pub(crate) struct Chart {
     setup: Setup,
-    pub(crate) fetch: Fetch<RequestId>,
+    pub(crate) fetch: Fetch<RequestId<Values>>,
     lines: Vec<Line>,
     /// The time that the pointer is at.
     pub(crate) pointer: Option<Time>,

@@ -80,8 +80,10 @@ impl UiModule for Module {
     fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
         self.start(host);
         match (service, method) {
-            (SERVICE, STATE) => reply.send(Ok(self.cluster.encode())),
-            (SERVICE, SWITCHOVER) => self.switch_over(request, reply),
+            (SERVICE, name) if name == STATE.name() => {
+                reply.send(self.cluster.encode().map_err(ServiceError::new));
+            }
+            (SERVICE, name) if name == SWITCHOVER.name() => self.switch_over(request, reply),
             _ => reply.send(Err(ServiceError::new(format!(
                 "no method {service}/{method}"
             )))),

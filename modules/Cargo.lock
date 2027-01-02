@@ -1560,11 +1560,21 @@ checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
 name = "notes"
 version = "0.1.0"
 dependencies = [
+ "notes-data",
  "panework",
  "rustbridge",
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "notes-data"
+version = "0.1.0"
+dependencies = [
+ "pw-service",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1699,6 +1709,7 @@ dependencies = [
  "pw-manifest",
  "pw-markdown",
  "pw-rules",
+ "pw-service",
  "rustbridge",
  "thiserror",
 ]

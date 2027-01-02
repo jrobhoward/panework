@@ -5,15 +5,16 @@
 
 use std::mem;
 
+use notes_data::{LIST, NOTE, Note, NoteId, SELECT};
 use panework::egui::{
     Button, CentralPanel, ScrollArea, Sense, TextEdit, TextStyle, TextWrapMode, Ui,
 };
 use panework::{
-    CallError, Host, SelectionItem, StandardCommand, StateError, UiModule, export_module, kind,
+    CallError, Host, Message, SelectionItem, StandardCommand, StateError, UiModule, export_module,
+    kind,
 };
 use serde::{Deserialize, Serialize};
 
-const STORE: &str = "notes.store";
 /// Version of the saved state. A later one may look different.
 const STATE_VERSION: u32 = 1;
 
@@ -54,14 +55,6 @@ struct Cache {
     found: Vec<usize>,
 }
 
-/// A note, as `notes.store` returns it.
-#[derive(Debug, PartialEq, Eq, Deserialize)]
-struct Note {
-    id: u64,
-    title: String,
-    text: String,
-}
-
 impl UiModule for Search {
     fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
         CentralPanel::default().show(ui, |ui| {
@@ -90,8 +83,9 @@ impl UiModule for Search {
     }
 
     fn selection_changed(&mut self, items: &[SelectionItem], _host: &Host) {
-        let note = items.iter().find(|item| item.kind == "notes.note");
-        self.selected = note.and_then(|note| serde_json::from_slice(&note.data).ok());
+        let note = items.iter().find(|item| item.kind == NOTE);
+        let note = note.and_then(|note| NoteId::decode(&note.data).ok());
+        self.selected = note.map(|NoteId(id)| id);
     }
 
     fn save_state(&mut self) -> Vec<u8> {
@@ -182,27 +176,25 @@ impl Search {
     }
 }
 
-fn list(host: &Host) -> Result<Vec<Note>, String> {
-    let response = host.call_service(STORE, "list", b"");
-    let response = response.map_err(|error| error.to_string())?;
-    serde_json::from_slice(&response).map_err(|error| error.to_string())
+fn list(host: &Host) -> Result<Vec<Note>, CallError> {
+    Ok(host.call_service(LIST, &())?.notes)
 }
 
 /// Selects a note in the notes module and shows its panel.
 fn open(host: &Host, id: u64) -> Result<(), CallError> {
-    host.call_service(STORE, "select", id.to_string().as_bytes())?;
+    host.call_service(SELECT, &NoteId(id))?;
     host.run_command("notes.show")
 }
 
 /// Lets the user drag a note to another panel, as a note and as text.
 fn drag(host: &Host, note: &Note) -> Result<(), CallError> {
-    let item = |kind: &str, data: &str| SelectionItem {
+    let item = |kind: &str, data: Vec<u8>| SelectionItem {
         kind: kind.to_owned(),
-        data: data.as_bytes().to_vec(),
+        data,
     };
     let items = [
-        item("notes.note", &note.id.to_string()),
-        item(kind::TEXT, &note.text),
+        item(NOTE, NoteId(note.id).encode()?),
+        item(kind::TEXT, note.text.clone().into_bytes()),
     ];
     host.start_drag(&note.title, &items)
 }

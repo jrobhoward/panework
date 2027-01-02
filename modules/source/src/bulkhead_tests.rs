@@ -433,6 +433,6 @@ proptest! {
         let request = ValuesRequest { tags: names, from: 0, to: 10, points: 1 };
         let mut values = Values { series: vec![None; request.tags.len()] };
         live.add_values(&request, &mut values);
-        prop_assert!(Values::decode(&values.encode()).is_ok());
+        prop_assert!(Values::decode(&values.encode().unwrap()).is_ok());
     }
 }

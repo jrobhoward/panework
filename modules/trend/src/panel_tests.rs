@@ -1,9 +1,10 @@
 //! The charts, without the shell and without a source.
 #![allow(non_snake_case)]
 
-use historian_data::{SECOND, Series, ValuesRequest};
+use historian_data::{SECOND, SERVICE, Series, Values, ValuesRequest};
+use panework::ServiceError;
 use panework::egui::{Key, Modifiers, vec2};
-use panework::testing::{Harness, PendingRequest};
+use panework::testing::Harness;
 
 use super::*;
 
@@ -16,9 +17,7 @@ fn harness() -> Harness<Trend> {
 }
 
 /// Has three values for each tag. The second one is in the middle, and goes on until the end.
-fn answer(method: &str, request: &[u8]) -> Result<Vec<u8>, ServiceError> {
-    assert_eq!(method, VALUES);
-    let request = ValuesRequest::decode(request).unwrap();
+fn values(request: &ValuesRequest) -> Values {
     let series = request.tags.iter().map(|_| {
         Some(Series {
             unit: "bar".to_owned(),
@@ -32,8 +31,23 @@ fn answer(method: &str, request: &[u8]) -> Result<Vec<u8>, ServiceError> {
             high: vec![1.0, 3.0, 2.0],
         })
     });
-    let series = series.collect();
-    Ok(Values { series }.encode())
+    Values {
+        series: series.collect(),
+    }
+}
+
+fn serve(test: &mut Harness<Trend>) {
+    test.serve(SERVICE, |method, request| {
+        assert_eq!(method, VALUES.name());
+        let request = ValuesRequest::decode(request).map_err(ServiceError::new)?;
+        values(&request).encode().map_err(ServiceError::new)
+    });
+}
+
+/// Answers the oldest request.
+fn answer(test: &mut Harness<Trend>) {
+    let request = test.requests().remove(0);
+    test.answer(&request, &values(&request.read(VALUES)));
 }
 
 fn tag(name: &str) -> SelectionItem {
@@ -47,15 +61,11 @@ fn tag(name: &str) -> SelectionItem {
 fn with_chart(has_values: bool) -> Harness<Trend> {
     let mut test = harness();
     if has_values {
-        test.serve(SERVICE, answer);
+        serve(&mut test);
     }
     test.select(&[tag(PRESSURE)]);
     test.command("trend.new");
     test
-}
-
-fn wanted(request: &PendingRequest) -> ValuesRequest {
-    ValuesRequest::decode(&request.request).unwrap()
 }
 
 /// What the chart that was used last shows.
@@ -134,11 +144,11 @@ fn click____length____asks_for_that_much_once_it_has_an_answer() {
     test.panel(FIRST).click("Day");
     test.panel(FIRST).click("8 hours");
     let first = test.requests();
-    test.answer(first[0].id, answer(VALUES, &first[0].request));
+    test.answer(&first[0], &values(&first[0].read(VALUES)));
     let second = test.requests();
 
     assert_eq!((first.len(), second.len()), (1, 1));
-    let (first, second) = (wanted(&first[0]), wanted(&second[0]));
+    let (first, second) = (first[0].read(VALUES), second[0].read(VALUES));
     assert_eq!(first.to - first.from, HOUR);
     assert_eq!(second.to - second.from, 8 * HOUR);
     assert_eq!(second.tags, [PRESSURE]);
@@ -212,7 +222,7 @@ fn now____is_on____goes_on_until_the_user_moves_the_chart() {
 fn values____not_to_be_had____are_asked_for_again_only_by_the_user() {
     let mut test = with_chart(false);
     let request = test.requests().remove(0);
-    test.answer(request.id, Err(ServiceError::new("the database is away")));
+    test.refuse(&request, "the database is away");
 
     let mut panel = test.panel(FIRST);
     assert!(panel.shows("There are no new values: the database is away."));
@@ -221,8 +231,7 @@ fn values____not_to_be_had____are_asked_for_again_only_by_the_user() {
     assert!(test.requests().is_empty());
 
     test.panel(FIRST).click("Try again");
-    let request = test.requests().remove(0);
-    test.answer(request.id, answer(&request.method, &request.request));
+    answer(&mut test);
     assert!(!test.panel(FIRST).shows("There are no new values"));
 }
 
@@ -245,13 +254,12 @@ fn values____service_is_not_required____says_so() {
 #[test]
 fn service_changed____other_values____are_asked_for() {
     let mut test = with_chart(false);
-    let request = test.requests().remove(0);
-    test.answer(request.id, answer(&request.method, &request.request));
+    answer(&mut test);
     assert!(test.requests().is_empty());
 
     test.service_changed(SERVICE);
 
-    assert_eq!(wanted(&test.requests()[0]).tags, [PRESSURE]);
+    assert_eq!(test.requests()[0].read(VALUES).tags, [PRESSURE]);
 }
 
 #[test]
@@ -276,7 +284,7 @@ fn restore____program_starts_again____has_the_same_charts() {
     let state = test.save();
 
     let mut test = harness();
-    test.serve(SERVICE, answer);
+    serve(&mut test);
     test.restore(&state).unwrap();
     assert!(test.panel(FIRST).shows(PRESSURE));
     assert_eq!(test.save(), state);

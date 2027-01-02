@@ -139,6 +139,9 @@ Notable changes to panework. The format follows
   far the standby is behind, the apps of each node, and the last events. The primary can hand over to the standby, after
   a question.
 - `cluster-data`: what the modules for a cluster say to each other, as a library for them.
+- `pw-service`: describes the methods of services with the types of requests and answers. The SDK calls services with
+  these, and turns them into bytes and back. The ID of a request knows the type of its answer, also for dialogs and
+  tasks. `notes-data` describes `notes.store`.
 - After `Waker::wake`, which any thread can call, a module is called even if none of its panels can be seen.
 - `panework::testing`, with the feature `testing`: a harness with which a module tests its panels in its own
   directory, without the shell, a library or a window. Widgets are found by their text. The test answers for other

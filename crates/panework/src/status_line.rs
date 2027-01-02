@@ -4,19 +4,9 @@ pub use pw_abi::status_line::NoticeLevel;
 use pw_abi::status_line::{
     END_TASK, NOTIFY, NewNotice, NewTask, SERVICE, SET_TEXT, START_TASK, TaskUpdate, UPDATE_TASK,
 };
-use pw_abi::{AbiError, decode, encode};
+use pw_abi::{AbiError, encode};
 
-use crate::{CallError, Host, RequestId, ServiceError};
-
-/// Whether the user has cancelled a task. Otherwise it was over because of [`Host::end_task`]. `answer` is what
-/// [`UiModule::answered`](crate::UiModule::answered) gets.
-///
-/// # Errors
-///
-/// Returns [`ServiceError`] if the task was never shown, since 20 tasks of the module are open already.
-pub fn was_cancelled(answer: Result<Vec<u8>, ServiceError>) -> Result<bool, ServiceError> {
-    decode(&answer?).map_err(ServiceError::new)
-}
+use crate::{CallError, Host, RequestId};
 
 /// The status line of the shell. The manifest has to list `shell.status`, version `^1`, in `requires`.
 ///
@@ -48,22 +38,22 @@ impl Host {
     /// Shows in the status line that a task is under way, such as "Loading". The module calls [`Host::end_task`] when
     /// it is done.
     ///
-    /// With `can_cancel`, there is a button to cancel it. Then
-    /// [`UiModule::answered`](crate::UiModule::answered) is called with the ID that is returned here, and
-    /// [`was_cancelled`] says yes. The task stays in the status line until the module has stopped it and calls
-    /// [`Host::end_task`]. Without the button, or if nobody clicks it, the answer comes after [`Host::end_task`], and
-    /// says no.
+    /// With `can_cancel`, there is a button to cancel it. If the user clicks it,
+    /// [`UiModule::answered`](crate::UiModule::answered) gets the answer `true` for the ID that is returned here. The
+    /// task stays in the status line until the module has stopped it and calls [`Host::end_task`]. Without the button, or
+    /// if nobody clicks it, the answer comes after [`Host::end_task`], and is `false`. It is an error if the task was never
+    /// shown, since 20 tasks of the module are open already.
     ///
     /// # Errors
     ///
     /// As for [`Host::request_service`].
-    pub fn start_task(&self, title: &str, can_cancel: bool) -> Result<RequestId, CallError> {
+    pub fn start_task(&self, title: &str, can_cancel: bool) -> Result<RequestId<bool>, CallError> {
         let task = NewTask {
             title: title.to_owned(),
             can_cancel,
         };
         let task = encode(&task).map_err(|_| CallError::Internal)?;
-        self.request_service(SERVICE, START_TASK, &task)
+        self.request_bytes(SERVICE, START_TASK, task)
     }
 
     /// Says how far a task is: in words, such as "3 of 10 files", and as a part from 0 to 1 if that is known. Both
@@ -74,12 +64,12 @@ impl Host {
     /// Returns [`CallError::NotFound`] if the task is over.
     pub fn update_task(
         &self,
-        task: RequestId,
+        task: RequestId<bool>,
         text: &str,
         progress: Option<f32>,
     ) -> Result<(), CallError> {
         let update = TaskUpdate {
-            id: task.0,
+            id: task.number,
             text: text.to_owned(),
             progress,
         };
@@ -91,8 +81,8 @@ impl Host {
     /// # Errors
     ///
     /// Returns [`CallError::NotFound`] if the task is over already.
-    pub fn end_task(&self, task: RequestId) -> Result<(), CallError> {
-        self.call_status(END_TASK, encode(&task.0))
+    pub fn end_task(&self, task: RequestId<bool>) -> Result<(), CallError> {
+        self.call_status(END_TASK, encode(&task.number))
     }
 
     fn call_status(
@@ -101,7 +91,7 @@ impl Host {
         request: Result<Vec<u8>, AbiError>,
     ) -> Result<(), CallError> {
         let request = request.map_err(|_| CallError::Internal)?;
-        self.call_service(SERVICE, method, &request).map(drop)
+        self.call_bytes(SERVICE, method, request).map(drop)
     }
 }
 

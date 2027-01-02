@@ -848,6 +848,7 @@ dependencies = [
  "pw-fonts",
  "pw-manifest",
  "pw-rules",
+ "pw-service",
  "rustbridge",
  "thiserror",
  "wgpu",
@@ -1019,6 +1020,15 @@ dependencies = [
  "pw-manifest",
  "semver",
  "serde",
+]
+
+[[package]]
+name = "pw-service"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]

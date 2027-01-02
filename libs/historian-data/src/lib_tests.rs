@@ -45,8 +45,8 @@ fn messages____encoded____have_pinned_bytes() {
         to: 1,
     };
 
-    assert_eq!(tags.encode(), [1, 3, b'A', b'/', b'b', 1, b'm', 0]);
-    assert_eq!(request.encode(), [1, 1, b'a', 1, 0xd8, 4, 7]);
+    assert_eq!(tags.encode().unwrap(), [1, 3, b'A', b'/', b'b', 1, b'm', 0]);
+    assert_eq!(request.encode().unwrap(), [1, 1, b'a', 1, 0xd8, 4, 7]);
     let mut expected = vec![1, 1, 3, b'b', b'a', b'r', 1, 2, 2, 4, 2];
     for value in [0.5, f64::NAN] {
         expected.extend(value.to_le_bytes());
@@ -55,8 +55,11 @@ fn messages____encoded____have_pinned_bytes() {
     for value in [1.0, f64::NAN] {
         expected.extend(value.to_le_bytes());
     }
-    assert_eq!(values.encode(), expected);
-    assert_eq!(view.encode(), [1, b'T', 1, 3, b'A', b'/', b'b', 0, 2]);
+    assert_eq!(values.encode().unwrap(), expected);
+    assert_eq!(
+        view.encode().unwrap(),
+        [1, b'T', 1, 3, b'A', b'/', b'b', 0, 2]
+    );
 }
 
 #[test]
@@ -64,13 +67,16 @@ fn decode____what_encode_returned____is_the_same() {
     let values = series(&[-5, 0, 7], &[1.0, 2.0, 3.0], &[1.5, 2.0, 3.0]);
     let request = request(3, 10, 20, 1000);
 
-    assert_eq!(Values::decode(&values.encode()), Ok(values));
-    assert_eq!(ValuesRequest::decode(&request.encode()), Ok(request));
+    assert_eq!(Values::decode(&values.encode().unwrap()), Ok(values));
+    assert_eq!(
+        ValuesRequest::decode(&request.encode().unwrap()),
+        Ok(request)
+    );
 }
 
 #[test]
 fn decode____more_bytes_than_needed____is_refused() {
-    let mut bytes = request(1, 0, 1, 1).encode();
+    let mut bytes = request(1, 0, 1, 1).encode().unwrap();
     bytes.push(0);
 
     assert_eq!(ValuesRequest::decode(&bytes), Err(MessageError::Unreadable));
@@ -87,7 +93,7 @@ fn decode____more_bytes_than_needed____is_refused() {
 #[case::reversed_range(request(1, 5, 4, 1), false)]
 #[case::extreme_range(request(1, Time::MIN, Time::MAX, 1), false)]
 fn decode____request____is_checked(#[case] request: ValuesRequest, #[case] is_valid: bool) {
-    let decoded = ValuesRequest::decode(&request.encode());
+    let decoded = ValuesRequest::decode(&request.encode().unwrap());
 
     assert_eq!(decoded.is_ok(), is_valid);
 }
@@ -104,7 +110,7 @@ fn decode____request____is_checked(#[case] request: ValuesRequest, #[case] is_va
 #[case::low_above_high(series(&[1], &[2.0], &[1.0]), false)]
 #[case::infinite(series(&[1], &[1.0], &[f64::INFINITY]), false)]
 fn decode____values____are_checked(#[case] values: Values, #[case] is_valid: bool) {
-    let decoded = Values::decode(&values.encode());
+    let decoded = Values::decode(&values.encode().unwrap());
 
     assert_eq!(decoded.is_ok(), is_valid);
 }
@@ -119,9 +125,9 @@ fn decode____tags_not_in_order____are_refused() {
         tags: names.map(tag).to_vec(),
     };
 
-    assert!(TagList::decode(&list(["a", "b"]).encode()).is_ok());
-    assert!(TagList::decode(&list(["b", "a"]).encode()).is_err());
-    assert!(TagList::decode(&list(["a", "a"]).encode()).is_err());
+    assert!(TagList::decode(&list(["a", "b"]).encode().unwrap()).is_ok());
+    assert!(TagList::decode(&list(["b", "a"]).encode().unwrap()).is_err());
+    assert!(TagList::decode(&list(["a", "a"]).encode().unwrap()).is_err());
 }
 
 proptest! {

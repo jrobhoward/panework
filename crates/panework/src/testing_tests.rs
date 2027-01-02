@@ -21,6 +21,11 @@ const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0
         "settings": [{ "id": "test.page", "title": "Test" }],
         "properties": [{ "id": "test.properties", "kind": "test.item", "title": "Test" }] } }"#;
 
+const ONE: Method<String, String> = Method::new("peer.words", "one");
+const TWO: Method<String, String> = Method::new("peer.words", "two");
+/// The manifest does not have this service.
+const OTHER: Method<(), String> = Method::new("peer.other", "one");
+
 /// A module with a bit of everything.
 #[derive(Default)]
 struct Module {
@@ -29,6 +34,7 @@ struct Module {
     clicks: u32,
     double_clicks: u32,
     keys: u32,
+    asked: Option<RequestId<String>>,
     answer: String,
     /// Changed by other threads.
     count: Arc<AtomicU32>,
@@ -60,11 +66,11 @@ impl UiModule for Module {
             }));
             ui.label(format!("{} clicks", self.clicks));
             if ui.button("Call").clicked() {
-                let answer = host.call_service("peer.words", "one", b"now");
+                let answer = host.call_service(ONE, &"now".to_owned());
                 self.answer = describe(answer);
             }
             if ui.button("Call another").clicked() {
-                self.answer = describe(host.call_service("peer.other", "one", b""));
+                self.answer = describe(host.call_service(OTHER, &()));
             }
             ui.label(&self.answer);
             ui.label(format!("{} of others", self.count.load(Ordering::Acquire)));
@@ -96,14 +102,16 @@ impl UiModule for Module {
                 assert_eq!(other, Err(CallError::NotFound));
             }
             "test.ask" => {
-                host.request_service("peer.words", "two", b"later").unwrap();
+                self.asked = host.request_service(TWO, &"later".to_owned()).ok();
             }
             _ => {}
         }
     }
 
-    fn answered(&mut self, _id: RequestId, answer: Result<Vec<u8>, ServiceError>, _host: &Host) {
-        self.answer = describe(answer);
+    fn answered(&mut self, answer: Answer, _host: &Host) {
+        if let Some(answer) = self.asked.and_then(|asked| answer.to(asked)) {
+            self.answer = describe(answer);
+        }
     }
 
     fn service_changed(&mut self, service: &str, _host: &Host) {
@@ -124,9 +132,9 @@ impl UiModule for Module {
     }
 }
 
-fn describe<E: ToString>(answer: Result<Vec<u8>, E>) -> String {
+fn describe<E: ToString>(answer: Result<String, E>) -> String {
     match answer {
-        Ok(answer) => format!("answer: {}", String::from_utf8(answer).unwrap()),
+        Ok(answer) => format!("answer: {answer}"),
         Err(error) => format!("error: {}", error.to_string()),
     }
 }
@@ -304,7 +312,7 @@ fn serve____error_or_nobody____is_what_the_shell_would_say() {
     panel.click("Call");
     assert!(panel.shows("error: the other module failed"));
     panel.click("Call another");
-    let expected = describe(Err::<Vec<u8>, _>(CallError::NotFound));
+    let expected = describe(Err(CallError::NotFound));
     assert!(panel.shows(&expected), "{}", panel.text());
 
     test.command("test.ask");

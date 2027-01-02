@@ -9,11 +9,11 @@
 mod tree;
 
 use egui_ltreeview::{Action, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
-use historian_data::{MAX_TAGS, Message, SERVICE, TAG, TAGS, Tag, TagList};
+use historian_data::{MAX_TAGS, TAG, TAGS, Tag, TagList};
 use panework::egui::{CentralPanel, Panel, ScrollArea, TextEdit, Ui};
 use panework::{
-    CallError, Host, RequestId, SelectionItem, ServiceError, StandardCommand, UiModule,
-    export_module, kind,
+    Answer, CallError, Host, RequestId, SelectionItem, StandardCommand, UiModule, export_module,
+    kind,
 };
 
 use crate::tree::{Branch, Node};
@@ -38,7 +38,7 @@ enum Loading {
     /// Nobody has asked yet, or they have changed.
     #[default]
     Wanted,
-    Asked(RequestId),
+    Asked(RequestId<TagList>),
     Here(Vec<Tag>),
     Failed(String),
 }
@@ -46,7 +46,7 @@ enum Loading {
 impl UiModule for Tags {
     fn ui(&mut self, _panel_id: &str, ui: &mut Ui, host: &Host) {
         if matches!(self.tags, Loading::Wanted) {
-            self.tags = match host.request_service(SERVICE, TAGS, b"") {
+            self.tags = match host.request_service(TAGS, &()) {
                 Ok(id) => Loading::Asked(id),
                 Err(error) => Loading::Failed(error.to_string()),
             };
@@ -63,16 +63,16 @@ impl UiModule for Tags {
         self.focus_field |= command == StandardCommand::Find;
     }
 
-    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, _host: &Host) {
+    fn answered(&mut self, answer: Answer, _host: &Host) {
         // Otherwise the tags have changed since that request.
-        if !matches!(self.tags, Loading::Asked(asked) if asked == id) {
-            return;
+        if let Loading::Asked(asked) = self.tags
+            && let Some(tags) = answer.to(asked)
+        {
+            self.tags = match tags {
+                Ok(list) => Loading::Here(list.tags),
+                Err(error) => Loading::Failed(error.to_string()),
+            };
         }
-        self.tags = match answer.map(|answer| TagList::decode(&answer)) {
-            Ok(Ok(list)) => Loading::Here(list.tags),
-            Ok(Err(error)) => Loading::Failed(error.to_string()),
-            Err(error) => Loading::Failed(error.to_string()),
-        };
     }
 
     fn service_changed(&mut self, _service: &str, _host: &Host) {

@@ -1,3 +1,4 @@
+use pw_service::MessageError;
 use thiserror::Error;
 
 /// Why a call through [`Host`](crate::Host) did not work.
@@ -19,6 +20,9 @@ pub enum CallError {
     /// The command needs a kind of item that is not selected.
     #[error("nothing suitable is selected")]
     NotSelected,
+    /// The request could not be encoded, or the answer could not be read.
+    #[error(transparent)]
+    Message(#[from] MessageError),
     /// The shell runs on a system or renderer that can't do this.
     #[error("not available on this system or renderer")]
     Unavailable,

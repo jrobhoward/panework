@@ -1,12 +1,7 @@
 //! What the modules for a cluster of bulkhead say to each other.
 //!
 //! One module keeps a connection to each node, and provides the service [`SERVICE`]. The others ask it with
-//! `Host::request_service`, and never have to know how a node is reached.
-//!
-//! | Method | Request | Answer |
-//! |---|---|---|
-//! | [`STATE`] | empty | [`Cluster`] |
-//! | [`SWITCHOVER`] | the name of the primary as UTF-8 | what the node says to that, as UTF-8 |
+//! `Host::request_service`, and never have to know how a node is reached. The methods are [`STATE`] and [`SWITCHOVER`].
 //!
 //! An error is a reason for the user. The service reports that it has changed whenever the answer to [`STATE`] is another
 //! one.
@@ -24,6 +19,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use pw_service::Method;
 pub use pw_service::{Message, MessageError};
 
 pub use crate::compare::Presence;
@@ -31,9 +27,10 @@ pub use crate::compare::Presence;
 /// Name of the service.
 pub const SERVICE: &str = "bulkhead.cluster";
 /// Method that returns all that is known.
-pub const STATE: &str = "state";
-/// Method that has the primary hand over to its standby. The answer comes before the other node has taken over.
-pub const SWITCHOVER: &str = "switchover";
+pub const STATE: Method<(), Cluster> = Method::new(SERVICE, "state");
+/// Method that has the primary hand over to its standby. The request is the name of the primary, and the answer what the
+/// node says to that. It comes before the other node has taken over.
+pub const SWITCHOVER: Method<String, String> = Method::new(SERVICE, "switchover");
 
 /// Nodes in a cluster, at most.
 pub const MAX_NODES: usize = 32;

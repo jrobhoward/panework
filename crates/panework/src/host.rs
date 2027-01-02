@@ -3,16 +3,13 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 
 use pw_abi::message::{
-    Answer, AnswerResult, DragStart, PanelState, Selection, SelectionItem, ServiceRequest,
+    self, AnswerResult, DragStart, PanelState, Selection, SelectionItem, ServiceRequest,
 };
 use pw_abi::{HostApi, encode, status};
+use pw_service::{Message, Method};
 
 use crate::egui::Rect;
-use crate::{CallError, DropZone, ServiceError, Waker, drag};
-
-/// Tells the requests of a module apart. See [`Host::request_service`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct RequestId(pub(crate) u64);
+use crate::{CallError, DropZone, RequestId, ServiceError, Waker, drag};
 
 /// The shell, as seen by a module. Cheap to clone.
 ///
@@ -43,13 +40,23 @@ impl Host {
     ///
     /// # Errors
     ///
-    /// Returns [`CallError`] if the call did not get an answer. This is part of normal operation: the
+    /// Returns [`CallError`] if the call did not get an answer that can be read. This is part of normal operation: the
     /// other module may have failed, or may be waiting for this one.
-    pub fn call_service(
+    pub fn call_service<Q: Message, A: Message>(
+        &self,
+        method: Method<Q, A>,
+        request: &Q,
+    ) -> Result<A, CallError> {
+        let answer = self.call_bytes(method.service(), method.name(), request.encode()?)?;
+        Ok(A::decode(&answer)?)
+    }
+
+    /// Like [`Host::call_service`], for a request that is encoded already.
+    pub(crate) fn call_bytes(
         &self,
         service: &str,
         method: &str,
-        request: &[u8],
+        request: Vec<u8>,
     ) -> Result<Vec<u8>, CallError> {
         let request = service_request(service, method, request)?;
         let mut response: Option<Vec<u8>> = None;
@@ -71,7 +78,8 @@ impl Host {
 
     /// Asks a service of another module for something that can take a while. The service has to be in this
     /// module's `requires`. Returns at once. The other module gets the request after the frame, and is loaded if
-    /// needed. [`UiModule::answered`](crate::UiModule::answered) gets the answer, with the ID returned here.
+    /// needed. [`UiModule::answered`](crate::UiModule::answered) gets the answer, which opens with the ID returned
+    /// here.
     ///
     /// Each request is answered once, also if the other module fails. Only when the shell closes, there may be no
     /// answer any more.
@@ -80,12 +88,21 @@ impl Host {
     ///
     /// Returns [`CallError::NotFound`] if the service is not in the module's `requires`, and
     /// [`CallError::Internal`] if 1000 requests of this module wait for an answer.
-    pub fn request_service(
+    pub fn request_service<Q: Message, A: Message>(
+        &self,
+        method: Method<Q, A>,
+        request: &Q,
+    ) -> Result<RequestId<A>, CallError> {
+        self.request_bytes(method.service(), method.name(), request.encode()?)
+    }
+
+    /// Like [`Host::request_service`], for a request that is encoded already.
+    pub(crate) fn request_bytes<A>(
         &self,
         service: &str,
         method: &str,
-        request: &[u8],
-    ) -> Result<RequestId, CallError> {
+        request: Vec<u8>,
+    ) -> Result<RequestId<A>, CallError> {
         let request = service_request(service, method, request)?;
         let mut id = 0;
         // SAFETY: the table is valid until the process exits, and `request` and `id` until the call returns.
@@ -93,7 +110,7 @@ impl Host {
             (self.api.request_service)(self.api.ctx, request.as_ptr(), request.len(), &raw mut id)
         };
         check(code)?;
-        Ok(RequestId(id))
+        Ok(RequestId::new(id))
     }
 
     /// Answers a request of another module. Used by [`Reply`](crate::Reply).
@@ -106,7 +123,7 @@ impl Host {
             Ok(answer) => AnswerResult::Done(answer),
             Err(error) => AnswerResult::Failed(error.to_string()),
         };
-        let answer = encode(&Answer { id, result }).map_err(|_| CallError::Internal)?;
+        let answer = encode(&message::Answer { id, result }).map_err(|_| CallError::Internal)?;
         // SAFETY: the table is valid until the process exits, and `answer` until the call returns.
         let code = unsafe { (self.api.answer)(self.api.ctx, answer.as_ptr(), answer.len()) };
         check(code)
@@ -304,11 +321,11 @@ impl Host {
     }
 }
 
-fn service_request(service: &str, method: &str, payload: &[u8]) -> Result<Vec<u8>, CallError> {
+fn service_request(service: &str, method: &str, payload: Vec<u8>) -> Result<Vec<u8>, CallError> {
     let request = ServiceRequest {
         service: service.to_owned(),
         method: method.to_owned(),
-        payload: payload.to_owned(),
+        payload,
     };
     encode(&request).map_err(|_| CallError::Internal)
 }

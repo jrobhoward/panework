@@ -921,6 +921,7 @@ dependencies = [
  "pw-fonts",
  "pw-manifest",
  "pw-rules",
+ "pw-service",
  "rustbridge",
  "thiserror",
 ]

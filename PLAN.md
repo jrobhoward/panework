@@ -121,6 +121,7 @@ panework/
     cluster-data/             what the modules for a cluster of bulkhead say to each other, as bytes
     historian-data/           what the modules of the historian say to each other, as bytes
     historian-postgres/       reads the values of the historian from Postgres
+    notes-data/               what `notes` says to other modules, as JSON
     postgres-testing/         a Postgres server of their own for tests
   modules/                    a workspace of its own. Three modules are outside of that too, see their comments
     notes/                    egui 0.38
@@ -1241,9 +1242,9 @@ work with the new ones and with the shell, in both directions. Their source has 
 - [x] `DynModule` goes away. `UiModule` no longer asks for `Default`, only `export_module!` does.
 - [x] `Host` stays on the UI thread, which the compiler checks. Other threads get a `Waker`, which can do one thing: wake
       the module.
-- [ ] A new crate, `pw-service`, describes a method of a service with the types of its request and its answer. It does not
+- [x] A new crate, `pw-service`, describes a method of a service with the types of its request and its answer. It does not
       know egui, so that the crates in `libs/` can use it. The SDK passes it on to modules.
-- [ ] Modules call services with these types. The ID of a request knows what kind of answer comes, also for dialogs and
+- [x] Modules call services with these types. The ID of a request knows what kind of answer comes, also for dialogs and
       tasks.
 - [ ] Modules answer with these types, in one place for answers at once and later.
 - [ ] `notes` and `search` share the description of `notes.store`. Today each has its own.

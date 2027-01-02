@@ -27,6 +27,7 @@ keyring = "4"
 # Without the version of egui, since `crashy` chooses between two.
 panework = { path = "../crates/panework", version = "0.1.0", default-features = false }
 parking_lot = "0.12"
+notes-data = { path = "../libs/notes-data", version = "0.1.0" }
 postgres-testing = { path = "../libs/postgres-testing", version = "0.1.0" }
 proptest = "1"
 rstest = "0.26"

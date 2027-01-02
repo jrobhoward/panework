@@ -145,13 +145,13 @@ pub(crate) struct Outlet {
 impl Outlet {
     pub(crate) fn send_tags(&self, number: u64, mut tags: TagList) {
         self.live.lock().add_tags(&mut tags);
-        self.send(News::Answer(number, Ok(tags.encode())));
+        self.send(News::Answer(number, encoded(&tags)));
     }
 
     /// `values` are the stored ones.
     pub(crate) fn send_values(&self, number: u64, request: &ValuesRequest, mut values: Values) {
         self.live.lock().add_values(request, &mut values);
-        self.send(News::Answer(number, Ok(values.encode())));
+        self.send(News::Answer(number, encoded(&values)));
     }
 
     pub(crate) fn send(&self, news: News) {
@@ -167,6 +167,10 @@ impl Drop for Outlet {
         self.news = None;
         (self.wake)();
     }
+}
+
+fn encoded(answer: &impl Message) -> Result<Vec<u8>, String> {
+    answer.encode().map_err(|error| error.to_string())
 }
 
 /// Answers with made-up values, until there can't be more questions.

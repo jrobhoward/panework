@@ -141,13 +141,15 @@ impl UiModule for Source {
 
     fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
         match (service, method) {
-            (SERVICE, TAGS) => self.start(Subject::Tags, reply, host),
-            (SERVICE, VALUES) => match ValuesRequest::decode(request) {
+            (SERVICE, name) if name == TAGS.name() => self.start(Subject::Tags, reply, host),
+            (SERVICE, name) if name == VALUES.name() => match ValuesRequest::decode(request) {
                 Ok(request) => self.start(Subject::Values(request), reply, host),
                 Err(error) => reply.send(Err(ServiceError::new(error))),
             },
-            (ALARM_SERVICE, ALARMS) => self.send_alarms(reply, host),
-            (ALARM_SERVICE, ACKNOWLEDGE) => self.acknowledge(request, reply, host),
+            (ALARM_SERVICE, name) if name == ALARMS.name() => self.send_alarms(reply, host),
+            (ALARM_SERVICE, name) if name == ACKNOWLEDGE.name() => {
+                self.acknowledge(request, reply, host)
+            }
             _ => reply.send(Err(ServiceError::new(format!(
                 "no method {service}/{method}"
             )))),
@@ -461,7 +463,7 @@ impl Source {
 
 fn encoded(alarms: &Result<AlarmList, String>) -> Result<Vec<u8>, ServiceError> {
     let alarms = alarms.as_ref().map_err(ServiceError::new)?;
-    Ok(alarms.encode())
+    alarms.encode().map_err(ServiceError::new)
 }
 
 export_module!(Source);

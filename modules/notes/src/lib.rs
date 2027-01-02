@@ -37,14 +37,13 @@ mod settings;
 mod store;
 mod tabs;
 
-use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use panework::egui::{Button, CentralPanel, Id, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
 use panework::{
-    DropZone, Host, RequestId, SaveError, SelectionItem, ServiceError, StandardCommand, StateError,
-    UiModule, commands, dialogs, export_module, kind,
+    Answer, DropZone, Host, RequestId, SaveError, SelectionItem, ServiceError, StandardCommand,
+    StateError, UiModule, commands, export_module, kind,
 };
 
 use crate::settings::Settings;
@@ -70,7 +69,7 @@ struct Notes {
     /// Why the last file could not be added.
     problem: Option<String>,
     /// The notes for which the user is choosing a file.
-    saving: HashMap<RequestId, u64>,
+    saving: Vec<(RequestId<Option<PathBuf>>, u64)>,
     /// What the editors have to undo or redo when they are drawn next, by panel.
     undo: Vec<(String, StandardCommand)>,
 }
@@ -140,12 +139,15 @@ impl UiModule for Notes {
         self.announced = self.store.selected();
     }
 
-    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
+    fn answered(&mut self, answer: Answer, host: &Host) {
+        let mut saving = self.saving.iter().enumerate();
+        let found = saving.find_map(|(place, (id, _))| Some((place, answer.to(*id)?)));
         // Otherwise it is the answer to a message, which means nothing.
-        let Some(note) = self.saving.remove(&id) else {
+        let Some((place, chosen)) = found else {
             return;
         };
-        let saved = match dialogs::chosen_file(answer) {
+        let (_, note) = self.saving.remove(place);
+        let saved = match chosen {
             Ok(None) => return,
             Ok(Some(path)) => self.save_as(note, &path),
             Err(error) => Err(format!("{error}.")),
@@ -255,7 +257,7 @@ impl Notes {
         let name = format!("{}.txt", title.trim_end_matches('…'));
         match host.save_file("Save note as text file", &name, &[("Text", &["txt"])]) {
             Ok(id) => {
-                self.saving.insert(id, note);
+                self.saving.push((id, note));
             }
             Err(error) => self.tell("The note can't be saved", &format!("{error}."), host),
         }

@@ -25,10 +25,10 @@ fn encode____alarm____has_pinned_bytes(#[case] state: AlarmState, #[case] number
         alarms: vec![alarm("a", state)],
     };
 
-    assert_eq!(list.encode(), [1, 1, b'a', number, 1, b'7', 1, 2]);
+    assert_eq!(list.encode().unwrap(), [1, 1, b'a', number, 1, b'7', 1, 2]);
     list.alarms[0].changed = None;
-    assert_eq!(list.encode(), [1, 1, b'a', number, 1, b'7', 0]);
-    assert_eq!(AlarmList::decode(&list.encode()), Ok(list));
+    assert_eq!(list.encode().unwrap(), [1, 1, b'a', number, 1, b'7', 0]);
+    assert_eq!(AlarmList::decode(&list.encode().unwrap()), Ok(list));
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn decode____name_is_there_twice____is_refused() {
         ],
     };
 
-    assert!(AlarmList::decode(&list.encode()).is_err());
+    assert!(AlarmList::decode(&list.encode().unwrap()).is_err());
 }
 
 proptest! {

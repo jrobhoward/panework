@@ -29,6 +29,7 @@ pw-fonts.workspace = true
 pw-manifest = { workspace = true, optional = true }
 pw-markdown = { workspace = true, optional = true }
 pw-rules = { workspace = true, optional = true }
+pw-service.workspace = true
 rustbridge.workspace = true
 thiserror.workspace = true
 wgpu-31 = { workspace = true, optional = true }
@@ -51,6 +52,7 @@ windows = { workspace = true, optional = true, features = ["Win32_Graphics_Dxgi"
 [dev-dependencies]
 proptest.workspace = true
 rstest.workspace = true
+serde.workspace = true
 
 [target.'cfg(any(target_os = "linux", windows))'.dev-dependencies]
 pollster.workspace = true

@@ -1,0 +1,34 @@
+# A workspace of its own, since the shell knows nothing about notes.
+[workspace]
+
+[package]
+name = "notes-data"
+description = "What the module for notes says to others"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+pw-service = { path = "../../crates/pw-service", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1"
+
+# The same as in the shell's workspace.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+await_holding_lock = "deny"
+undocumented_unsafe_blocks = "warn"
+cognitive_complexity = "warn"
+exhaustive_enums = "warn"
+cast_possible_truncation = "warn"
+cast_ptr_alignment = "warn"

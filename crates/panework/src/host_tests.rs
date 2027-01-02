@@ -4,6 +4,8 @@ use std::cell::RefCell;
 use std::ptr;
 
 use pw_abi::{ABI_VERSION, Sink};
+use pw_service::MessageError;
+use serde::{Deserialize, Serialize};
 
 use super::*;
 
@@ -51,9 +53,21 @@ unsafe extern "C" fn no_canvas(
     status::UNAVAILABLE
 }
 
+/// What [`echo`] answers.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Echo {
+    service: String,
+    method: String,
+    payload: Vec<u8>,
+}
+
+impl Message for Echo {}
+
+const METHOD: Method<String, Echo> = Method::new("a", "b");
+
 thread_local! {
     /// The answers that the shell got on this thread.
-    pub(crate) static ANSWERS: RefCell<Vec<Answer>> = RefCell::default();
+    pub(crate) static ANSWERS: RefCell<Vec<message::Answer>> = RefCell::default();
     /// The requests that the shell got on this thread.
     pub(crate) static REQUESTS: RefCell<Vec<ServiceRequest>> = RefCell::default();
 }
@@ -106,14 +120,28 @@ pub(crate) fn host(code: &mut i32) -> Host {
 }
 
 #[test]
-fn call_service____answered____returns_a_copy() {
+fn call_service____answered____has_the_types_of_the_method() {
     let mut code = status::OK;
 
-    let response = host(&mut code).call_service("a", "b", b"payload").unwrap();
+    let answer = host(&mut code).call_service(METHOD, &"text".to_owned());
 
-    let request: ServiceRequest = pw_abi::decode(&response).unwrap();
-    assert_eq!(request.method, "b");
-    assert_eq!(request.payload, b"payload");
+    let expected = Echo {
+        service: "a".to_owned(),
+        method: "b".to_owned(),
+        payload: b"text".to_vec(),
+    };
+    assert_eq!(answer, Ok(expected));
+}
+
+#[test]
+fn call_service____answer_of_another_type____is_an_error() {
+    let mut code = status::OK;
+
+    let answer = host(&mut code).call_service(Method::<(), bool>::new("a", "b"), &());
+
+    assert_eq!(answer, Err(CallError::Message(MessageError::Unreadable)));
+    let reason = answer.unwrap_err().to_string();
+    assert_eq!(reason, "the data can't be read");
 }
 
 #[test]
@@ -130,7 +158,7 @@ fn calls____refused____return_the_reason() {
     for (mut code, reason) in reasons {
         let host = host(&mut code);
 
-        assert_eq!(host.call_service("a", "b", b""), Err(reason));
+        assert_eq!(host.call_service(METHOD, &String::new()), Err(reason));
         assert_eq!(host.run_command("a"), Err(reason));
         assert_eq!(host.service_changed("a"), Err(reason));
         assert_eq!(host.set_selection(&[]), Err(reason));
@@ -138,7 +166,7 @@ fn calls____refused____return_the_reason() {
         assert_eq!(host.open_panel("a"), Err(reason));
         assert_eq!(host.show_panel("a"), Err(reason));
         assert_eq!(host.set_panel("a", "", true), Err(reason));
-        assert_eq!(host.request_service("a", "b", b""), Err(reason));
+        assert_eq!(host.request_service(METHOD, &String::new()), Err(reason));
         assert_eq!(host.answer(1, Ok(Vec::new())), Err(reason));
     }
 }
@@ -156,7 +184,8 @@ fn open_panel____answered____returns_the_id_of_the_copy() {
 fn request_service____accepted____returns_the_id_from_the_shell() {
     let mut code = status::OK;
 
-    let id = host(&mut code).request_service("a", "b", b"");
+    let id = host(&mut code).request_service(METHOD, &"text".to_owned());
 
-    assert_eq!(id, Ok(RequestId(7)));
+    assert_eq!(id, Ok(RequestId::new(7)));
+    assert_eq!(REQUESTS.take()[0].payload, b"text");
 }

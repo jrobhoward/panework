@@ -12,11 +12,10 @@ mod text;
 
 use std::collections::BTreeSet;
 
-use cluster_data::{App, Cluster, Message, Node, SERVICE, STATE, SWITCHOVER};
+use cluster_data::{App, Cluster, Node, STATE, SWITCHOVER};
 use jiff::tz::TimeZone;
-use panework::dialogs::chosen_button;
 use panework::egui::{Button, CentralPanel, Grid, Panel, ScrollArea, Ui};
-use panework::{Host, RequestId, ServiceError, UiModule, export_module};
+use panework::{Answer, Host, RequestId, UiModule, export_module};
 
 use crate::handover::{Handover, Plan};
 use crate::text::time_text;
@@ -29,7 +28,7 @@ struct Topology {
     /// `None` until the first answer. An error is a reason for the user.
     cluster: Option<Result<Cluster, String>>,
     /// The request that is not answered yet.
-    asked: Option<RequestId>,
+    asked: Option<RequestId<Cluster>>,
     /// Whether to ask, since nobody has or since something has changed.
     is_old: bool,
     handover: Handover,
@@ -73,12 +72,10 @@ impl UiModule for Topology {
         }
     }
 
-    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
-        if self.asked == Some(id) {
+    fn answered(&mut self, answer: Answer, host: &Host) {
+        if let Some(cluster) = self.asked.and_then(|asked| answer.to(asked)) {
             self.asked = None;
-            let cluster = answer.map_err(|error| error.to_string());
-            let cluster = cluster
-                .and_then(|bytes| Cluster::decode(&bytes).map_err(|error| error.to_string()));
+            let cluster = cluster.map_err(|error| error.to_string());
             let cluster = cluster.and_then(|cluster| match cluster.problem {
                 Some(problem) => Err(problem),
                 None => Ok(cluster),
@@ -91,17 +88,16 @@ impl UiModule for Topology {
             return;
         }
         self.handover = match std::mem::take(&mut self.handover) {
-            Handover::Asking { id: asked, plan } if asked == id => {
+            Handover::Asking { id, plan } => match answer.to(id) {
+                None => Handover::Asking { id, plan },
                 // The first button is the one that does it.
-                if chosen_button(answer) == Ok(Some(0)) {
-                    Self::send(plan, host)
-                } else {
-                    Handover::None
-                }
-            }
-            Handover::Sent { id: sent, plan } if sent == id => match answer {
-                Ok(_) => Handover::UnderWay(plan),
-                Err(error) => {
+                Some(Ok(Some(0))) => Self::send(plan, host),
+                Some(_) => Handover::None,
+            },
+            Handover::Sent { id, plan } => match answer.to(id) {
+                None => Handover::Sent { id, plan },
+                Some(Ok(_)) => Handover::UnderWay(plan),
+                Some(Err(error)) => {
                     let reason = format!("Telling {} to hand over: {error}.", plan.from);
                     Handover::failed(reason, Some(plan))
                 }
@@ -129,7 +125,7 @@ impl Topology {
             return;
         }
         self.is_old = false;
-        match host.request_service(SERVICE, STATE, b"") {
+        match host.request_service(STATE, &()) {
             Ok(id) => self.asked = Some(id),
             Err(error) => self.cluster = Some(Err(error.to_string())),
         }
@@ -160,7 +156,7 @@ impl Topology {
 
     /// Names the primary that the user was asked about. If another one is it by now, that node refuses.
     fn send(plan: Plan, host: &Host) -> Handover {
-        match host.request_service(SERVICE, SWITCHOVER, plan.from.as_bytes()) {
+        match host.request_service(SWITCHOVER, &plan.from) {
             Ok(id) => Handover::Sent { id, plan },
             Err(error) => Handover::failed(format!("It was not sent: {error}."), Some(plan)),
         }

@@ -9,22 +9,13 @@
 //!
 //! # Methods of the service
 //!
-//! | Method | Request | Answer |
-//! |---|---|---|
-//! | [`TAGS`] | empty | [`TagList`] |
-//! | [`VALUES`] | [`ValuesRequest`] | [`Values`], with one [`Series`] for each tag of the request |
-//!
-//! The answers can take a while. An error is a reason for the user. If there are other tags or values than before, the
+//! [`TAGS`] and [`VALUES`]. The answers can take a while. An error is a reason for the user. If there are other tags or values than before, the
 //! service reports that it has changed.
 //!
 //! # Alarms
 //!
-//! The same module can also provide the service [`ALARM_SERVICE`]. It reports that it has changed whenever an alarm has.
-//!
-//! | Method | Request | Answer |
-//! |---|---|---|
-//! | [`ALARMS`] | empty | [`AlarmList`] |
-//! | [`ACKNOWLEDGE`] | the name of an alarm as UTF-8 | empty, once that is done |
+//! The same module can also provide the service [`ALARM_SERVICE`], with the methods [`ALARMS`] and [`ACKNOWLEDGE`]. It
+//! reports that it has changed whenever an alarm has.
 //!
 //! Everything is encoded with `postcard`, which does not describe itself. So a change of these types needs a new major
 //! version of the service.
@@ -38,6 +29,7 @@ mod text;
 
 use serde::{Deserialize, Serialize};
 
+use pw_service::Method;
 pub use pw_service::{Message, MessageError};
 
 pub use crate::alarms::{Alarm, AlarmList, AlarmState};
@@ -49,16 +41,16 @@ pub use crate::text::number;
 /// Name of the service.
 pub const SERVICE: &str = "historian.source";
 /// Method that returns all tags.
-pub const TAGS: &str = "tags";
-/// Method that returns values of some tags.
-pub const VALUES: &str = "values";
+pub const TAGS: Method<(), TagList> = Method::new(SERVICE, "tags");
+/// Method that returns values of some tags, with one [`Series`] for each tag of the request.
+pub const VALUES: Method<ValuesRequest, Values> = Method::new(SERVICE, "values");
 
 /// Name of the service for alarms.
 pub const ALARM_SERVICE: &str = "historian.alarms";
 /// Method that returns all alarms.
-pub const ALARMS: &str = "alarms";
-/// Method that acknowledges an alarm.
-pub const ACKNOWLEDGE: &str = "acknowledge";
+pub const ALARMS: Method<(), AlarmList> = Method::new(ALARM_SERVICE, "alarms");
+/// Method that acknowledges the alarm with this name. The answer comes once that is done.
+pub const ACKNOWLEDGE: Method<String, ()> = Method::new(ALARM_SERVICE, "acknowledge");
 
 /// Kind of a selected or dragged tag. Its data is the name as UTF-8.
 pub const TAG: &str = "historian.tag";

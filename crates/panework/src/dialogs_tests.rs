@@ -4,6 +4,7 @@ use pw_abi::message::ServiceRequest;
 use pw_abi::status;
 
 use super::*;
+use crate::Answer;
 use crate::host::host_tests::{REQUESTS, host};
 
 fn txt() -> Vec<FileFilter> {
@@ -23,7 +24,7 @@ fn requests____each_dialog____ask_the_shell() {
     host.open_file("a", &kinds).unwrap();
     let id = host.save_file("a", "b.txt", &kinds).unwrap();
 
-    assert_eq!(id, RequestId(7));
+    assert_eq!(id, RequestId::new(7));
     let question = Question {
         title: "a".to_owned(),
         text: "b".to_owned(),
@@ -51,30 +52,23 @@ fn requests____each_dialog____ask_the_shell() {
     assert_eq!(REQUESTS.take(), expected);
 }
 
+/// What the shell sends. See `Dialogs` in `pw-rules`.
 #[test]
-fn chosen_button____answered____returns_its_index() {
-    let second = encode(&Some(1_u32)).unwrap();
-    let nothing = encode(&None::<u32>).unwrap();
+fn answers____as_the_shell_sends_them____can_be_read() {
+    let mut code = status::OK;
+    let host = host(&mut code);
+    let button = host.ask("a", "b", &["Yes", "No"]).unwrap();
+    let file = host.open_file("a", &[]).unwrap();
+    let sent = |result| Answer::new(7, Ok(result));
 
-    assert_eq!(chosen_button(Ok(second)), Ok(Some(1)));
-    assert_eq!(chosen_button(Ok(nothing)), Ok(None));
-}
-
-#[test]
-fn chosen_file____answered____returns_its_path() {
-    let path = encode(&Some("/a/é.txt".to_owned())).unwrap();
-    let nothing = encode(&None::<String>).unwrap();
-
-    assert_eq!(chosen_file(Ok(path)), Ok(Some("/a/é.txt".into())));
-    assert_eq!(chosen_file(Ok(nothing)), Ok(None));
-}
-
-#[test]
-fn chosen____not_shown_or_unreadable____is_an_error() {
-    let refused = ServiceError::new("no");
-
-    assert_eq!(chosen_button(Err(refused.clone())), Err(refused.clone()));
-    assert_eq!(chosen_file(Err(refused.clone())), Err(refused));
-    assert!(chosen_button(Ok(vec![9])).is_err());
-    assert!(chosen_file(Ok(vec![])).is_err());
+    let second = sent(encode(&Some(1_u32)).unwrap());
+    assert_eq!(second.to(button), Some(Ok(Some(1))));
+    let nothing = sent(encode(&None::<u32>).unwrap());
+    assert_eq!(nothing.to(button), Some(Ok(None)));
+    let path = sent(encode(&Some("/a/é.txt".to_owned())).unwrap());
+    assert_eq!(path.to(file), Some(Ok(Some("/a/é.txt".into()))));
+    let nothing = sent(encode(&None::<String>).unwrap());
+    assert_eq!(nothing.to(file), Some(Ok(None)));
+    assert!(sent(vec![9]).to(button).unwrap().is_err());
+    assert!(sent(Vec::new()).to(file).unwrap().is_err());
 }

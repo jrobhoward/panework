@@ -7,6 +7,7 @@ exclude = [
     "libs/cluster-data",
     "libs/historian-data",
     "libs/historian-postgres",
+    "libs/notes-data",
     "libs/postgres-testing",
     "modules",
     "spike",
@@ -41,6 +42,7 @@ pw-markdown = { path = "crates/pw-markdown", version = "0.1.0", default-features
 pw-host = { path = "crates/pw-host", version = "0.1.0" }
 pw-manifest = { path = "crates/pw-manifest", version = "0.1.0" }
 pw-rules = { path = "crates/pw-rules", version = "0.1.0" }
+pw-service = { path = "crates/pw-service", version = "0.1.0" }
 pw-testing = { path = "crates/pw-testing", version = "0.1.0" }
 
 anyhow = "1"

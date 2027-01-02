@@ -49,6 +49,7 @@
 //! The answer to the last call is shown in the panel, and is also the module's saved state. A saved state
 //! that starts with `bad` is refused.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -56,14 +57,16 @@ use std::time::Duration;
 use std::{mem, thread};
 
 use panework::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
-use panework::status_line::{self, NoticeLevel};
+use panework::status_line::NoticeLevel;
 use panework::{
-    CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
-    StandardCommand, StateError, UiModule, dialogs, export_module, kind,
+    Answer, CallError, DropZone, Host, Message, Method, Reply, RequestId, SaveError, SelectionItem,
+    ServiceError, StandardCommand, StateError, UiModule, export_module, kind,
 };
 
 /// Provided by another instance of this module in tests.
 const PEER: &str = "peer.relay";
+/// Methods that other modules are asked for with a request.
+const LATER: [&str; 5] = ["forget", "later", "never", "panic", "refuse"];
 /// The kind of item that this module selects and drags.
 const TEXT: &str = "crashy.text";
 const ALL: [StandardCommand; 3] = [
@@ -96,11 +99,13 @@ struct Crashy {
     /// Requests that are never answered.
     ignored: Vec<Reply>,
     /// Questions that the user has not answered yet.
-    questions: Vec<RequestId>,
+    questions: Vec<RequestId<Option<usize>>>,
     /// Dialogs for files that are open.
-    files: Vec<RequestId>,
+    files: Vec<RequestId<Option<PathBuf>>>,
     /// Tasks in the status line.
-    tasks: Vec<RequestId>,
+    tasks: Vec<RequestId<bool>>,
+    /// Requests to the other instance of this module.
+    asked: Vec<RequestId<String>>,
     /// How many requests it has refused.
     refused: u32,
     /// The tasks among them that a thread works on.
@@ -110,7 +115,7 @@ struct Crashy {
 /// Shared with the thread that works.
 #[derive(Clone)]
 struct Work {
-    task: RequestId,
+    task: RequestId<bool>,
     steps: Arc<AtomicU16>,
     stop: Arc<AtomicBool>,
     is_over: Arc<AtomicBool>,
@@ -127,7 +132,7 @@ impl UiModule for Crashy {
                 panic!("the Crash button was clicked");
             }
             if ui.button("Call itself").clicked() {
-                self.answer = answer(host.run_command("crashy.panic").map(|()| Vec::new()));
+                self.answer = answer(host.run_command("crashy.panic").map(|()| String::new()));
             }
             if ui
                 .add(Button::new("Drag me").sense(Sense::drag()))
@@ -140,7 +145,7 @@ impl UiModule for Crashy {
                     vec![TEXT, kind::TEXT]
                 };
                 let items: Vec<_> = kinds.iter().map(|kind| item(kind, "a text")).collect();
-                self.answer = answer(host.start_drag("a label", &items).map(|()| Vec::new()));
+                self.answer = answer(host.start_drag("a label", &items).map(|()| String::new()));
             }
             match host.drop_zone(ui.max_rect(), &[TEXT, "notes.note", kind::TEXT, kind::FILE]) {
                 DropZone::Hovered => drop(ui.label("It can be dropped here.")),
@@ -156,7 +161,7 @@ impl UiModule for Crashy {
             }
             let was_clicked = ui.input(|input| input.pointer.secondary_clicked());
             if was_clicked || self.keep_menu {
-                self.answer = answer(host.show_context_menu().map(|()| Vec::new()));
+                self.answer = answer(host.show_context_menu().map(|()| String::new()));
             }
             if self.animate || self.keep_menu {
                 ui.ctx().request_repaint();
@@ -186,7 +191,7 @@ impl UiModule for Crashy {
     fn command(&mut self, command_id: &str, host: &Host) {
         let result = match command_id.rsplit('.').next() {
             Some("panic") => panic!("the command {command_id} was run"),
-            Some("cycle") => host.call_service(PEER, "run_command", command_id.as_bytes()),
+            Some("cycle") => host.call_service(peer("run_command"), &command_id.to_owned()),
             Some("panic-on-drop") => return self.panic_on_drop = true,
             Some("drag-other") => return self.drag_other = true,
             Some("animate") => return self.animate = true,
@@ -200,21 +205,23 @@ impl UiModule for Crashy {
                 });
                 return;
             }
-            Some("announce") => host.service_changed(PEER).map(|()| Vec::new()),
+            Some("announce") => host.service_changed(PEER).map(|()| String::new()),
             Some("select") => select(host, TEXT, "a text"),
             Some("select-fatal") => select(host, "crashy.fatal", "a text"),
-            Some("deselect") => host.set_selection(&[]).map(|()| Vec::new()),
+            Some("deselect") => host.set_selection(&[]).map(|()| String::new()),
             Some("delete-note") => select(host, "notes.note", "1")
-                .and_then(|_| host.run_command("notes.delete").map(|()| Vec::new())),
-            Some("show-menu") => host.show_context_menu().map(|()| Vec::new()),
+                .and_then(|_| host.run_command("notes.delete").map(|()| String::new())),
+            Some("show-menu") => host.show_context_menu().map(|()| String::new()),
             Some("keep-menu") => return self.keep_menu = !self.keep_menu,
-            Some("run-needy") => host.run_command("peer.needy").map(|()| Vec::new()),
-            Some("peer-refuse") => host.call_service(PEER, "refuse", b""),
-            Some("peer-panic") => host.call_service(PEER, "panic", b""),
+            Some("run-needy") => host.run_command("peer.needy").map(|()| String::new()),
+            Some("peer-refuse") => host.call_service(peer("refuse"), &String::new()),
+            Some("peer-panic") => host.call_service(peer("panic"), &String::new()),
             Some(how) if how.starts_with("request-") => {
-                let method = how.trim_start_matches("request-");
-                let requested = host.request_service(PEER, method, b"a request");
-                requested.map(|_| b"requested".to_vec())
+                let wanted = how.trim_start_matches("request-");
+                let name = LATER.into_iter().find(|name| *name == wanted);
+                let method = peer(name.unwrap_or("unknown"));
+                let asked = host.request_service(method, &"a request".to_owned());
+                requested(asked, &mut self.asked)
             }
             Some("ask") => {
                 let buttons = ["Go on", "Crash too"];
@@ -229,7 +236,10 @@ impl UiModule for Crashy {
                 let opened = host.save_file("Save a file", "a/b.txt", &[]);
                 requested(opened, &mut self.files)
             }
-            Some("call-dialogs") => host.call_service("shell.dialogs", "ask", b""),
+            Some("call-dialogs") => {
+                let ask = Method::<(), String>::new("shell.dialogs", "ask");
+                host.call_service(ask, &())
+            }
             Some("work") => self.work(host),
             Some("start-task") => requested(host.start_task("A task", true), &mut self.tasks),
             Some("start-fixed-task") => {
@@ -237,20 +247,21 @@ impl UiModule for Crashy {
             }
             Some("step-task") => self.last_task().and_then(|task| {
                 host.update_task(task, "1 of 2", Some(0.5))
-                    .map(|()| Vec::new())
+                    .map(|()| String::new())
             }),
             Some("end-task") => self
                 .last_task()
-                .and_then(|task| host.end_task(task).map(|()| Vec::new())),
-            Some("status") => host.set_status("crashy is well").map(|()| Vec::new()),
-            Some("clear-status") => host.set_status("").map(|()| Vec::new()),
+                .and_then(|task| host.end_task(task).map(|()| String::new())),
+            Some("status") => host.set_status("crashy is well").map(|()| String::new()),
+            Some("clear-status") => host.set_status("").map(|()| String::new()),
             Some("notify") => {
                 let text = "Nothing is wrong.\nThis goes away by itself.";
-                host.notify(NoticeLevel::Info, text).map(|()| Vec::new())
+                host.notify(NoticeLevel::Info, text).map(|()| String::new())
             }
             Some("warn") => {
                 let text = "This is a warning. It stays until it is closed.";
-                host.notify(NoticeLevel::Warning, text).map(|()| Vec::new())
+                host.notify(NoticeLevel::Warning, text)
+                    .map(|()| String::new())
             }
             Some("offer") => offer(host, &own_id(command_id, "main"), &ALL),
             Some("offer-nothing") => offer(host, &own_id(command_id, "main"), &[]),
@@ -259,15 +270,15 @@ impl UiModule for Crashy {
             Some("offer-copy") => offer(host, &self.copy, &ALL),
             Some("offer-other") => offer(host, "peer.main", &ALL),
             Some("open-copy") => self.open_copy(command_id, host),
-            Some("show-copy") => host.show_panel(&self.copy).map(|()| Vec::new()),
-            Some("show-other") => host.show_panel("peer.main").map(|()| Vec::new()),
+            Some("show-copy") => host.show_panel(&self.copy).map(|()| String::new()),
+            Some("show-other") => host.show_panel("peer.main").map(|()| String::new()),
             Some("show-settings") => {
                 let page = own_id(command_id, "settings");
-                host.show_panel(&page).map(|()| Vec::new())
+                host.show_panel(&page).map(|()| String::new())
             }
             Some("show-properties") => {
                 let page = own_id(command_id, "properties");
-                host.show_panel(&page).map(|()| Vec::new())
+                host.show_panel(&page).map(|()| String::new())
             }
             Some("modify") => self.mark(host, true),
             Some("reload") => self.mark(host, false),
@@ -289,7 +300,7 @@ impl UiModule for Crashy {
         match method {
             "run_command" => {
                 let command_id = str::from_utf8(request).map_err(ServiceError::new)?;
-                let result = host.run_command(command_id).map(|()| Vec::new());
+                let result = host.run_command(command_id).map(|()| String::new());
                 Ok(format!("the command was: {}", answer(result)).into_bytes())
             }
             "panic" => panic!("the method panic was called"),
@@ -320,27 +331,25 @@ impl UiModule for Crashy {
         }
     }
 
-    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, _host: &Host) {
-        let answer = if remove(&mut self.questions, id) {
-            let button = dialogs::chosen_button(answer);
+    fn answered(&mut self, answer: Answer, _host: &Host) {
+        let mut tasks = self.tasks.iter();
+        let task = tasks.find_map(|task| Some((*task, answer.to(*task)?)));
+        let said = if let Some(button) = take(&mut self.questions, &answer) {
             assert_ne!(button, Ok(Some(1)), "the second button was clicked");
-            button.map(|button| format!("the button {button:?}").into_bytes())
-        } else if remove(&mut self.files, id) {
-            let file = dialogs::chosen_file(answer);
-            file.map(|file| format!("the file {file:?}").into_bytes())
-        } else if self.tasks.contains(&id) {
-            let cancelled = status_line::was_cancelled(answer);
-            if let Some(work) = self.work.iter().find(|work| work.task == id) {
+            button.map(|button| format!("the button {button:?}"))
+        } else if let Some(file) = take(&mut self.files, &answer) {
+            file.map(|file| format!("the file {file:?}"))
+        } else if let Some((task, was_cancelled)) = task {
+            if let Some(work) = self.work.iter().find(|work| work.task == task) {
                 work.stop.store(true, Ordering::Release);
             }
-            cancelled.map(|cancelled| format!("the task was cancelled: {cancelled}").into_bytes())
+            was_cancelled.map(|was_cancelled| format!("the task was cancelled: {was_cancelled}"))
+        } else if let Some(text) = take(&mut self.asked, &answer) {
+            text
         } else {
-            answer
+            return;
         };
-        self.answer = match answer {
-            Ok(answer) => String::from_utf8_lossy(&answer).into_owned(),
-            Err(error) => format!("no answer: {error}"),
-        };
+        self.answer = said.unwrap_or_else(|error| format!("no answer: {error}"));
     }
 
     fn woken(&mut self, host: &Host) {
@@ -426,7 +435,7 @@ impl UiModule for Crashy {
 
 impl Crashy {
     /// Works on a thread of its own, step by step, and looks after each step whether it should stop.
-    fn work(&mut self, host: &Host) -> Result<Vec<u8>, CallError> {
+    fn work(&mut self, host: &Host) -> Result<String, CallError> {
         let work = Work {
             task: host.start_task("Working", true)?,
             steps: Arc::default(),
@@ -448,22 +457,22 @@ impl Crashy {
             work.is_over.store(true, Ordering::Release);
             waker.wake();
         });
-        Ok(b"working".to_vec())
+        Ok("working".to_owned())
     }
 
-    fn last_task(&self) -> Result<RequestId, CallError> {
+    fn last_task(&self) -> Result<RequestId<bool>, CallError> {
         self.tasks.last().copied().ok_or(CallError::NotFound)
     }
 
-    fn open_copy(&mut self, command_id: &str, host: &Host) -> Result<Vec<u8>, CallError> {
+    fn open_copy(&mut self, command_id: &str, host: &Host) -> Result<String, CallError> {
         self.copy = host.open_panel(&own_id(command_id, "copies"))?;
-        Ok(self.copy.clone().into_bytes())
+        Ok(self.copy.clone())
     }
 
-    fn mark(&self, host: &Host, modified: bool) -> Result<Vec<u8>, CallError> {
+    fn mark(&self, host: &Host, modified: bool) -> Result<String, CallError> {
         let title = if modified { "Changed" } else { "" };
         host.set_panel(&self.copy, title, modified)
-            .map(|()| Vec::new())
+            .map(|()| String::new())
     }
 }
 
@@ -473,27 +482,33 @@ fn own_id(command_id: &str, name: &str) -> String {
     format!("{module}.{name}")
 }
 
-fn offer(host: &Host, panel_id: &str, commands: &[StandardCommand]) -> Result<Vec<u8>, CallError> {
+fn offer(host: &Host, panel_id: &str, commands: &[StandardCommand]) -> Result<String, CallError> {
     host.set_available_commands(panel_id, commands)
-        .map(|()| Vec::new())
+        .map(|()| String::new())
 }
 
-fn requested(
-    id: Result<RequestId, CallError>,
-    waiting: &mut Vec<RequestId>,
-) -> Result<Vec<u8>, CallError> {
+fn requested<A>(
+    id: Result<RequestId<A>, CallError>,
+    waiting: &mut Vec<RequestId<A>>,
+) -> Result<String, CallError> {
     waiting.push(id?);
-    Ok(b"requested".to_vec())
+    Ok("requested".to_owned())
 }
 
-/// Returns whether it was there.
-fn remove(waiting: &mut Vec<RequestId>, id: RequestId) -> bool {
-    let index = waiting.iter().position(|other| *other == id);
-    index.map(|index| waiting.remove(index)).is_some()
+/// The answer to one of these, which does not wait any more then.
+fn take<A: Message>(
+    waiting: &mut Vec<RequestId<A>>,
+    answer: &Answer,
+) -> Option<Result<A, ServiceError>> {
+    let mut all = waiting.iter().enumerate();
+    let (place, answer) = all.find_map(|(place, id)| Some((place, answer.to(*id)?)))?;
+    waiting.remove(place);
+    Some(answer)
 }
 
-fn select(host: &Host, kind: &str, data: &str) -> Result<Vec<u8>, CallError> {
-    host.set_selection(&[item(kind, data)]).map(|()| Vec::new())
+fn select(host: &Host, kind: &str, data: &str) -> Result<String, CallError> {
+    host.set_selection(&[item(kind, data)])
+        .map(|()| String::new())
 }
 
 fn item(kind: &str, data: &str) -> SelectionItem {
@@ -503,12 +518,17 @@ fn item(kind: &str, data: &str) -> SelectionItem {
     }
 }
 
-fn answer(result: Result<Vec<u8>, CallError>) -> String {
+fn answer(result: Result<String, CallError>) -> String {
     match result {
-        Ok(response) if response.is_empty() => "done".to_owned(),
-        Ok(response) => String::from_utf8_lossy(&response).into_owned(),
+        Ok(answer) if answer.is_empty() => "done".to_owned(),
+        Ok(answer) => answer,
         Err(error) => error.to_string(),
     }
+}
+
+/// A method of the other instance of this module. All of them take and return texts.
+const fn peer(name: &'static str) -> Method<String, String> {
+    Method::new(PEER, name)
 }
 
 export_module!(Crashy);

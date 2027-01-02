@@ -3,7 +3,7 @@
 
 use std::{fs, thread};
 
-use historian_data::{SECOND, Series};
+use historian_data::{SECOND, SERVICE, Series};
 use panework::egui::{pos2, vec2};
 use panework::testing::{DialogChoice, DialogContent, Harness};
 use tempfile::TempDir;
@@ -25,12 +25,12 @@ fn view() -> SelectionItem {
     };
     SelectionItem {
         kind: VIEW.to_owned(),
-        data: view.encode(),
+        data: view.encode().unwrap(),
     }
 }
 
 /// Three values, whatever was asked for.
-fn values() -> Vec<u8> {
+fn values() -> Values {
     let values = vec![1.5, 2.5, 3.5];
     let series = Series {
         unit: "bar".to_owned(),
@@ -40,14 +40,14 @@ fn values() -> Vec<u8> {
         high: values,
     };
     let series = vec![Some(series)];
-    Values { series }.encode()
+    Values { series }
 }
 
 fn with_values() -> Harness<Table> {
     let mut test = harness();
     test.serve(SERVICE, |method, _| {
-        assert_eq!(method, VALUES);
-        Ok(values())
+        assert_eq!(method, VALUES.name());
+        Ok(values().encode().unwrap())
     });
     test
 }
@@ -86,7 +86,7 @@ fn panel____no_values_to_be_had____asks_again_only_for_the_user() {
     test.select(&[view()]);
     test.panel(PANEL);
     let request = test.requests().remove(0);
-    test.answer(request.id, Err(ServiceError::new("the database is away")));
+    test.refuse(&request, "the database is away");
 
     let mut panel = test.panel(PANEL);
     assert!(panel.shows("There are no new values: the database is away."));
@@ -95,7 +95,7 @@ fn panel____no_values_to_be_had____asks_again_only_for_the_user() {
 
     test.panel(PANEL).click("Try again");
     let request = test.requests().remove(0);
-    test.answer(request.id, Ok(values()));
+    test.answer(&request, &values());
     assert!(test.panel(PANEL).shows("3 rows"));
 }
 
@@ -202,7 +202,10 @@ fn view_that_follows() -> [SelectionItem; 2] {
         kind: kind.to_owned(),
         data,
     };
-    [item(VIEW, view.encode()), item(FOLLOWS, Vec::new())]
+    [
+        item(VIEW, view.encode().unwrap()),
+        item(FOLLOWS, Vec::new()),
+    ]
 }
 
 /// The value at each whole second. It is another one at any other time within an hour, and no year looks like it.
@@ -217,7 +220,7 @@ fn answer(test: &mut Harness<Table>) -> String {
         !test.requests().is_empty()
     });
     let pending = test.requests().remove(0);
-    let request = ValuesRequest::decode(&pending.request).unwrap();
+    let request = pending.read(VALUES);
     assert_eq!(request.to - request.from, 100 * SECOND);
     assert!((now() - request.to).abs() < 5 * SECOND);
     let first = request.from.div_euclid(SECOND) + 1;
@@ -234,7 +237,7 @@ fn answer(test: &mut Harness<Table>) -> String {
     let values = Values {
         series: vec![Some(series)],
     };
-    test.answer(pending.id, Ok(values.encode()));
+    test.answer(&pending, &values);
     last
 }
 
@@ -299,11 +302,8 @@ fn panel____chart_stops_following____asks_only_once() {
     answer(&mut test);
     test.panel(PANEL);
     let request = test.requests().pop().unwrap();
-    assert_eq!(
-        ValuesRequest::decode(&request.request).unwrap().to,
-        3 * SECOND
-    );
-    test.answer(request.id, Ok(values()));
+    assert_eq!(request.read(VALUES).to, 3 * SECOND);
+    test.answer(&request, &values());
     let frames = test.panel(PANEL).frames();
     thread::sleep(Duration::from_millis(1100));
 

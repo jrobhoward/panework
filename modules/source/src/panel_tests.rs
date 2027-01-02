@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use historian_data::{AlarmState, SECOND, TagList, Time, Values};
+use historian_data::{AlarmState, SECOND, Time, Values};
+use panework::Method;
 use panework::egui::{Key, Modifiers};
 use panework::testing::{Harness, TestPanel};
 use postgres_testing::{Server, USER};
@@ -28,17 +29,12 @@ fn harness() -> Harness<Source> {
 }
 
 /// Asks the module, and waits for the answer.
-fn ask(test: &mut Harness<Source>, method: &str, request: &[u8]) -> Result<Vec<u8>, ServiceError> {
-    ask_for(test, SERVICE, method, request)
-}
-
-fn ask_for(
+fn ask<Q: Message, A: Message>(
     test: &mut Harness<Source>,
-    service: &str,
-    method: &str,
-    request: &[u8],
-) -> Result<Vec<u8>, ServiceError> {
-    let id = test.request(service, method, request);
+    method: Method<Q, A>,
+    request: &Q,
+) -> Result<A, ServiceError> {
+    let id = test.request(method, request);
     let mut answer = None;
     test.wait_until(|test| {
         answer = test.take_answer(id);
@@ -48,7 +44,7 @@ fn ask_for(
 }
 
 fn tag_names(test: &mut Harness<Source>) -> Vec<String> {
-    let tags = TagList::decode(&ask(test, TAGS, b"").unwrap()).unwrap();
+    let tags = ask(test, TAGS, &()).unwrap();
     tags.tags.into_iter().map(|tag| tag.name).collect()
 }
 
@@ -85,9 +81,8 @@ fn request____calculated_values____are_answered_by_the_thread() {
         points: 10,
     };
 
-    let values = ask(&mut test, VALUES, &request.encode()).unwrap();
+    let values = ask(&mut test, VALUES, &request).unwrap();
 
-    let values = Values::decode(&values).unwrap();
     assert!(values.series[0].is_some() && values.series[1].is_none());
 }
 
@@ -95,8 +90,9 @@ fn request____calculated_values____are_answered_by_the_thread() {
 fn request____not_possible____is_refused_at_once() {
     let mut test = harness();
 
-    let nonsense = test.request(SERVICE, VALUES, b"nonsense");
-    let unknown = test.request(SERVICE, "delete", b"");
+    let nonsense = Method::<String, Values>::new(SERVICE, VALUES.name());
+    let nonsense = test.request(nonsense, &"nonsense".to_owned());
+    let unknown = test.request(Method::<(), ()>::new(SERVICE, "delete"), &());
 
     assert!(test.take_answer(nonsense).unwrap().is_err());
     let error = test.take_answer(unknown).unwrap().unwrap_err();
@@ -135,7 +131,7 @@ fn page____no_server____says_why_and_calculated_values_still_work() {
         "{status}"
     );
     assert!(test.panel(PAGE).shows("Trying again."));
-    assert!(ask(&mut test, TAGS, b"").is_err());
+    assert!(ask(&mut test, TAGS, &()).is_err());
 
     test.panel(PAGE).click(CALCULATED);
     assert!(test.status().is_none());
@@ -197,7 +193,7 @@ fn page____node_of_bulkhead____its_values_go_on_after_the_others() {
         to: Time::from(i32::MAX) * SECOND,
         points: 1,
     };
-    let values = Values::decode(&ask(&mut test, VALUES, &request.encode()).unwrap()).unwrap();
+    let values = ask(&mut test, VALUES, &request).unwrap();
 
     assert_eq!(names.len(), calculated + 1);
     assert!(names.is_sorted());
@@ -233,8 +229,7 @@ fn page____database_and_node____values_are_one_line() {
     let mut series = None;
     test.wait_until(|test| {
         // Fails until both connections are there.
-        let answer = ask(test, VALUES, &request.encode()).ok();
-        let values = answer.and_then(|answer| Values::decode(&answer).ok());
+        let values = ask(test, VALUES, &request).ok();
         series = values.and_then(|mut values| values.series.remove(0));
         series
             .as_ref()
@@ -279,30 +274,29 @@ fn alarms____of_the_node____can_be_acknowledged() {
     let node = TestNode::new();
     node.raise("pressure", "160");
     let mut test = harness();
-    let error = ask_for(&mut test, ALARM_SERVICE, ALARMS, b"").unwrap_err();
+    let error = ask(&mut test, ALARMS, &()).unwrap_err();
     assert!(error.to_string().contains("names no node"), "{error}");
 
     follow(&mut test, &node.address());
     let states = |test: &mut Harness<Source>| {
-        let list = ask_for(test, ALARM_SERVICE, ALARMS, b"").unwrap();
-        let alarms = AlarmList::decode(&list).unwrap().alarms.into_iter();
+        let alarms = ask(test, ALARMS, &()).unwrap().alarms.into_iter();
         alarms.map(|alarm| alarm.state).collect::<Vec<_>>()
     };
     assert_eq!(states(&mut test), [AlarmState::Active]);
     test.take_changes();
-    let answer = ask_for(&mut test, ALARM_SERVICE, ACKNOWLEDGE, b"pressure");
-    assert_eq!(answer.unwrap(), b"");
+    let answer = ask(&mut test, ACKNOWLEDGE, &"pressure".to_owned());
+    assert_eq!(answer, Ok(()));
 
     test.wait_until(|test| test.take_changes().contains(&ALARM_SERVICE.to_owned()));
     assert_eq!(states(&mut test), [AlarmState::Acknowledged]);
-    let error = ask_for(&mut test, ALARM_SERVICE, ACKNOWLEDGE, b"other").unwrap_err();
+    let error = ask(&mut test, ACKNOWLEDGE, &"other".to_owned()).unwrap_err();
     assert!(error.to_string().contains("no alarm other"), "{error}");
 
     // Whoever has seen them hears that they are gone.
     test.take_changes();
     test.panel(PAGE).click(NODE);
     assert!(test.take_changes().contains(&ALARM_SERVICE.to_owned()));
-    assert!(ask_for(&mut test, ALARM_SERVICE, ALARMS, b"").is_err());
+    assert!(ask(&mut test, ALARMS, &()).is_err());
 }
 
 #[test]
@@ -310,7 +304,7 @@ fn alarms____node_is_away_for_a_while____tells_the_user_once_and_when_it_is_back
     let node = TestNode::new();
     let mut test = harness();
     follow(&mut test, &node.address());
-    ask_for(&mut test, ALARM_SERVICE, ALARMS, b"").unwrap();
+    ask(&mut test, ALARMS, &()).unwrap();
     assert!(test.notices().is_empty());
 
     for code in [502, 503] {
@@ -462,7 +456,7 @@ fn with_database(server: &Server, rights: &str) -> Harness<Source> {
 }
 
 fn units(test: &mut Harness<Source>) -> Vec<String> {
-    let tags = TagList::decode(&ask(test, TAGS, b"").unwrap()).unwrap();
+    let tags = ask(test, TAGS, &()).unwrap();
     tags.tags.into_iter().map(|tag| tag.unit).collect()
 }
 

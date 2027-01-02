@@ -13,7 +13,7 @@ fn series(tag: &str, from: Time, to: Time, points: usize) -> Series {
         series: vec![series],
     };
     // What others would get, and accept.
-    let values = Values::decode(&values.encode()).unwrap();
+    let values = Values::decode(&values.encode().unwrap()).unwrap();
     values.series.into_iter().next().flatten().unwrap()
 }
 
@@ -23,7 +23,7 @@ fn tags____all____are_in_order_and_have_values() {
         tags: Simulation::new().tags(),
     };
 
-    assert!(TagList::decode(&tags.encode()).is_ok());
+    assert!(TagList::decode(&tags.encode().unwrap()).is_ok());
     for tag in &tags.tags {
         let series = series(&tag.name, NOW - DAY, NOW, 1000);
         assert!(series.times.len() > 500, "{}", tag.name);

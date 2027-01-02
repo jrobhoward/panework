@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
-use historian_data::{MAX_POINTS, Message, SERVICE, VALUES, Values, ValuesRequest, View};
+use historian_data::{MAX_POINTS, VALUES, Values, ValuesRequest, View};
 use jiff::tz::TimeZone;
 use panework::status_line::NoticeLevel;
-use panework::{CallError, Host, RequestId, ServiceError, Waker, dialogs};
+use panework::{Answer, CallError, Encoded, Host, RequestId, Waker};
 
 use crate::rows::Rows;
 
@@ -23,10 +23,13 @@ pub(crate) enum Export {
     #[default]
     Idle,
     /// The user chooses the file.
-    Choosing { dialog: RequestId, view: View },
+    Choosing {
+        dialog: RequestId<Option<PathBuf>>,
+        view: View,
+    },
     /// The source has been asked.
     Reading {
-        id: RequestId,
+        asked: RequestId<Values>,
         request: ValuesRequest,
         path: PathBuf,
     },
@@ -61,31 +64,29 @@ impl Export {
     }
 
     /// Goes on with the answer to one of the requests. Does nothing if it is for something else.
-    pub(crate) fn answered(
-        &mut self,
-        id: RequestId,
-        answer: Result<Vec<u8>, ServiceError>,
-        host: &Host,
-    ) {
-        match std::mem::take(self) {
-            Self::Choosing { dialog, view } if dialog == id => match dialogs::chosen_file(answer) {
-                Ok(Some(path)) => match read(&view, path, host) {
-                    Ok(reading) => *self = reading,
-                    Err(error) => failed(host, &error.to_string()),
-                },
-                Ok(None) => {}
-                Err(error) => failed(host, &error.to_string()),
+    pub(crate) fn answered(&mut self, answer: &Answer, host: &Host) {
+        let next = match self {
+            Self::Choosing { dialog, view } => match answer.to(*dialog) {
+                None => return,
+                Some(Ok(None)) => Ok(Self::Idle),
+                Some(Ok(Some(path))) => read(view, path, host).map_err(|error| error.to_string()),
+                Some(Err(error)) => Err(error.to_string()),
             },
             Self::Reading {
-                id: asked,
+                asked,
                 request,
                 path,
-            } if asked == id => match answer {
-                Ok(answer) => *self = write(answer, request, path, host.waker()),
-                Err(error) => failed(host, &error.to_string()),
+            } => match answer.encoded_to(*asked) {
+                None => return,
+                Some(Ok(values)) => Ok(write(values, request.clone(), path.clone(), host.waker())),
+                Some(Err(error)) => Err(error.to_string()),
             },
-            other => *self = other,
-        }
+            _ => return,
+        };
+        *self = next.unwrap_or_else(|reason| {
+            failed(host, &reason);
+            Self::Idle
+        });
     }
 
     /// Looks whether the thread is done.
@@ -120,12 +121,16 @@ fn read(view: &View, path: PathBuf, host: &Host) -> Result<Export, CallError> {
         to: view.to,
         points: MAX_POINTS,
     };
-    let id = host.request_service(SERVICE, VALUES, &request.encode())?;
-    Ok(Export::Reading { id, request, path })
+    let asked = host.request_service(VALUES, &request)?;
+    Ok(Export::Reading {
+        asked,
+        request,
+        path,
+    })
 }
 
 /// Writes the file on a thread, since it can have a million values.
-fn write(answer: Vec<u8>, request: ValuesRequest, path: PathBuf, waker: Waker) -> Export {
+fn write(answer: Encoded<Values>, request: ValuesRequest, path: PathBuf, waker: Waker) -> Export {
     let (sender, result) = mpsc::channel();
     let target = path.clone();
     thread::spawn(move || {
@@ -148,11 +153,11 @@ impl Drop for Wake {
 }
 
 fn write_file(
-    answer: &[u8],
+    answer: &Encoded<Values>,
     request: &ValuesRequest,
     path: &Path,
 ) -> Result<(usize, bool), String> {
-    let values = Values::decode(answer).map_err(|error| error.to_string())?;
+    let values = answer.decode().map_err(|error| error.to_string())?;
     let rows = Rows::new(request, values).ok_or("the source has sent something else")?;
     fs::write(path, rows.csv(&TimeZone::system())).map_err(|error| error.to_string())?;
     Ok((rows.count(), rows.is_reduced()))

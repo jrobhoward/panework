@@ -23,8 +23,8 @@ fn harness(cluster: &TestCluster) -> Harness<Module> {
 
 /// What another module gets to know.
 fn state(test: &mut Harness<Module>) -> Cluster {
-    let id = test.request(SERVICE, STATE, b"");
-    Cluster::decode(&test.take_answer(id).unwrap().unwrap()).unwrap()
+    let id = test.request(STATE, &());
+    test.take_answer(id).unwrap().unwrap()
 }
 
 fn texts(test: &Harness<Module>) -> Vec<String> {
@@ -353,7 +353,7 @@ fn switchover____told_once____caller_gets_the_answer(
     let mut test = harness(&cluster);
     connected(&mut test);
 
-    let id = test.request(SERVICE, SWITCHOVER, b"alpha");
+    let id = test.request(SWITCHOVER, &"alpha".to_owned());
     let mut answer = None;
     test.wait_until(|test| {
         answer = answer.take().or_else(|| test.take_answer(id));
@@ -361,7 +361,7 @@ fn switchover____told_once____caller_gets_the_answer(
     });
 
     match (answer.unwrap(), expected) {
-        (Ok(answer), Ok(expected)) => assert_eq!(answer, expected.as_bytes()),
+        (Ok(answer), Ok(expected)) => assert_eq!(answer, expected),
         (Err(error), Err(expected)) => assert!(error.to_string().ends_with(expected), "{error}"),
         (answer, _) => panic!("{answer:?}"),
     }
@@ -380,7 +380,7 @@ fn switchover____no_connection_or_no_such_node____nothing_is_sent() {
     test.wait_until(|test| is_lost(&node(test, "alpha")));
 
     let answers = ["alpha", "delta"].map(|name| {
-        let id = test.request(SERVICE, SWITCHOVER, name.as_bytes());
+        let id = test.request(SWITCHOVER, &name.to_owned());
         test.take_answer(id).unwrap().unwrap_err().to_string()
     });
 

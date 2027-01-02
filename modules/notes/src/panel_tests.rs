@@ -4,6 +4,8 @@
 use panework::testing::{DialogChoice, DialogContent, Harness};
 use tempfile::TempDir;
 
+use notes_data::LIST;
+
 use super::*;
 
 const TAB: &str = "notes.note#1";
@@ -24,10 +26,8 @@ fn with_note(text: &str) -> Harness<Notes> {
 }
 
 fn texts(test: &mut Harness<Notes>) -> Vec<String> {
-    let notes = test.call("notes.store", "list", b"").unwrap();
-    let notes: Vec<serde_json::Value> = serde_json::from_slice(&notes).unwrap();
-    let texts = notes.iter().map(|note| note["text"].as_str().unwrap());
-    texts.map(str::to_owned).collect()
+    let notes = test.call(LIST, &()).unwrap().notes.into_iter();
+    notes.map(|note| note.text).collect()
 }
 
 /// The text of the newest note. A program that was never used before has an empty one already.

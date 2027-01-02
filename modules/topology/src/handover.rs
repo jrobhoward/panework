@@ -10,9 +10,12 @@ pub(crate) enum Handover {
     #[default]
     None,
     /// The user has not answered yet.
-    Asking { id: RequestId, plan: Plan },
+    Asking {
+        id: RequestId<Option<usize>>,
+        plan: Plan,
+    },
     /// The node has not answered yet.
-    Sent { id: RequestId, plan: Plan },
+    Sent { id: RequestId<String>, plan: Plan },
     /// The node has agreed, but no node says that it is the new primary.
     UnderWay(Plan),
     /// It did not work, or nobody knows. The reason is for the user.

@@ -42,7 +42,7 @@ fn write_file____values____replaces_the_file() {
         series: vec![Some(series)],
     };
 
-    let result = write_file(&values.encode(), &request(), &path);
+    let result = write_file(&Encoded::new(&values).unwrap(), &request(), &path);
 
     assert_eq!(result, Ok((1, false)));
     let text = fs::read_to_string(&path).unwrap();
@@ -54,9 +54,10 @@ fn write_file____values____replaces_the_file() {
 fn write_file____nonsense_or_no_place____fails_without_a_file() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("values.csv");
-    let values = Values { series: vec![None] }.encode();
+    let values = Encoded::new(&Values { series: vec![None] }).unwrap();
+    let nonsense = Encoded::from_bytes(b"nonsense".to_vec());
 
-    assert!(write_file(b"nonsense", &request(), &path).is_err());
+    assert!(write_file(&nonsense, &request(), &path).is_err());
     assert!(write_file(&values, &request(), &dir.path().join("no/such/place")).is_err());
 
     assert!(!path.exists());

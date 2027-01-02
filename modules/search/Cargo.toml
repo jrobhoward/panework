@@ -14,6 +14,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+notes-data = { path = "../../libs/notes-data", version = "0.1.0" }
 panework = { path = "../../crates/panework", version = "0.1.0", default-features = false, features = ["egui-035"] }
 rustbridge = "3.2"
 serde = { version = "1", features = ["derive"] }

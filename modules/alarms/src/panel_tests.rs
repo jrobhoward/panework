@@ -5,6 +5,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use historian_data::{ALARM_SERVICE, Message};
+use panework::ServiceError;
 use panework::testing::Harness;
 use rstest::rstest;
 
@@ -36,11 +38,11 @@ fn serve(test: &mut Harness<Alarms>, alarms: Vec<Alarm>) -> Rc<RefCell<Vec<Alarm
     let shared = Rc::clone(&alarms);
     test.serve(ALARM_SERVICE, move |method, request| {
         let mut alarms = shared.borrow_mut();
-        if method == ALARMS {
+        if method == ALARMS.name() {
             let alarms = alarms.clone();
-            return Ok(AlarmList { alarms }.encode());
+            return Ok(AlarmList { alarms }.encode().unwrap());
         }
-        assert_eq!(method, ACKNOWLEDGE);
+        assert_eq!(method, ACKNOWLEDGE.name());
         let name = String::from_utf8(request.to_vec()).unwrap();
         let alarm = alarms.iter_mut().find(|alarm| alarm.name == name);
         let Some(alarm) = alarm.filter(|alarm| alarm.state.is_new()) else {
@@ -150,17 +152,15 @@ fn click____answer_takes_its_time____button_can_not_be_used_again() {
     let list = AlarmList {
         alarms: vec![alarm("pressure", AlarmState::Active)],
     };
-    test.answer(request.id, Ok(list.encode()));
+    test.answer(&request, &list);
 
     test.panel(PANEL).click("Acknowledge");
     test.panel(PANEL).check_current();
     let requests = test.requests();
-    assert_eq!(
-        (requests.len(), &requests[0].request[..]),
-        (1, &b"pressure"[..])
-    );
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].read(ACKNOWLEDGE), "pressure");
     assert!(!test.panel(PANEL).widget("Acknowledge").enabled);
-    test.answer(requests[0].id, Ok(Vec::new()));
+    test.answer(&requests[0], &());
 
     assert!(test.panel(PANEL).widget("Acknowledge").enabled);
 }
@@ -186,13 +186,13 @@ fn panel____no_alarms_to_be_had____says_why_and_can_try_again() {
     test.panel(PANEL);
     assert!(test.panel(PANEL).shows("Waiting for the alarms…"));
     let request = test.requests().remove(0);
-    test.answer(request.id, Err(ServiceError::new("the node is away")));
+    test.refuse(&request, "the node is away");
 
     let text = "There are no alarms to show: the node is away.";
     assert!(test.panel(PANEL).shows(text));
     test.panel(PANEL).click("Try again");
     let request = test.requests().remove(0);
-    test.answer(request.id, Ok(b"nonsense".to_vec()));
+    test.answer(&request, &"nonsense".to_owned());
     assert!(
         test.panel(PANEL)
             .shows("There are no alarms to show: the data can't be read.")

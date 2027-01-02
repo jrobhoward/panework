@@ -32,8 +32,7 @@ impl Stage for Stand {
                 // As the other instance of this module does in the shell.
                 for request in self.test.requests() {
                     if request.method == "refuse" {
-                        let refusal = ServiceError::new("refused on purpose");
-                        self.test.answer(request.id, Err(refusal));
+                        self.test.refuse(&request, "refused on purpose");
                     }
                 }
             }

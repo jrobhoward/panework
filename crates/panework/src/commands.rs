@@ -57,8 +57,7 @@ impl Host {
             commands: commands.to_owned(),
         };
         let available = encode(&available).map_err(|_| CallError::Internal)?;
-        self.call_service(SERVICE, SET_AVAILABLE, &available)
-            .map(drop)
+        self.call_bytes(SERVICE, SET_AVAILABLE, available).map(drop)
     }
 }
 

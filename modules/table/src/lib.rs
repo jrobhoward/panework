@@ -15,13 +15,13 @@ use std::ops::Range;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use historian_data::{
-    FOLLOWS, Fetch, Message, MessageError, SERVICE, Time, VALUES, VIEW, Values, ValuesRequest,
-    View, follow, number,
+    FOLLOWS, Fetch, Message, MessageError, Time, VALUES, VIEW, Values, ValuesRequest, View, follow,
+    number,
 };
 use jiff::tz::TimeZone;
 use panework::egui::style::ScrollAnimation;
 use panework::egui::{Align, CentralPanel, Id, Label, Layout, Margin, Panel, RichText, Ui};
-use panework::{Host, RequestId, SelectionItem, ServiceError, StateError, UiModule, export_module};
+use panework::{Answer, Host, RequestId, SelectionItem, StateError, UiModule, export_module};
 
 use egui_table::{CellInfo, Column, HeaderCellInfo, HeaderRow, PrefetchInfo, TableDelegate};
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,7 @@ const ROW_HEIGHT: f32 = 20.0;
 struct Table {
     /// What is shown.
     shown: Option<Shown>,
-    fetch: Fetch<RequestId>,
+    fetch: Fetch<RequestId<Values>>,
     rows: Rows,
     /// The numbers of the rows that were drawn last, also of those of which only a part can be seen.
     drawn: Range<usize>,
@@ -108,7 +108,7 @@ impl UiModule for Table {
             points: MAX_ROWS,
         };
         if self.fetch.needs(&request) {
-            match host.request_service(SERVICE, VALUES, &request.encode()) {
+            match host.request_service(VALUES, &request) {
                 Ok(id) => self.fetch.asked(id, request),
                 Err(error) => {
                     self.fetch.failed(request);
@@ -150,14 +150,13 @@ impl UiModule for Table {
         }
     }
 
-    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
-        let Some(request) = self.fetch.answered(&id) else {
-            self.export.answered(id, answer, host);
+    fn answered(&mut self, answer: Answer, host: &Host) {
+        let found = self.fetch.answered(|asked| answer.to(*asked));
+        let Some((request, values)) = found else {
+            self.export.answered(&answer, host);
             return;
         };
-        let values = answer.map_err(|error| error.to_string());
-        let values =
-            values.and_then(|bytes| Values::decode(&bytes).map_err(|error| error.to_string()));
+        let values = values.map_err(|error| error.to_string());
         let rows = values.and_then(|values| {
             let rows = Rows::new(request, values);
             rows.ok_or_else(|| "the source has sent something else".to_owned())
@@ -201,7 +200,11 @@ impl UiModule for Table {
     }
 
     fn save_state(&mut self) -> Vec<u8> {
-        self.shown.as_ref().map(Shown::encode).unwrap_or_default()
+        let shown = self.shown.as_ref();
+        // Can't fail for this type. An empty result would leave the old state in place.
+        shown
+            .and_then(|shown| shown.encode().ok())
+            .unwrap_or_default()
     }
 
     fn restore_state(&mut self, state: &[u8]) -> Result<(), StateError> {

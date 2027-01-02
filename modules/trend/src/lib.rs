@@ -22,12 +22,11 @@ mod view;
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use historian_data::{FOLLOWS, Message, SERVICE, TAG, Time, VALUES, VIEW, Values, View};
+use historian_data::{FOLLOWS, Message, TAG, Time, VALUES, VIEW, View};
 use panework::egui::{CentralPanel, Label, ScrollArea, StrokeKind, Ui};
 use panework::status_line::NoticeLevel;
 use panework::{
-    DropZone, Host, RequestId, SelectionItem, ServiceError, StateError, UiModule, export_module,
-    markdown,
+    Answer, DropZone, Host, SelectionItem, StateError, UiModule, export_module, markdown,
 };
 
 use crate::chart::{Chart, MAX_LINES, Setup};
@@ -103,7 +102,7 @@ impl UiModule for Trend {
         if let Some(request) = chart.wanted(points)
             && chart.fetch.needs(&request)
         {
-            match host.request_service(SERVICE, VALUES, &request.encode()) {
+            match host.request_service(VALUES, &request) {
                 Ok(id) => chart.fetch.asked(id, request),
                 Err(error) => {
                     chart.fetch.failed(request);
@@ -148,14 +147,11 @@ impl UiModule for Trend {
         }
     }
 
-    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, _host: &Host) {
+    fn answered(&mut self, answer: Answer, _host: &Host) {
         for chart in self.charts.values_mut() {
-            if let Some(request) = chart.fetch.answered(&id) {
+            if let Some((request, values)) = chart.fetch.answered(|asked| answer.to(*asked)) {
                 let tags = request.tags.clone();
-                let values = answer.map_err(|error| error.to_string());
-                let values = values
-                    .and_then(|bytes| Values::decode(&bytes).map_err(|error| error.to_string()));
-                chart.show(tags, values);
+                chart.show(tags, values.map_err(|error| error.to_string()));
                 return;
             }
         }
@@ -220,7 +216,8 @@ impl Trend {
         let (view, follows) = (view(chart), chart.setup().follows);
         let mut items = vec![SelectionItem {
             kind: VIEW.to_owned(),
-            data: view.encode(),
+            // Can't fail for this type.
+            data: view.encode().unwrap_or_default(),
         }];
         if follows {
             items.push(SelectionItem {

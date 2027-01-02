@@ -8,12 +8,12 @@ use std::thread;
 use rstest::rstest;
 
 use crate::egui::{CentralPanel, Pos2, Rect, Ui, pos2};
-use crate::status_line::{NoticeLevel, was_cancelled};
+use crate::status_line::NoticeLevel;
 use crate::testing::testing_tests::failure;
 use crate::testing::{DialogChoice, DialogContent, Harness};
 use crate::{
-    CallError, DropZone, Host, Reply, RequestId, SaveError, SelectionItem, ServiceError,
-    StandardCommand, UiModule, dialogs,
+    Answer, CallError, DropZone, Host, Method, Reply, RequestId, SaveError, SelectionItem,
+    ServiceError, StandardCommand, UiModule,
 };
 
 const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 1,
@@ -28,6 +28,14 @@ const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0
         "context_menus": [{ "kind": "a.b", "command": "test.needy" }, { "kind": "a.b", "command": "test.ask" }],
         "panels": [{ "id": "test.main", "title": "Main" }, { "id": "test.copy", "title": "Copy", "many": true }] } }"#;
 const MAIN: &str = "test.main";
+/// A method of the module's service.
+const fn own(name: &'static str) -> Method<(), String> {
+    Method::new("test.store", name)
+}
+/// A method of another module.
+const fn peer(name: &'static str) -> Method<String, String> {
+    Method::new("peer.words", name)
+}
 /// Things can be dragged out of here.
 const SOURCE: Rect = Rect::from_min_max(Pos2::ZERO, pos2(100.0, 100.0));
 /// And in here.
@@ -37,8 +45,9 @@ const TARGET: Rect = Rect::from_min_max(pos2(200.0, 0.0), pos2(300.0, 100.0));
 struct Module {
     /// What has happened, one line for each.
     seen: Vec<String>,
-    dialog: Option<RequestId>,
-    task: Option<RequestId>,
+    dialog: Option<RequestId<Option<usize>>>,
+    task: Option<RequestId<bool>>,
+    words: Vec<RequestId<String>>,
     is_dragging: bool,
     is_modified: bool,
     /// A request that a thread works on.
@@ -98,14 +107,18 @@ impl UiModule for Module {
         }
     }
 
-    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
-        if self.dialog == Some(id) {
-            self.see(format!("{:?}", dialogs::chosen_button(answer)));
-        } else if self.task == Some(id) {
-            self.see(format!("cancelled: {:?}", was_cancelled(answer)));
-            host.end_task(id).unwrap();
-        } else {
-            self.see(format!("{answer:?}"));
+    fn answered(&mut self, answer: Answer, host: &Host) {
+        if let Some(button) = self.dialog.and_then(|dialog| answer.to(dialog)) {
+            self.see(format!("{button:?}"));
+        }
+        if let Some(task) = self.task
+            && let Some(was_cancelled) = answer.to(task)
+        {
+            self.see(format!("cancelled: {was_cancelled:?}"));
+            host.end_task(task).unwrap();
+        }
+        if let Some(words) = self.words.iter().find_map(|asked| answer.to(*asked)) {
+            self.see(format!("{words:?}"));
         }
     }
 
@@ -255,29 +268,29 @@ fn select____in_another_module____is_told_and_enables_commands() {
 fn call____own_service____answers_and_can_select() {
     let mut test = harness();
 
-    let answer = test.call("test.store", "list", b"");
+    let answer = test.call(own("list"), &());
 
-    assert_eq!(answer, Ok(b"list".to_vec()));
+    assert_eq!(answer, Ok("list".to_owned()));
     assert_eq!(test.selection(), [item("a.c")]);
     // It is not told about its own selection.
     assert_eq!(test.panel(MAIN).text(), "");
-    assert!(fails(|| drop(test.call("peer.words", "list", b""))));
+    assert!(fails(|| drop(test.call(peer("list"), &String::new()))));
 }
 
 #[test]
 fn request____answered_by_a_thread____arrives() {
     let mut test = harness();
 
-    let slow = test.request("test.store", "slow", b"");
-    let fast = test.request("test.store", "fast", b"");
-    assert_eq!(test.take_answer(fast), Some(Ok(b"fast".to_vec())));
+    let slow = test.request(own("slow"), &());
+    let fast = test.request(own("fast"), &());
+    assert_eq!(test.take_answer(fast), Some(Ok("fast".to_owned())));
 
     let mut answer = None;
     test.wait_until(|test| {
         answer = test.take_answer(slow);
         answer.is_some()
     });
-    assert_eq!(answer, Some(Ok(b"done".to_vec())));
+    assert_eq!(answer, Some(Ok("done".to_owned())));
 }
 
 #[test]
@@ -361,18 +374,20 @@ fn save____modified_panel____is_not_modified_any_more() {
 #[test]
 fn requests____without_a_stand_in____wait_for_the_test() {
     let mut test = harness();
-    let first = test.host.request_service("peer.words", "one", b"1");
-    let second = test.host.request_service("peer.words", "two", b"2");
+    for (name, words) in [("one", "1"), ("two", "2")] {
+        let asked = test.host.request_service(peer(name), &words.to_owned());
+        test.module.words.push(asked.unwrap());
+    }
     test.settle();
 
     let requests = test.requests();
-    test.answer(second.unwrap(), Ok(b"b".to_vec()));
-    test.answer(first.unwrap(), Err(ServiceError::new("no")));
+    test.answer(&requests[1], &"b".to_owned());
+    test.refuse(&requests[0], "no");
 
-    assert_eq!(requests[1].method, "two");
-    assert_eq!(requests[1].request, b"2");
+    assert_eq!(requests[1].read(peer("two")), "2");
+    assert!(fails(|| drop(requests[1].read(peer("one")))));
     let shown = test.panel(MAIN).text();
-    assert_eq!(shown, "Ok([98])\nErr(ServiceError(\"no\"))");
+    assert_eq!(shown, "Ok(\"b\")\nErr(ServiceError(\"no\"))");
     assert!(test.requests().is_empty());
 }
 

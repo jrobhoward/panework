@@ -1,6 +1,7 @@
 //! The panel, without the shell and without a source.
 #![allow(non_snake_case)]
 
+use historian_data::{Message, SERVICE};
 use panework::egui::{Key, Modifiers, pos2};
 use panework::testing::{Harness, TestPanel};
 
@@ -12,7 +13,7 @@ fn harness() -> Harness<Tags> {
     Harness::new(include_str!("../module.json"))
 }
 
-fn tags() -> Vec<u8> {
+fn tags() -> TagList {
     let tags = [
         ("Line 1/Boiler/Pressure", "bar", "Pressure in the boiler"),
         ("Line 1/Boiler/Temperature", "°C", ""),
@@ -23,14 +24,14 @@ fn tags() -> Vec<u8> {
         unit: unit.to_owned(),
         description: description.to_owned(),
     });
-    TagList { tags: tags.into() }.encode()
+    TagList { tags: tags.into() }
 }
 
 fn with_tags() -> Harness<Tags> {
     let mut test = harness();
     test.serve(SERVICE, |method, _| {
-        assert_eq!(method, TAGS);
-        Ok(tags())
+        assert_eq!(method, TAGS.name());
+        Ok(tags().encode().unwrap())
     });
     test
 }
@@ -54,7 +55,7 @@ fn panel____tags_come_later____says_that_it_waits() {
     assert!(test.panel(PANEL).shows("Waiting for the tags…"));
 
     let request = test.requests().remove(0);
-    test.answer(request.id, Ok(tags()));
+    test.answer(&request, &tags());
 
     let panel = test.panel(PANEL);
     assert!(panel.shows("Pressure") && panel.shows("3 tags"));
@@ -66,7 +67,7 @@ fn panel____no_tags_to_be_had____asks_again_only_for_the_user() {
     let mut test = harness();
     test.panel(PANEL);
     let request = test.requests().remove(0);
-    test.answer(request.id, Err(ServiceError::new("the database is away")));
+    test.refuse(&request, "the database is away");
     let mut panel = test.panel(PANEL);
     assert!(panel.shows("There are no tags: the database is away."));
     panel.hover_at(pos2(10.0, 10.0));
@@ -85,8 +86,8 @@ fn service_changed____while_asking____takes_only_the_new_answer() {
     let requests = test.requests();
     assert_eq!(requests.len(), 2);
 
-    test.answer(requests[1].id, Ok(tags()));
-    test.answer(requests[0].id, Ok(TagList::default().encode()));
+    test.answer(&requests[1], &tags());
+    test.answer(&requests[0], &TagList::default());
 
     assert!(test.panel(PANEL).shows("3 tags"));
 }

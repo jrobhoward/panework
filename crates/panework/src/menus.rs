@@ -2,7 +2,7 @@
 
 use pw_abi::menus::{SERVICE, SHOW};
 
-use crate::{CallError, Host};
+use crate::{CallError, Host, Method};
 
 /// The menu for what is selected. The manifest has to list `shell.menus`, version `^1`, in `requires`.
 impl Host {
@@ -24,6 +24,6 @@ impl Host {
     /// the module's `requires`. Returns [`CallError::ProviderFailed`] if the user has not clicked in the panel in this
     /// frame.
     pub fn show_context_menu(&self) -> Result<(), CallError> {
-        self.call_service(SERVICE, SHOW, b"").map(drop)
+        self.call_service(Method::<(), ()>::new(SERVICE, SHOW), &())
     }
 }

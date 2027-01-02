@@ -95,7 +95,7 @@ fn page() -> TagPage {
         tag("Tank/Pressure", "", ""),
     ];
     assert_eq!(
-        page.hear(1, &Ok(TagList { tags }.encode())),
+        page.hear(1, &Ok(TagList { tags }.encode().unwrap())),
         Some(Outcome::Nothing)
     );
     assert!(!page.needs_tags());

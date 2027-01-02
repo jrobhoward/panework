@@ -14,16 +14,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::thread;
 use std::time::Instant;
 
-use historian_data::{
-    ACKNOWLEDGE, ALARM_SERVICE, ALARMS, Alarm, AlarmList, AlarmState, Message, Time,
-};
+use historian_data::{ACKNOWLEDGE, ALARMS, Alarm, AlarmList, AlarmState, Time};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use panework::egui::{
     Align, Button, CentralPanel, Color32, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2,
 };
 use panework::status_line::NoticeLevel;
-use panework::{Host, RequestId, ServiceError, UiModule, export_module};
+use panework::{Answer, Host, RequestId, UiModule, export_module};
 
 use crate::raised::{Due, Raised};
 
@@ -37,7 +35,7 @@ const DOT: f32 = 4.0;
 struct Alarms {
     alarms: Loading,
     /// The names of those that are being acknowledged.
-    asked: BTreeMap<String, RequestId>,
+    asked: BTreeMap<String, RequestId<()>>,
     /// Why the last one was not acknowledged.
     problem: Option<String>,
     /// Whether the alarms could be in another order than the one of their urgency.
@@ -57,7 +55,7 @@ enum Loading {
     #[default]
     Wanted,
     /// The ones from before are shown meanwhile.
-    Asked(RequestId, Vec<Alarm>),
+    Asked(RequestId<AlarmList>, Vec<Alarm>),
     Here(Vec<Alarm>),
     /// They have changed. These are the ones from before.
     Old(Vec<Alarm>),
@@ -94,19 +92,16 @@ impl UiModule for Alarms {
         }
     }
 
-    fn answered(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>, host: &Host) {
+    fn answered(&mut self, answer: Answer, host: &Host) {
         if let Loading::Asked(asked, before) = &self.alarms
-            && *asked == id
+            && let Some(list) = answer.to(*asked)
         {
-            let alarms = answer.map_err(|error| error.to_string());
-            let list = alarms
-                .and_then(|bytes| AlarmList::decode(&bytes).map_err(|error| error.to_string()));
             self.alarms = match list {
                 Ok(list) => {
                     self.is_unsorted = true;
                     Loading::Here(in_order_of(before, list.alarms))
                 }
-                Err(reason) => Loading::Failed(reason),
+                Err(error) => Loading::Failed(error.to_string()),
             };
             if let Loading::Here(alarms) = &self.alarms {
                 self.raised.hear(alarms);
@@ -115,10 +110,11 @@ impl UiModule for Alarms {
             self.tell(host);
             return;
         }
-        let name = self.asked.iter().find(|(_, asked)| **asked == id);
-        if let Some(name) = name.map(|(name, _)| name.clone()) {
+        let mut asked = self.asked.iter();
+        let found = asked.find_map(|(name, asked)| Some((name.clone(), answer.to(*asked)?)));
+        if let Some((name, result)) = found {
             self.asked.remove(&name);
-            let error = answer.err();
+            let error = result.err();
             self.problem = error.map(|error| format!("{name} was not acknowledged: {error}."));
         }
     }
@@ -143,7 +139,7 @@ impl Alarms {
             Loading::Old(alarms) => std::mem::take(alarms),
             _ => return,
         };
-        self.alarms = match host.request_service(ALARM_SERVICE, ALARMS, b"") {
+        self.alarms = match host.request_service(ALARMS, &()) {
             Ok(id) => Loading::Asked(id, before),
             Err(error) => Loading::Failed(error.to_string()),
         };
@@ -238,7 +234,7 @@ impl Alarms {
             }
         });
         if let Some(name) = wanted {
-            let sent = host.request_service(ALARM_SERVICE, ACKNOWLEDGE, name.as_bytes());
+            let sent = host.request_service(ACKNOWLEDGE, &name);
             self.problem = match sent {
                 Ok(id) => {
                     self.asked.insert(name, id);

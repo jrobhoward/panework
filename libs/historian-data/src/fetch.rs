@@ -23,7 +23,7 @@ impl<Id> Default for Fetch<Id> {
     }
 }
 
-impl<Id: PartialEq> Fetch<Id> {
+impl<Id> Fetch<Id> {
     /// Whether to ask for these values now. If so, call [`Fetch::asked`] next.
     #[must_use]
     pub fn needs(&self, wanted: &ValuesRequest) -> bool {
@@ -41,10 +41,15 @@ impl<Id: PartialEq> Fetch<Id> {
         self.answered = Some(request);
     }
 
-    /// Notes an answer, or an error, and returns what was asked for. `None` if it is not the answer to the last request.
-    pub fn answered(&mut self, id: &Id) -> Option<&ValuesRequest> {
-        let (_, request) = self.asked.take_if(|(asked, _)| asked == id)?;
-        Some(self.answered.insert(request))
+    /// Notes an answer, and returns it with what was asked for. `answer` gets the ID of the last request, and returns
+    /// `None` if it has the answer to another one. An error is an answer too.
+    pub fn answered<A>(
+        &mut self,
+        answer: impl FnOnce(&Id) -> Option<A>,
+    ) -> Option<(&ValuesRequest, A)> {
+        let answer = answer(&self.asked.as_ref()?.0)?;
+        let (_, request) = self.asked.take()?;
+        Some((self.answered.insert(request), answer))
     }
 
     /// Whether an answer is on its way.

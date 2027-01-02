@@ -53,7 +53,7 @@ pub(crate) fn cluster() -> Cluster {
 fn decode____encoded____is_the_same() {
     let cluster = cluster();
 
-    let decoded = Cluster::decode(&cluster.encode());
+    let decoded = Cluster::decode(&cluster.encode().unwrap());
 
     assert_eq!(decoded, Ok(cluster));
 }
@@ -69,7 +69,7 @@ fn encode____small_cluster____has_pinned_bytes() {
         since: 1,
     };
 
-    let bytes = cluster.encode();
+    let bytes = cluster.encode().unwrap();
 
     let expected: &[u8] =
         b"\x00\x01\x05alpha\x01\x01\x0b127.0.0.1:1\x02\x01x\x02\x00\x01\x01\x00\x01\
@@ -106,14 +106,14 @@ fn decode____broken_promise____says_which(
     let mut cluster = cluster();
     break_it(&mut cluster);
 
-    let decoded = Cluster::decode(&cluster.encode());
+    let decoded = Cluster::decode(&cluster.encode().unwrap());
 
     assert_eq!(decoded, Err(MessageError::Invalid(reason)));
 }
 
 #[test]
 fn decode____more_than_one_message____is_refused() {
-    let mut bytes = cluster().encode();
+    let mut bytes = cluster().encode().unwrap();
     bytes.push(0);
 
     assert_eq!(Cluster::decode(&bytes), Err(MessageError::Unreadable));

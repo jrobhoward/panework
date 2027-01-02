@@ -30,10 +30,11 @@
 //!
 //! Never build a module with `panic = "abort"`: a panic would then end the whole shell.
 
+mod answer;
 #[cfg(feature = "wgpu")]
 mod canvas;
 pub mod commands;
-pub mod dialogs;
+mod dialogs;
 mod drag;
 mod error;
 mod host;
@@ -63,6 +64,7 @@ compile_error!(
 #[cfg(not(any(feature = "egui-035", feature = "egui-038")))]
 compile_error!("turn on the feature of one egui version");
 
+pub use answer::{Answer, RequestId};
 #[cfg(feature = "wgpu")]
 pub use canvas::Canvas;
 pub use commands::StandardCommand;
@@ -72,9 +74,10 @@ pub use egui_035 as egui;
 #[cfg(all(feature = "egui-038", not(feature = "egui-035")))]
 pub use egui_038 as egui;
 pub use error::{CallError, SaveError, ServiceError, StateError};
-pub use host::{Host, RequestId};
+pub use host::Host;
 pub use plugin::ModulePlugin;
 pub use pw_abi::message::{SelectionItem, kind};
+pub use pw_service::{Encoded, Message, MessageError, Method};
 pub use reply::Reply;
 pub use waker::Waker;
 #[cfg(feature = "wgpu")]
@@ -140,12 +143,9 @@ pub trait UiModule: 'static {
         reply.send(self.service(service, method, request, host));
     }
 
-    /// The answer to a request that this module made with [`Host::request_service`]. It is an error if the
-    /// service refused the request, or if its module failed. By default, nothing happens.
-    ///
-    /// The answers of the shell's dialogs and tasks come here too. The modules [`dialogs`] and [`status_line`] read
-    /// them.
-    fn answered(&mut self, _id: RequestId, _answer: Result<Vec<u8>, ServiceError>, _host: &Host) {}
+    /// The answer to a request that this module made with [`Host::request_service`], or to one of the shell's dialogs
+    /// and tasks. See [`Answer`]. By default, nothing happens.
+    fn answered(&mut self, _answer: Answer, _host: &Host) {}
 
     /// Something in this module has called [`Waker::wake`], for example a thread that is done. This
     /// comes even if none of the module's panels can be seen. By default, nothing happens.

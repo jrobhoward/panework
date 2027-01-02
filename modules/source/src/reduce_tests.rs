@@ -95,6 +95,6 @@ proptest! {
             prop_assert_eq!(high.to_bits(), series.high[index].to_bits());
         }
         let values = Values { series: vec![Some(series)] };
-        prop_assert!(Values::decode(&values.encode()).is_ok());
+        prop_assert!(Values::decode(&values.encode().unwrap()).is_ok());
     }
 }

@@ -45,7 +45,7 @@ use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pw_abi::message::{Answer, AnswerResult, Request, Selection};
+use pw_abi::message::{self, AnswerResult, Request, Selection};
 use pw_abi::{ABI_VERSION, encode};
 use pw_manifest::{ModuleManifest, resolve};
 pub use pw_rules::{Dialog, DialogChoice, DialogContent, Notice, Task};
@@ -55,7 +55,10 @@ use self::panel::View;
 pub use self::panel::{Dragged, TestPanel};
 pub use self::screen::Widget;
 use self::shell::{MODULE, OTHERS, Shell};
-use crate::{Host, Reply, RequestId, SelectionItem, ServiceError, StateError, UiModule};
+use crate::{
+    Answer, Host, Message, Method, Reply, RequestId, SelectionItem, ServiceError, StateError,
+    UiModule,
+};
 
 /// The time between two frames, in seconds.
 const FRAME: f64 = 1.0 / 60.0;
@@ -79,18 +82,33 @@ pub struct Harness<M> {
     time: f64,
 }
 
-/// A request of the module to a service that nobody has answered yet.
+/// A request of the module to a service that nobody has answered yet. See [`Harness::requests`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PendingRequest {
-    /// For [`Harness::answer`].
-    pub id: RequestId,
     /// Name of the service.
     pub service: String,
     /// Name of the method.
     pub method: String,
-    /// The request.
-    pub request: Vec<u8>,
+    number: u64,
+    request: Vec<u8>,
+}
+
+impl PendingRequest {
+    /// What the module asks for.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the request is for another method, or if the service could not read it.
+    #[must_use]
+    pub fn read<Q: Message, A>(&self, method: Method<Q, A>) -> Q {
+        assert_eq!(
+            (self.service.as_str(), self.method.as_str()),
+            (method.service(), method.name()),
+            "the request is for another method"
+        );
+        Q::decode(&self.request).expect("the service could not read the request")
+    }
 }
 
 impl<M> fmt::Debug for Harness<M> {
@@ -251,26 +269,42 @@ impl<M: UiModule> Harness<M> {
         let requests = unanswered
             .iter()
             .map(|Request { id, call }| PendingRequest {
-                id: RequestId(*id),
                 service: call.service.clone(),
                 method: call.method.clone(),
+                number: *id,
                 request: call.payload.clone(),
             });
         requests.collect()
     }
 
-    /// Answers one of the [`Harness::requests`].
+    /// Answers one of the [`Harness::requests`]. A text instead of what the module expects is an answer that it can't
+    /// read.
     ///
     /// # Panics
     ///
     /// Panics if it has an answer already.
-    pub fn answer(&mut self, id: RequestId, answer: Result<Vec<u8>, ServiceError>) {
+    pub fn answer<A: Message>(&mut self, request: &PendingRequest, answer: &A) {
+        let answer = answer.encode().expect("this can't be an answer");
+        self.finish(request, Ok(answer));
+    }
+
+    /// Refuses one of the [`Harness::requests`], for this reason.
+    ///
+    /// # Panics
+    ///
+    /// Panics if it has an answer already.
+    pub fn refuse(&mut self, request: &PendingRequest, reason: &str) {
+        self.finish(request, Err(ServiceError::new(reason)));
+    }
+
+    fn finish(&mut self, request: &PendingRequest, answer: Result<Vec<u8>, ServiceError>) {
         let mut unanswered = self.shell.unanswered.borrow_mut();
-        let index = unanswered.iter().position(|request| request.id == id.0);
+        let mut waiting = unanswered.iter();
+        let index = waiting.position(|waiting| waiting.id == request.number);
         let index = index.expect("this request does not wait for an answer");
         unanswered.remove(index);
         drop(unanswered);
-        self.shell.finish(id.0, answer);
+        self.shell.finish(request.number, answer);
         self.settle();
     }
 
@@ -320,21 +354,22 @@ impl<M: UiModule> Harness<M> {
     ///
     /// # Errors
     ///
-    /// Returns the error of the module.
+    /// Returns the error of the module, or that its answer can't be read.
     ///
     /// # Panics
     ///
     /// Panics if the service is not in the manifest's `provides`.
-    pub fn call(
+    pub fn call<Q: Message, A: Message>(
         &mut self,
-        service: &str,
-        method: &str,
-        request: &[u8],
-    ) -> Result<Vec<u8>, ServiceError> {
-        self.check_provides(service);
-        let answer = self.module.service(service, method, request, &self.host);
+        method: Method<Q, A>,
+        request: &Q,
+    ) -> Result<A, ServiceError> {
+        self.check_provides(method.service());
+        let request = request.encode().expect("this can't be a request");
+        let (service, method) = (method.service(), method.name());
+        let answer = self.module.service(service, method, &request, &self.host);
         self.after_call();
-        answer
+        A::decode(&answer?).map_err(ServiceError::new)
     }
 
     /// Makes a request to a service of the module, which can answer later. The answer is in
@@ -343,22 +378,24 @@ impl<M: UiModule> Harness<M> {
     /// # Panics
     ///
     /// Panics if the service is not in the manifest's `provides`.
-    pub fn request(&mut self, service: &str, method: &str, request: &[u8]) -> RequestId {
-        self.check_provides(service);
+    pub fn request<Q: Message, A>(&mut self, method: Method<Q, A>, request: &Q) -> RequestId<A> {
+        self.check_provides(method.service());
+        let request = request.encode().expect("this can't be a request");
         let requests = &self.shell.requests;
         let id = requests.add(OTHERS, Provider::Module(MODULE));
         let id = id.expect("there are too many requests without an answer");
         let reply = Reply::new(self.host.clone(), id);
+        let (service, method) = (method.service(), method.name());
         self.module
-            .request(service, method, request, reply, &self.host);
+            .request(service, method, &request, reply, &self.host);
         self.after_call();
-        RequestId(id)
+        RequestId::new(id)
     }
 
     /// The answer to a [`Harness::request`], once. `None` if there is none yet.
-    pub fn take_answer(&mut self, id: RequestId) -> Option<Result<Vec<u8>, ServiceError>> {
-        let answer = self.shell.given.borrow_mut().remove(&id.0);
-        answer.map(into_result)
+    pub fn take_answer<A: Message>(&mut self, id: RequestId<A>) -> Option<Result<A, ServiceError>> {
+        let answer = self.shell.given.borrow_mut().remove(&id.number)?;
+        Answer::new(id.number, into_result(answer)).to(id)
     }
 
     /// The services of the module that it has said would answer differently, since the last call.
@@ -568,10 +605,10 @@ impl<M: UiModule> Harness<M> {
             has_told = true;
         }
         self.shell.ask_later();
-        for (caller, Answer { id, result }) in self.shell.requests.take_answers() {
+        for (caller, message::Answer { id, result }) in self.shell.requests.take_answers() {
             if caller == MODULE {
                 let answer = into_result(result);
-                self.module.answered(RequestId(id), answer, &self.host);
+                self.module.answered(Answer::new(id, answer), &self.host);
             } else {
                 self.shell.given.borrow_mut().insert(id, result);
             }
