@@ -32,7 +32,7 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 | | Close | Ctrl+F4 | Yes |
 | | Exit, on macOS Quit | Ctrl+Q | Yes |
 | Edit | Undo, Redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Yes |
-| | Cut, Copy, Paste, Select all | Ctrl+X, C, V, A | Only the keys work |
+| | Cut, Copy, Paste, Select all | Ctrl+X, C, V, A | Yes |
 | | Find | Ctrl+F | Yes |
 | View | The panels, and Properties | | Yes |
 | | Layouts, Minimize, Reset layout | | Yes |
@@ -79,7 +79,7 @@ A right click, Shift+F10 or the Menu key open it.
 - At most about ten entries, and no submenus.
 - **Nothing is only there.** Each of its commands is also in the menu bar, since this menu is easy to miss.
 - Everything that can be selected has one. Today that is so in `notes`, `tags` and `trend`.
-- Text fields have one too, with Cut, Copy, Paste and Select all. Missing today.
+- Text fields have one too, with Cut, Copy, Paste and Select all. The shell shows it, so modules need nothing for it.
 
 ## Telling the user something
 

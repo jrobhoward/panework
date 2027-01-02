@@ -443,6 +443,12 @@ closed the dialog without a choice.
 - The menu closes if something else is selected, since its commands would be for that. It also closes if the module of
   the panel fails.
 
+Text fields have a menu of the shell too, with Cut, Copy, Paste and Select all. It opens after a right click if the
+pointer shows that there is text, and the cursor is in a text field afterwards. The same is in the menu Edit. The shell
+gives the panel the keyboard back, and then sends it the events that the keys would cause. Cut, Paste and Select all are
+disabled if the cursor is in no text field. Copy is not, since a text that can't be changed can be selected too, and the
+shell does not know that.
+
 ### 5.7 Menus and commands without the mouse
 
 - F10 opens the first menu, and closes it again. Left and Right lead to the next menu, Down and Up through its items, and
@@ -1223,7 +1229,8 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
       winit's own menu probably ends the program without asking, so that has to be tried there.
 - [x] `File/Close` with Ctrl+F4, or Cmd+W on macOS, for the tab that was clicked or used last. The keyboard goes on in
       the tab that shows there now.
-- [ ] `Edit` with Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same entries.
+- [x] `Edit` with Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same entries.
+      Modules need nothing for it. But only those that are built again keep the selection when the button is pressed.
 - [ ] `File/New` as a submenu. `notes` and `trend` move their entries there.
 - [ ] `View` with Larger, Smaller, Normal size and Full screen (F11).
 - [ ] `Help/Keyboard shortcuts`: a list of all of them, from the shell and the modules.

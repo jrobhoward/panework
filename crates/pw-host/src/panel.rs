@@ -6,7 +6,7 @@ use std::{fmt, mem};
 use egui::emath::GuiRounding as _;
 use egui::output::IMEOutput;
 use egui::{
-    Context, CursorIcon, Event, EventFilter, Id, Mesh, OpenUrl, Rect, RichText, Sense, Shape,
+    Context, CursorIcon, Event, EventFilter, Id, Mesh, OpenUrl, Pos2, Rect, RichText, Sense, Shape,
     TextureId, Ui, UiBuilder, Vec2, pos2,
 };
 use pw_abi::message::Drag;
@@ -35,6 +35,10 @@ pub struct Panel {
     /// How many frames the module has drawn.
     frames: u64,
     times: FrameTimes,
+    /// Whether the cursor was in a text field when the panel had the keyboard focus last.
+    has_text_field: bool,
+    /// Where the user wants a menu for a text field.
+    text_menu: Option<Pos2>,
     error: Option<HostError>,
 }
 
@@ -89,6 +93,8 @@ impl Panel {
             unused: Vec::new(),
             frames: 0,
             times: FrameTimes::default(),
+            has_text_field: false,
+            text_menu: None,
             error: None,
         }
     }
@@ -117,6 +123,19 @@ impl Panel {
     #[must_use]
     pub fn rect(&self) -> Option<Rect> {
         self.drawn.as_ref().map(|drawn| drawn.rect)
+    }
+
+    /// Whether the cursor is in a text field of the panel. It is still there if something else has the keyboard focus.
+    #[must_use]
+    pub fn has_text_field(&self) -> bool {
+        self.has_text_field
+    }
+
+    /// The place in the window where the user has clicked with the secondary button, if that was in a text field and the
+    /// cursor is in there. The user wants to copy or paste then. Each click is returned once.
+    #[must_use]
+    pub fn take_text_menu(&mut self) -> Option<Pos2> {
+        self.text_menu.take()
     }
 
     /// Gives the panel the keyboard focus. It has to be shown in this frame or the next one.
@@ -199,6 +218,14 @@ impl Panel {
             }
             if let (Some(drags), Some(pos), Some(drawn)) = (drags, drag_pos, &self.drawn) {
                 drags.report(&self.panel_id, pos, drawn.accepts);
+            }
+            // The click has moved the cursor to another field already, or out of the one where it was.
+            if response.secondary_clicked()
+                && let Some(drawn) = &self.drawn
+                && drawn.cursor == CursorIcon::Text
+                && drawn.ime.is_some()
+            {
+                self.text_menu = response.interact_pointer_pos();
             }
         }
 
@@ -297,6 +324,9 @@ impl Panel {
         let mut drawn = self.prepare(ctx, rect, frame_nr, redraws, input, frame)?;
         drawn.drag = drag;
         drawn.accepts = accepts;
+        if drawn.input.focused {
+            self.has_text_field = drawn.ime.is_some();
+        }
         self.drawn = Some(drawn);
         let elapsed = start.elapsed();
         self.times.add(elapsed);

@@ -13,6 +13,7 @@ use crate::options;
 use crate::properties;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
+use crate::text_command::TextCommand;
 
 /// Width of the search, in points.
 const WIDTH: f32 = 420.0;
@@ -71,6 +72,10 @@ impl CommandSearch {
         for standard in Standard::ALL {
             let [menu, title] = standard.path();
             add(title, menu.to_owned(), Action::Standard(standard));
+        }
+        for command in TextCommand::ALL {
+            let [menu, title] = command.path();
+            add(title, menu.to_owned(), Action::Text(command));
         }
         for manifest in catalogue.manifests() {
             let contributes = &manifest.contributes;

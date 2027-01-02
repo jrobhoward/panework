@@ -7,7 +7,10 @@ use pw_host::Catalogue;
 use crate::properties;
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
+use crate::text_command::TextCommand;
 
+/// The menu with what can be done in text.
+const EDIT: &str = "Edit";
 /// The menu that lists all panels that exist once, along with what modules add to it.
 pub(crate) const VIEW: &str = "View";
 /// The item that closes the tab that is used, and its menu.
@@ -42,6 +45,8 @@ pub(crate) enum Action {
     ShowPanel(String),
     /// For the panel that the user works in.
     Standard(Standard),
+    /// For the text field that the user works in.
+    Text(TextCommand),
     /// Opens the first menu, for use with the keyboard.
     OpenMenus,
     /// Opens the menu for what is selected in the panel that the user works in.
@@ -132,11 +137,18 @@ impl Menus {
     pub(crate) fn new(catalogue: &Catalogue) -> Self {
         let mut items = Vec::new();
         for standard in Standard::ALL {
+            if standard == Standard::Find {
+                separate(&mut items, EDIT);
+                for command in TextCommand::ALL {
+                    insert(&mut items, &command.path(), Action::Text(command));
+                }
+                separate(&mut items, EDIT);
+            }
             insert(&mut items, &standard.path(), Action::Standard(standard));
         }
         insert(&mut items, &CLOSE, Action::CloseTab);
         insert(&mut items, &["Help", "Find command…"], Action::FindCommand);
-        for menu in ["File", "Edit", "Help"] {
+        for menu in ["File", EDIT, "Help"] {
             separate(&mut items, menu);
         }
         for manifest in catalogue.manifests() {
@@ -172,7 +184,7 @@ impl Menus {
         // The usual order. The others go between, in the order the modules were found.
         items.sort_by_key(|item| match item.title.as_str() {
             "File" => 0,
-            "Edit" => 1,
+            EDIT => 1,
             VIEW => 2,
             "Help" => 4,
             _ => 3,

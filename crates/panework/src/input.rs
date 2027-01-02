@@ -1,8 +1,8 @@
 use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_unit};
 
 use crate::egui::{
-    Event, ImeEvent, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, Theme,
-    ViewportId,
+    Context, Event, ImeEvent, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect,
+    TextEdit, Theme, ViewportId,
 };
 use crate::version;
 
@@ -44,6 +44,28 @@ impl InputState {
         viewport.native_pixels_per_point = Some(input.pixels_per_point);
         raw_input
     }
+}
+
+/// Takes out presses of the secondary button in a text field where something is selected. egui would put the cursor there,
+/// and forget the selection. But the user wants to copy it: the shell opens a menu for that.
+pub(crate) fn keep_selection(ctx: &Context, events: &mut Vec<Event>) {
+    let Some(id) = ctx.memory(|memory| memory.focused()) else {
+        return;
+    };
+    let selected = TextEdit::load_state(ctx, id).and_then(|field| field.cursor.char_range());
+    if selected.is_none_or(|range| range.is_empty()) {
+        return;
+    }
+    let Some(field) = ctx.read_response(id) else {
+        return;
+    };
+    events.retain(|event| {
+        !matches!(
+            event,
+            Event::PointerButton { pos, button: PointerButton::Secondary, pressed: true, .. }
+                if field.interact_rect.contains(*pos)
+        )
+    });
 }
 
 /// Returns `None` for values this version doesn't know.

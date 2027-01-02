@@ -3,7 +3,7 @@ use std::sync::Arc;
 use pw_abi::{FrameIn, FrameOut};
 
 use crate::egui::{Context, FontData, FontDefinitions, FontFamily, FullOutput, Ui};
-use crate::input::InputState;
+use crate::input::{InputState, keep_selection};
 use crate::output;
 
 const ROBOTO: &str = "Roboto";
@@ -35,7 +35,8 @@ impl PanelContext {
 
     /// The first half of [`PanelContext::run`]. Tests look at the result.
     pub(crate) fn draw(&mut self, input: FrameIn, draw: impl FnMut(&mut Ui)) -> FullOutput {
-        let raw_input = self.input.raw_input(input);
+        let mut raw_input = self.input.raw_input(input);
+        keep_selection(&self.ctx, &mut raw_input.events);
         self.ctx.run_ui(raw_input, draw)
     }
 

@@ -6,14 +6,16 @@ use pw_host::ContextMenu;
 
 use crate::menu::{Action, Commands, Content, Item, MenuOutput, show_items};
 use crate::properties;
+use crate::text_command::TextCommand;
 
-/// The menu for what is selected, while it is shown. Modules ask for it, and the shell draws it above all panels.
+/// The menu for what is selected, or for a text field, while it is shown. Modules ask for the first, and the shell draws
+/// both above all panels.
 ///
 /// It takes the keyboard from the panel. The arrow keys then lead through its items, which egui does.
 #[derive(Debug)]
 pub(crate) struct SelectionMenu {
-    /// The one of the menu from the modules.
-    id: u64,
+    /// The one of the menu from the modules. `None` for a text field.
+    id: Option<u64>,
     items: Vec<Item>,
     /// The corner where it begins, unless there is no room.
     place: Pos2,
@@ -44,7 +46,7 @@ impl SelectionMenu {
             });
         }
         Self {
-            id: menu.id,
+            id: Some(menu.id),
             items,
             place,
             was_shown: false,
@@ -52,7 +54,26 @@ impl SelectionMenu {
         }
     }
 
-    pub(crate) fn id(&self) -> u64 {
+    /// For the text field that the user works in.
+    pub(crate) fn for_text(place: Pos2) -> Self {
+        let items = TextCommand::ALL.map(|command| {
+            let [_, title] = command.path();
+            Item {
+                title: title.to_owned(),
+                content: Content::Action(Action::Text(command)),
+            }
+        });
+        Self {
+            id: None,
+            items: items.into(),
+            place,
+            was_shown: false,
+            stops: Vec::new(),
+        }
+    }
+
+    /// The ID of the menu from the modules. `None` for a text field.
+    pub(crate) fn id(&self) -> Option<u64> {
         self.id
     }
 

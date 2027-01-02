@@ -83,6 +83,11 @@ impl Options {
         &self.created
     }
 
+    /// The same, for changes.
+    pub(crate) fn created_mut(&mut self) -> &mut HashMap<String, Result<Panel, HostError>> {
+        &mut self.created
+    }
+
     pub(crate) fn is_open(&self) -> bool {
         self.is_open
     }

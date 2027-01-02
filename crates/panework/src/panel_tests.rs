@@ -1,8 +1,8 @@
 #![allow(non_snake_case)]
 
-use pw_abi::{CANVAS_BIT, UiEvent, cursor, modifier};
+use pw_abi::{CANVAS_BIT, UiEvent, button, cursor, modifier};
 
-use crate::egui::{CentralPanel, FontId, Key, TextureId, vec2};
+use crate::egui::{CentralPanel, FontId, Key, Rect, TextEdit, TextureId, pos2, vec2};
 
 use super::*;
 
@@ -163,4 +163,49 @@ fn run____unknown_button_and_key____are_ignored() {
     });
 
     assert_eq!(received, 0);
+}
+
+/// Selects the text of a field, presses the secondary button at a place, and returns the text that is copied then.
+fn copied_after_press(pos: [f32; 2]) -> Option<String> {
+    let mut panel = PanelContext::new();
+    let mut text = "Hello".to_owned();
+    let mut frame = |events| {
+        panel.run(input(events), |ui| {
+            let place = Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 40.0));
+            let field = ui.put(place, TextEdit::multiline(&mut text));
+            field.request_focus();
+        })
+    };
+    let press = |button, pressed| UiEvent::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: 0,
+    };
+    let select_all = UiEvent::Key {
+        key: "A".to_owned(),
+        pressed: true,
+        repeat: false,
+        modifiers: modifier::COMMAND,
+    };
+    frame(vec![]);
+    frame(vec![select_all]);
+    frame(vec![UiEvent::PointerMoved(pos)]);
+    frame(vec![press(button::SECONDARY, true)]);
+    frame(vec![press(button::SECONDARY, false)]);
+    let copied = frame(vec![UiEvent::Copy]).copy_text;
+    frame(vec![press(button::PRIMARY, true)]);
+    frame(vec![press(button::PRIMARY, false)]);
+    assert_ne!(
+        frame(vec![UiEvent::Copy]).copy_text.as_deref(),
+        Some("Hello")
+    );
+    copied
+}
+
+#[test]
+fn run____secondary_button_on_selected_text____keeps_the_selection() {
+    let copied = copied_after_press([20.0, 10.0]);
+
+    assert_eq!(copied.as_deref(), Some("Hello"));
 }

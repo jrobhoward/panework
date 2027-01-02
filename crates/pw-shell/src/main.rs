@@ -29,6 +29,7 @@ mod status_bar;
 mod strip;
 #[cfg(target_os = "linux")]
 mod system_theme;
+mod text_command;
 
 use std::env;
 use std::ffi::OsString;

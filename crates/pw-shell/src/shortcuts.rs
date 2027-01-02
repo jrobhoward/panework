@@ -162,6 +162,7 @@ impl Shortcuts {
                 entries.find(|entry| entry.command.id == *command_id)?.keys
             }
             Action::Standard(standard) => *standard.keys().first()?,
+            Action::Text(command) => command.keys(),
             _ => own().into_iter().find(|(_, one)| one == action)?.0,
         };
         Some(ctx.format_shortcut(&keys))

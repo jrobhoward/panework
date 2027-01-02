@@ -56,6 +56,9 @@ mod properties_tests;
 /// Panels that are minimized.
 #[path = "shell_strip_tests.rs"]
 mod strip_tests;
+/// Cut, Copy, Paste and Select all in menus.
+#[path = "shell_text_tests.rs"]
+mod text_tests;
 
 /// The shell without a window.
 struct Window {
@@ -68,6 +71,10 @@ struct Window {
     may_fail: bool,
     /// What the shell has asked of its window so far.
     commands: Vec<ViewportCommand>,
+    /// What was copied last.
+    clipboard: String,
+    /// Whether that comes with the next frame, since the shell has asked for it.
+    pastes: bool,
     modules: ModulesDir,
 }
 
@@ -91,6 +98,8 @@ impl Window {
             size: vec2(800.0, 600.0),
             may_fail: false,
             commands: Vec::new(),
+            clipboard: String::new(),
+            pastes: false,
             modules,
         }
     }
@@ -114,8 +123,15 @@ impl Window {
         self.frame_with(events, vec![])
     }
 
-    fn frame_with(&mut self, events: Vec<Event>, window_events: Vec<ViewportEvent>) -> FullOutput {
+    fn frame_with(
+        &mut self,
+        mut events: Vec<Event>,
+        window_events: Vec<ViewportEvent>,
+    ) -> FullOutput {
         self.time += 1.0 / 60.0;
+        if mem::take(&mut self.pastes) {
+            events.push(Event::Paste(self.clipboard.clone()));
+        }
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),
@@ -132,6 +148,8 @@ impl Window {
         });
         output.textures_delta.clear();
         self.commands.extend_from_slice(commands(&output));
+        self.pastes = commands(&output).contains(&ViewportCommand::RequestPaste);
+        self.clipboard = copied(&output).unwrap_or(mem::take(&mut self.clipboard));
         let pages = self.shell.options.created();
         for (id, panel) in self.shell.panels.created.iter().chain(pages) {
             match panel {

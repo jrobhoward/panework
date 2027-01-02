@@ -41,6 +41,7 @@ use crate::status_bar;
 use crate::strip::{Strip, Wanted};
 #[cfg(target_os = "linux")]
 use crate::system_theme::SystemTheme;
+use crate::text_command::TextCommand;
 
 /// Share of the height for what is above a bottom panel.
 const ABOVE_BOTTOM: f32 = 0.65;
@@ -106,6 +107,8 @@ pub(crate) struct Shell {
     about: Option<About>,
     /// The list of saved layouts, while that is shown.
     layouts_window: Option<LayoutsWindow>,
+    /// What to do in a text field, and the ID of its panel. It waits until that has the focus again.
+    text_command: Option<(TextCommand, String)>,
     /// What was chosen in the search. It is done in the next frame, when panels can have the focus again.
     found: Option<Action>,
     /// The questions of modules that are shown, by the ID of the dialog.
@@ -336,6 +339,7 @@ impl Shell {
             search: None,
             about: None,
             layouts_window: None,
+            text_command: None,
             found: None,
             asked: HashMap::new(),
             file_dialogs: HashMap::new(),
@@ -462,6 +466,11 @@ impl Shell {
                 self.last_tab.clone_from(&focused);
             }
         }
+        if let Some((command, panel_id)) = self.text_command.take()
+            && focused.as_ref() == Some(&panel_id)
+        {
+            command.send(ui.ctx());
+        }
         let mut pressed = Vec::new();
         if is_free {
             let offered = self.offered(focused.as_deref());
@@ -509,6 +518,7 @@ impl Shell {
         if let Some(place) = ui.ctx().pointer_interact_pos() {
             self.take_selection_menu(place);
         }
+        self.take_text_menu();
         // All of this comes last because egui takes the focus from a panel that is drawn in the same
         // frame as a click elsewhere, such as one on the menu. A panel also has to see first what was typed before a
         // shortcut.
@@ -596,7 +606,19 @@ impl Shell {
             offered: self.offered(current),
             in_tab: self.is_in_tab(current),
             can_close: self.used_tab().is_some(),
+            can_copy: current.is_some(),
+            has_text_field: current
+                .and_then(|panel_id| self.panel(panel_id))
+                .is_some_and(Panel::has_text_field),
         }
+    }
+
+    /// What a module draws in a tab, or its page in the options. `None` if it does not work.
+    fn panel(&self, panel_id: &str) -> Option<&Panel> {
+        if self.options.page() == Some(panel_id) {
+            return self.options.created().get(panel_id)?.as_ref().ok();
+        }
+        self.panels.created(panel_id)
     }
 
     /// The standard commands that a panel can do at the moment.
@@ -666,6 +688,12 @@ impl Shell {
                 self.options.open();
                 ctx.request_repaint();
             }
+            Action::Text(command) => {
+                if let Some(panel_id) = current {
+                    self.text_command = Some((*command, panel_id.to_owned()));
+                    self.show_panel(ctx, panel_id);
+                }
+            }
             Action::CloseTab => {
                 // Someone who uses the window with options does not think of a tab.
                 let in_options = self.options.has_focus() || self.options.is_page_focused(ctx);
@@ -731,24 +759,38 @@ impl Shell {
             return;
         };
         let shown = self.selection_menu.as_ref().map(SelectionMenu::id);
-        if shown != Some(menu.id) {
+        if shown != Some(Some(menu.id)) {
             self.selection_menu = Some(SelectionMenu::new(&menu, place));
+        }
+    }
+
+    /// Opens a menu if the user has clicked in a text field with the right button. One that a module wants goes first.
+    fn take_text_menu(&mut self) {
+        let pages = self.options.created_mut().values_mut();
+        let panels = self.panels.created.values_mut().chain(pages);
+        // All of them, so that none has an old one.
+        let places = panels.filter_map(|panel| panel.as_mut().ok()?.take_text_menu());
+        if let Some(place) = places.last()
+            && self.panels.catalogue.context_menu().is_none()
+        {
+            self.selection_menu = Some(SelectionMenu::for_text(place));
         }
     }
 
     /// Shows the menu for what is selected, if there is one. Returns what was done in it.
     fn show_selection_menu(&mut self, ctx: &Context) -> MenuOutput {
+        let possible = self.possible(self.current().as_deref());
         let Some(menu) = &mut self.selection_menu else {
             return MenuOutput::default();
         };
         let catalogue = &self.panels.catalogue;
-        if catalogue.context_menu().map(|menu| menu.id) != Some(menu.id()) {
+        if catalogue.context_menu().map(|menu| menu.id) != menu.id() {
             // Something else is selected now, or its module has failed.
             menu.close(ctx);
         }
         let commands = Commands {
             shortcuts: &self.shortcuts,
-            can_run: &|action| Possible::default().can_run(catalogue, action),
+            can_run: &|action| possible.can_run(catalogue, action),
         };
         let Some(output) = menu.show(ctx, &commands) else {
             return MenuOutput::default();
@@ -1445,6 +1487,11 @@ struct Possible {
     in_tab: bool,
     /// Whether there is a tab to close.
     can_close: bool,
+    /// Whether there may be something to copy. The shell does not know what is selected in a panel, which can also be a
+    /// text that can't be changed.
+    can_copy: bool,
+    /// Whether the cursor is in a text field.
+    has_text_field: bool,
 }
 
 impl Possible {
@@ -1454,6 +1501,8 @@ impl Possible {
             Action::Standard(standard) => self.offered.contains(standard),
             Action::Minimize => self.in_tab,
             Action::CloseTab => self.can_close,
+            Action::Text(TextCommand::Copy) => self.can_copy,
+            Action::Text(_) => self.has_text_field,
             Action::ShowPanel(_)
             | Action::OpenMenus
             | Action::OpenSelectionMenu

@@ -138,7 +138,9 @@
   `.desktop` file, and the shell does not install one.
 - On Linux, "As the system" needs a desktop that says through the XDG desktop portal whether it is light or dark.
   Without that, or without a preference, it means dark. Only KDE Plasma 6 was asked so far.
-- The menus lack entries that most programs have, such as Copy and Full screen. `CONVENTIONS.md` has the list.
+- The menus lack entries that most programs have, such as Full screen. `CONVENTIONS.md` has the list.
+- The menu for a text field does not open with Shift+F10 or the Menu key, and not for text that can only be read. `Edit/Copy`
+  copies that, but it can also be clicked if nothing is selected.
 - On macOS, Cmd+Q may end the program without a question about changes, since the system's own menu has it too. Nobody
   has tried it.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.

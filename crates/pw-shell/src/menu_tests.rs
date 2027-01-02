@@ -57,7 +57,7 @@ fn new____no_modules____has_the_items_of_the_shell() {
     };
     assert_eq!(
         outline(&menus.items).replace(exit, "Exit"),
-        "File[Save Close - Exit] Edit[Undo Redo Find -] View[Minimize Layouts[Manage layouts…] Reset layout] Tools[Options…] Help[Find command… - About]"
+        "File[Save Close - Exit] Edit[Undo Redo - Cut Copy Paste Select all - Find -] View[Minimize Layouts[Manage layouts…] Reset layout] Tools[Options…] Help[Find command… - About]"
     );
 }
 
