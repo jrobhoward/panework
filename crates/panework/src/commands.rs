@@ -1,7 +1,7 @@
 //! What belongs to [`Host::set_available_commands`] and
 //! [`UiModule::standard_command`](crate::UiModule::standard_command).
 
-use pw_abi::commands::{AvailableCommands, SERVICE, SET_AVAILABLE};
+use pw_abi::commands::{AvailableCommands, CLOSE_PANEL, ClosePanel, SERVICE, SET_AVAILABLE};
 use pw_abi::encode;
 
 use crate::egui::{Event, Id, Key, Modifiers, Ui};
@@ -61,6 +61,24 @@ impl Host {
         };
         let available = encode(&available).map_err(|_| CallError::Internal)?;
         self.call_bytes(SERVICE, SET_AVAILABLE, available).map(drop)
+    }
+
+    /// Closes the tab of a panel of this module after the frame, as if the user had done that. So the shell asks first if
+    /// the panel is marked as modified, and [`UiModule::panel_closed`](crate::UiModule::panel_closed) follows for a copy.
+    /// The user can also decide to leave it open.
+    ///
+    /// The manifest has to ask for version `^1.2` of `shell.commands`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CallError::NotFound`] if the module has no such panel, if it is a copy that is not open, or if the
+    /// service is not in the module's `requires`.
+    pub fn close_panel(&self, panel_id: &str) -> Result<(), CallError> {
+        let close = ClosePanel {
+            panel_id: panel_id.to_owned(),
+        };
+        let close = encode(&close).map_err(|_| CallError::Internal)?;
+        self.call_bytes(SERVICE, CLOSE_PANEL, close).map(drop)
     }
 }
 

@@ -447,15 +447,18 @@ closed the dialog without a choice.
 - A module can have 20 tasks and 20 notifications. Texts are cut to a fixed length, and only notifications can have
   several lines.
 
-`shell.commands`, version 1.1, for commands that many panels have:
+`shell.commands`, version 1.2, for commands that many panels have:
 
 | Method | Called with | Request | Answer |
 |---|---|---|---|
 | `set_available` | `call_service` | `{ panel_id, commands: [Undo, Redo, Find or SaveAs] }` | none |
+| `close_panel` | `call_service` | `{ panel_id }` | none |
 
 - The shell has the menu items `File/Save`, `File/Save as…`, `Edit/Undo`, `Edit/Redo` and `Edit/Find`, with the keys
   `Mod+S`, `Mod+Shift+S`, `Mod+Z`, `Mod+Shift+Z` or `Mod+Y`, and `Mod+F`. A panel does what they stand for.
-- `SaveAs` came with version 1.1. A module that offers it has to ask for that version.
+- `SaveAs` came with version 1.1, and `close_panel` with 1.2. A module that uses them has to ask for that version.
+- `close_panel` closes the tab of a panel after the frame, as if the user had done that. So the shell asks first if there
+  are changes. Commands such as `:q` of Vim need it.
 - A panel says with `set_available` which of them it can do at the moment. The message `STANDARD_COMMAND` then has it do
   one. Save needs no such call: a panel can be saved if it is marked as modified, with the message from phase 10.
 - Keys go only to the panel with the keyboard focus. If it does not offer the command, it gets the keys like all others.

@@ -41,6 +41,9 @@ fn split_height() -> f32 {
     MENU_BAR + (600.0 - MENU_BAR - status_bar::HEIGHT) * ABOVE_BOTTOM
 }
 
+/// Panels that modules close.
+#[path = "shell_close_tests.rs"]
+mod close_tests;
 /// The window with texts for the user.
 #[path = "shell_documentation_tests.rs"]
 mod documentation_tests;

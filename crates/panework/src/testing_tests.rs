@@ -16,7 +16,8 @@ const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0
         { "service": "shell.commands", "version": "^1.0" }],
     "contributes": {
         "commands": [{ "id": "test.show", "title": "Show", "panel": "test.main" },
-            { "id": "test.open", "title": "Open" }, { "id": "test.ask", "title": "Ask" }],
+            { "id": "test.open", "title": "Open" }, { "id": "test.ask", "title": "Ask" },
+            { "id": "test.close", "title": "T" }, { "id": "test.close-modified", "title": "T" }],
         "panels": [{ "id": "test.main", "title": "Main" }, { "id": "test.copy", "title": "Copy", "many": true }],
         "settings": [{ "id": "test.page", "title": "Test" }],
         "properties": [{ "id": "test.properties", "kind": "test.item", "title": "Test" }] } }"#;
@@ -100,6 +101,11 @@ impl UiModule for Module {
                 // It is not open.
                 let other = host.set_panel("test.copy#9", "", true);
                 assert_eq!(other, Err(CallError::NotFound));
+            }
+            "test.close" | "test.close-modified" => {
+                let is_modified = command_id == "test.close-modified";
+                host.set_panel("test.copy#1", "", is_modified).unwrap();
+                host.close_panel("test.copy#1").unwrap();
             }
             "test.ask" => {
                 self.asked = host.request_service(TWO, &"later".to_owned()).ok();
@@ -469,4 +475,16 @@ fn with_module____module_without_default____runs() {
     let mut test = Harness::with_module(Labelled("from the test".to_owned()), MANIFEST);
 
     assert!(test.panel("test.main").shows("from the test"));
+}
+
+#[test]
+fn close_panel____by_the_module____leaves_one_with_changes_open() {
+    let mut test = harness();
+    test.command("test.open");
+
+    test.command("test.close-modified");
+    assert!(test.is_open("test.copy#1"));
+    test.command("test.close");
+
+    assert!(!test.is_open("test.copy#1"));
 }

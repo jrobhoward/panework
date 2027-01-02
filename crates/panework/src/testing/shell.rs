@@ -10,7 +10,7 @@ use std::slice;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, ThreadId};
 
-use pw_abi::commands::{AvailableCommands, SET_AVAILABLE};
+use pw_abi::commands::{AvailableCommands, CLOSE_PANEL, ClosePanel, SET_AVAILABLE};
 use pw_abi::message::{
     Answer, AnswerResult, DragStart, PanelState, Request, ServiceCall, ServiceRequest,
 };
@@ -67,6 +67,7 @@ pub(super) struct Shell {
     pub(super) commands_run: RefCell<Vec<String>>,
     /// Panels to show, in the order of the calls.
     to_show: RefCell<Vec<String>>,
+    to_close: RefCell<Vec<String>>,
     /// The panel that the module is drawing.
     pub(super) drawing: RefCell<Option<Drawing>>,
     /// Whether it accepts what is dragged over that panel.
@@ -100,6 +101,7 @@ impl Shell {
             known_commands: RefCell::default(),
             commands_run: RefCell::default(),
             to_show: RefCell::default(),
+            to_close: RefCell::default(),
             drawing: RefCell::default(),
             accepts: Cell::new(false),
             drag: RefCell::default(),
@@ -151,6 +153,10 @@ impl Shell {
 
     pub(super) fn take_panels_to_show(&self) -> Vec<String> {
         self.to_show.take()
+    }
+
+    pub(super) fn take_panels_to_close(&self) -> Vec<String> {
+        self.to_close.take()
     }
 
     pub(super) fn requires(&self, service: &str) -> bool {
@@ -242,7 +248,7 @@ impl Shell {
         let call = self.find_service(request)?;
         match call.service.as_str() {
             dialogs::SERVICE => Err(status::PROVIDER_FAILED),
-            commands::SERVICE => self.set_commands(&call).map(|()| Vec::new()),
+            commands::SERVICE => self.call_commands(&call).map(|()| Vec::new()),
             menus::SERVICE => self.show_menu(&call).map(|()| Vec::new()),
             status_line::SERVICE => self.call_status(&call).map(|()| Vec::new()),
             // Without a stand-in, the service looks as if its module had failed.
@@ -375,7 +381,14 @@ impl Shell {
         Ok(())
     }
 
-    fn set_commands(&self, call: &ServiceCall) -> Result<(), i32> {
+    fn call_commands(&self, call: &ServiceCall) -> Result<(), i32> {
+        if call.method == CLOSE_PANEL {
+            let close = decode(&call.payload).map_err(|_| status::PROVIDER_FAILED)?;
+            let ClosePanel { panel_id } = close;
+            self.check_panel(&panel_id)?;
+            self.to_close.borrow_mut().push(panel_id);
+            return Ok(());
+        }
         if call.method != SET_AVAILABLE {
             return Err(status::PROVIDER_FAILED);
         }

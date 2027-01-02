@@ -390,6 +390,13 @@ impl Catalogue {
         self.registry.take_panels_to_show()
     }
 
+    /// The panels that modules want to close. Each request is returned once. Ask the user first if one is modified, see
+    /// [`Catalogue::is_modified`].
+    #[must_use]
+    pub fn take_panels_to_close(&self) -> Vec<String> {
+        self.registry.take_panels_to_close()
+    }
+
     /// Finds out whether files are dragged to the window from outside. Call it in every frame, before the
     /// panels. egui has to know where the pointer is, which the system may not say during such a drag.
     pub fn find_dragged_files(&self) {

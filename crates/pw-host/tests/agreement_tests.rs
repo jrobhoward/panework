@@ -90,6 +90,10 @@ impl Shell {
             }
         });
         output.textures_delta.clear();
+        for panel_id in self.catalogue.take_panels_to_close() {
+            self.copy = None;
+            self.catalogue.close_panel(&panel_id);
+        }
         self.catalogue.show_drag();
         self.catalogue.deliver_changes();
     }

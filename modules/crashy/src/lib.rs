@@ -36,6 +36,7 @@
 //! - `open-copy` opens a copy of the panel whose ID is the first part of the command ID and `copies`. The
 //!   commands that follow are for the copy that was opened last. After a restart, that is the first one.
 //! - `show-copy` shows it. `show-other` tries to show the panel `peer.main`.
+//! - `close-copy` closes it.
 //! - `show-settings` opens the settings page `settings` of the module in the first part of the command ID. The page looks
 //!   like the panel. `show-properties` opens the page `properties`, which looks the same.
 //! - `modify` marks it as modified, with the title `Changed`. `reload` takes the mark away.
@@ -293,6 +294,7 @@ impl UiModule for Crashy {
             Some("offer-other") => offer(host, "peer.main", &ALL),
             Some("open-copy") => self.open_copy(command_id, host),
             Some("show-copy") => host.show_panel(&self.copy).map(|()| String::new()),
+            Some("close-copy") => host.close_panel(&self.copy).map(|()| String::new()),
             Some("show-other") => host.show_panel("peer.main").map(|()| String::new()),
             Some("show-settings") => {
                 let page = own_id(command_id, "settings");

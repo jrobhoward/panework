@@ -9,7 +9,7 @@ use std::fmt::Debug;
 
 use proptest::collection::vec;
 use proptest::prelude::{any, proptest};
-use pw_abi::commands::{self, AvailableCommands, PanelCommand, StandardCommand};
+use pw_abi::commands::{self, AvailableCommands, ClosePanel, PanelCommand, StandardCommand};
 use pw_abi::cursor;
 use pw_abi::dialogs::{self, FileFilter, OpenFile, Question, SaveFile};
 use pw_abi::menus;
@@ -574,10 +574,15 @@ fn commands____encoded____have_pinned_bytes() {
     };
 
     assert_eq!(commands::SERVICE, "shell.commands");
-    assert_eq!(commands::VERSION, [1, 1, 0]);
+    assert_eq!(commands::VERSION, [1, 2, 0]);
     assert_eq!(commands::SET_AVAILABLE, "set_available");
+    assert_eq!(commands::CLOSE_PANEL, "close_panel");
     assert_encoding(&available, b"\x01p\x04\x00\x01\x02\x03");
     assert_encoding(&command, b"\x01p\x02");
+    let close = ClosePanel {
+        panel_id: "p".into(),
+    };
+    assert_encoding(&close, b"\x01p");
 }
 
 #[test]
@@ -639,6 +644,7 @@ proptest! {
     #[test]
     fn decode____arbitrary_bytes____never_panics(bytes in vec(any::<u8>(), 0..512)) {
         let _ = decode::<AvailableCommands>(&bytes);
+        let _ = decode::<ClosePanel>(&bytes);
         let _ = decode::<PanelCommand>(&bytes);
         let _ = decode::<NewNotice>(&bytes);
         let _ = decode::<NewTask>(&bytes);

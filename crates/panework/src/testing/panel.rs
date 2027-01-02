@@ -675,6 +675,10 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
 
     /// Goes on by one frame with this input.
     fn step(&mut self, events: Vec<UiEvent>) {
+        if !self.harness.is_open(&self.id) {
+            // The module has closed it after what came before, such as the key that is still held down.
+            return;
+        }
         self.harness.time += FRAME;
         self.harness.draw(&self.id, events);
         self.harness.deliver();

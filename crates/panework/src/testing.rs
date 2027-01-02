@@ -623,7 +623,7 @@ impl<M: UiModule> Harness<M> {
         has_drawn || has_told
     }
 
-    /// Tells the module what it waits for, and shows the panels that it wants to have shown. Returns whether there was
+    /// Tells the module what it waits for, and shows or closes the panels for which it wants that. Returns whether there was
     /// anything.
     fn deliver(&mut self) -> bool {
         let mut has_told = false;
@@ -653,6 +653,13 @@ impl<M: UiModule> Harness<M> {
             self.open(&panel_id);
             self.focus = Some(panel_id);
             has_told = true;
+        }
+        for panel_id in self.shell.take_panels_to_close() {
+            // The shell would ask the user first, who can also leave it open.
+            if !self.shell.panel_states.is_modified(&panel_id) {
+                self.close(&panel_id);
+                has_told = true;
+            }
         }
         self.shell.check();
         has_told

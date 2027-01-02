@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf, absolute};
 use std::rc::{Rc, Weak};
 
 use egui::Context;
-use pw_abi::commands::{AvailableCommands, SET_AVAILABLE, StandardCommand};
+use pw_abi::commands::{
+    AvailableCommands, CLOSE_PANEL, ClosePanel, SET_AVAILABLE, StandardCommand,
+};
 use pw_abi::message::{Answer, PanelState, Request, ServiceCall, ServiceRequest};
 use pw_abi::status_line::{NewNotice, NoticeLevel};
 use pw_abi::{Canvas, commands, decode, dialogs, encode, menus, status, status_line};
@@ -36,6 +38,8 @@ pub(crate) struct Registry {
     problems: RefCell<Vec<Problem>>,
     /// Panels and pages that commands or modules want to be shown.
     to_show: RefCell<Vec<String>>,
+    /// Panels that modules want to close.
+    to_close: RefCell<Vec<String>>,
     /// Services that changed, and whose users don't know it yet.
     changed: RefCell<BTreeSet<String>>,
     selected: Selected,
@@ -152,6 +156,7 @@ impl Registry {
             entries,
             problems: RefCell::new(problems),
             to_show: RefCell::default(),
+            to_close: RefCell::default(),
             changed: RefCell::default(),
             selected: Selected::default(),
             drags: Drags::default(),
@@ -188,6 +193,10 @@ impl Registry {
 
     pub(crate) fn take_panels_to_show(&self) -> Vec<String> {
         self.to_show.take()
+    }
+
+    pub(crate) fn take_panels_to_close(&self) -> Vec<String> {
+        self.to_close.take()
     }
 
     /// A module that is to be loaded without being used, and that nothing has loaded yet.
@@ -640,7 +649,7 @@ impl Registry {
             return Err(status::PROVIDER_FAILED);
         }
         if service == commands::SERVICE {
-            return self.set_commands(caller, call).map(|()| Vec::new());
+            return self.call_commands(caller, call).map(|()| Vec::new());
         }
         let refused = |refusal: Refusal| {
             let reason = refusal.reason;
@@ -674,9 +683,25 @@ impl Registry {
         Ok(Vec::new())
     }
 
-    /// Notes which standard commands a panel can do. The error is a code from [`status`].
-    fn set_commands(&self, caller: usize, call: &ServiceCall) -> Result<(), i32> {
+    /// Notes which standard commands a panel can do, or that it is to be closed. The error is a code from [`status`].
+    fn call_commands(&self, caller: usize, call: &ServiceCall) -> Result<(), i32> {
         let id = &self.entries[caller].manifest.id;
+        if call.method == CLOSE_PANEL {
+            let close = decode(&call.payload).map_err(|error| {
+                warn!(module = %id, "asked to close a panel in a way that can't be read: {error}");
+                status::PROVIDER_FAILED
+            })?;
+            let ClosePanel { panel_id } = close;
+            if !self.is_own_panel(caller, &panel_id) {
+                return Err(status::NOT_FOUND);
+            }
+            let mut to_close = self.to_close.borrow_mut();
+            if !to_close.contains(&panel_id) {
+                to_close.push(panel_id);
+                self.ctx.request_repaint();
+            }
+            return Ok(());
+        }
         if call.method != SET_AVAILABLE {
             warn!(module = %id, method = call.method, "called a method that {} does not have", call.service);
             return Err(status::PROVIDER_FAILED);

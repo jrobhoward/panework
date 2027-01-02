@@ -12,11 +12,14 @@ use serde::{Deserialize, Serialize};
 /// Name of the service.
 pub const SERVICE: &str = "shell.commands";
 /// Its version. A new method or command raises the second number, and a change to what is here the first.
-pub const VERSION: [u64; 3] = [1, 1, 0];
+pub const VERSION: [u64; 3] = [1, 2, 0];
 
 /// Says which commands a panel of the calling module can do at the moment. Request: [`AvailableCommands`]. Response:
 /// empty. It is for [`HostApi::call_service`](crate::HostApi::call_service).
 pub const SET_AVAILABLE: &str = "set_available";
+/// Closes the tab of a panel of the calling module after the frame, as if the user had done that. Request: [`ClosePanel`].
+/// Response: empty. Since version 1.2 of the service.
+pub const CLOSE_PANEL: &str = "close_panel";
 
 /// A command that many panels have.
 #[allow(
@@ -42,6 +45,13 @@ pub struct AvailableCommands {
     pub panel_id: String,
     /// All commands that it can do. Replaces what was said before.
     pub commands: Vec<StandardCommand>,
+}
+
+/// Request of [`CLOSE_PANEL`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClosePanel {
+    /// ID of a panel of the calling module. A copy has to be open.
+    pub panel_id: String,
 }
 
 /// Request of [`STANDARD_COMMAND`](crate::message::STANDARD_COMMAND).

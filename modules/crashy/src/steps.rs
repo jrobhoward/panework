@@ -5,7 +5,7 @@
 /// The module that is tested.
 pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "peer.relay", "version": "^1" }, { "service": "shell.dialogs", "version": "^1.0" },
-        { "service": "shell.status", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.1" },
+        { "service": "shell.status", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.2" },
         { "service": "shell.menus", "version": "^1.0" }],
     "contributes": {
         "files": [{ "title": "Text", "extensions": ["txt"] }],
@@ -28,6 +28,7 @@ pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version"
             { "id": "a.offer-properties", "title": "T" }, { "id": "a.show-properties", "title": "T" },
             { "id": "a.offer-copy", "title": "T" }, { "id": "a.offer-other", "title": "T" },
             { "id": "a.open-copy", "title": "T" }, { "id": "a.show-copy", "title": "T" },
+            { "id": "a.close-copy", "title": "T" },
             { "id": "a.show-other", "title": "T" }, { "id": "a.show-settings", "title": "T" },
             { "id": "a.modify", "title": "T" }, { "id": "a.reload", "title": "T" },
             { "id": "a.show-menu", "title": "T" }, { "id": "a.keep-menu", "title": "T" },
@@ -312,6 +313,9 @@ const STEPS: &[Entry] = &[
     act(Step::Run("open-copy"), COPY),
     act(Step::Close(COPY), "closed a.copies#1"),
     act(Step::Run("show-copy"), NOT_FOUND),
+    act(Step::Run("close-copy"), NOT_FOUND),
+    act(Step::Run("open-copy"), COPY),
+    act(Step::Run("close-copy"), "closed a.copies#1"),
     act(Step::Run("modify"), NOT_FOUND),
     act(Step::Run("animate"), NOT_FOUND),
     see(See::Drawn, "true"),

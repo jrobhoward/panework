@@ -577,7 +577,11 @@ impl Shell {
             menu.close(ui.ctx());
             pressed.retain(|a| !matches!(a, Action::OpenMenus | Action::OpenSelectionMenu));
         }
-        let to_close = mem::take(&mut self.panels.to_close);
+        let mut to_close = mem::take(&mut self.panels.to_close);
+        if self.question.is_none() {
+            // Otherwise it would take the place of another question.
+            to_close.extend(self.panels.catalogue.take_panels_to_close());
+        }
         self.close_tabs(ui.ctx(), to_close);
         self.finish_tabs();
         let problems = self.problems(ui.ctx());
