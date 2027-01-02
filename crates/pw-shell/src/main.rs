@@ -79,7 +79,7 @@ fn main() -> Result<()> {
     if let Some(icon) = &program.icon {
         viewport = viewport.with_icon(Arc::clone(icon));
     }
-    let choices = shell::module_choices(&state);
+    let choices = shell::module_choices(&state, &program);
     let app_name = program.id.clone();
     let options = NativeOptions {
         viewport,

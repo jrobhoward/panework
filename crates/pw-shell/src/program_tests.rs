@@ -29,7 +29,7 @@ fn read____all_fields____are_there() {
     let dir = TempDir::new().unwrap();
     let json = json!({
         "id": "historian", "name": "Historian", "version": "1.2", "about": "Shows values.\nAnd saves them.",
-        "icon": "icon.png", "later": [1]
+        "icon": "icon.png", "off": ["pw.notes"], "later": [1]
     });
 
     let program = Program::read(&write(&dir, &json, [4, 4])).unwrap();
@@ -37,6 +37,7 @@ fn read____all_fields____are_there() {
     assert_eq!((&*program.id, &*program.name), ("historian", "Historian"));
     assert_eq!(program.version.as_deref(), Some("1.2"));
     assert!(program.about.unwrap().ends_with("saves them."));
+    assert_eq!(program.off, ["pw.notes".to_owned()].into());
     let icon = program.icon.unwrap();
     assert_eq!((icon.width, icon.height, icon.rgba.len()), (4, 4, 64));
 }
@@ -52,6 +53,7 @@ fn read____example_in_the_repository____is_usable() {
 
     assert_eq!(program.name, "Historian");
     assert!(program.icon.is_some());
+    assert_eq!(program.off, Program::default().off);
 }
 
 #[test]

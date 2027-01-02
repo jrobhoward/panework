@@ -95,7 +95,7 @@ application.
 | `source` | The values of the historian: made up, from [Postgres](docs/POSTGRES.md) or from [bulkhead](docs/BULKHEAD.md). It has no panel |
 | `tags`, `trend`, `table`, `alarms` | The panels of the historian: a tree of tags, charts, values as numbers and CSV, and alarms |
 | `cluster`, `topology` | The state of a [cluster of bulkhead](docs/CLUSTER.md), and a switchover |
-| `crashy` | Fails in all kinds of ways, for tests |
+| `crashy` | Fails in all kinds of ways, for tests. It is off until it is turned on in `Tools/Modules…` |
 
 ## Writing a module
 

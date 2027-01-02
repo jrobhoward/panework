@@ -1,6 +1,6 @@
 //! The page in the options that lists all modules, where the user turns them off and on.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Response, Ui};
 use pw_host::{Catalogue, Choices, FoundModule, Usage};
@@ -16,7 +16,7 @@ const VERSION: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ModuleChoices {
     version: u32,
-    /// Whether a module is to be used, by ID. The others are used.
+    /// Whether a module is to be used, by ID. For the others, the program decides.
     on: BTreeMap<String, bool>,
     /// The files to use for modules that are in several, by the ID of the module.
     files: BTreeMap<String, String>,
@@ -48,10 +48,12 @@ impl ModuleChoices {
         Ok(choices)
     }
 
-    pub(crate) fn for_host(&self) -> Choices {
-        let off = self.on.iter().filter(|(_, on)| !**on);
+    /// `off_at_first` are the IDs of the modules that are off until the user turns them on.
+    pub(crate) fn for_host(&self, off_at_first: &BTreeSet<String>) -> Choices {
+        let all = off_at_first.iter().chain(self.on.keys());
+        let off = all.filter(|id| !self.is_on(id, off_at_first));
         Choices {
-            off: off.map(|(id, _)| id.clone()).collect(),
+            off: off.cloned().collect(),
             files: self.files.clone(),
         }
     }
@@ -68,8 +70,9 @@ impl ModuleChoices {
         choices
     }
 
-    fn is_on(&self, module_id: &str) -> bool {
-        self.on.get(module_id).copied().unwrap_or(true)
+    fn is_on(&self, module_id: &str, off_at_first: &BTreeSet<String>) -> bool {
+        let chosen = self.on.get(module_id).copied();
+        chosen.unwrap_or_else(|| !off_at_first.contains(module_id))
     }
 }
 
@@ -77,6 +80,8 @@ impl ModuleChoices {
 #[derive(Debug, Default)]
 pub(crate) struct ModulesPage {
     choices: ModuleChoices,
+    /// The IDs of the modules that are off until the user turns them on.
+    off_at_first: BTreeSet<String>,
     /// What becomes of the modules at the next start. `None` if that has to be found out again.
     next: Option<Vec<Usage>>,
     question: Option<Question>,
@@ -103,9 +108,10 @@ enum Wanted {
 }
 
 impl ModulesPage {
-    pub(crate) fn new(choices: ModuleChoices) -> Self {
+    pub(crate) fn new(choices: ModuleChoices, off_at_first: BTreeSet<String>) -> Self {
         Self {
             choices,
+            off_at_first,
             ..Self::default()
         }
     }
@@ -122,7 +128,7 @@ impl ModulesPage {
 
     pub(crate) fn show(&mut self, ui: &mut Ui, catalogue: &Catalogue, shortcuts: &Shortcuts) {
         let next = self.next.take();
-        let next = next.unwrap_or_else(|| catalogue.usages_with(&self.choices.for_host()));
+        let next = next.unwrap_or_else(|| self.usages_with(&self.choices, catalogue));
         let mut usages = catalogue.found().zip(&next);
         if usages.all(|((_, now), next)| now == next) {
             ui.weak("A change counts when the program starts again.");
@@ -181,7 +187,7 @@ impl ModulesPage {
                 wanted = Some(Wanted::UseFile { module, file });
             }
         } else {
-            let mut on = self.choices.is_on(id);
+            let mut on = self.choices.is_on(id, &self.off_at_first);
             if keep_in_view(ui.checkbox(&mut on, title)).changed() {
                 let module = id.clone();
                 wanted = Some(Wanted::Turn { module, on });
@@ -255,10 +261,14 @@ impl ModulesPage {
         self.changed = true;
     }
 
+    fn usages_with(&self, choices: &ModuleChoices, catalogue: &Catalogue) -> Vec<Usage> {
+        catalogue.usages_with(&choices.for_host(&self.off_at_first))
+    }
+
     /// The IDs of the modules that would not be used any more without this one.
     fn needing(&self, module_id: &str, catalogue: &Catalogue) -> Vec<String> {
-        let now = catalogue.usages_with(&self.choices.for_host());
-        let then = catalogue.usages_with(&self.choices.without(module_id).for_host());
+        let now = self.usages_with(&self.choices, catalogue);
+        let then = self.usages_with(&self.choices.without(module_id), catalogue);
         let found = catalogue.found().map(|(module, _)| module);
         let changes = found.zip(now.iter().zip(&then));
         let lost = changes.filter_map(|(module, (now, then))| {

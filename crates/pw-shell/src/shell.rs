@@ -302,6 +302,7 @@ impl Shell {
         let choices = saved.and_then(|state| read(state, MODULES_FILE, ModuleChoices::decode));
         let choices = choices.unwrap_or_default();
         let shortcuts = Shortcuts::new(catalogue.manifests(), choices.shortcuts());
+        let modules = ModulesPage::new(choices, program.off.clone());
         let start = layouts.start().and_then(|name| layouts.get(name)).cloned();
         let panels = catalogue.manifests().flat_map(|m| &m.contributes.panels);
         // Only new panels, since the user may have closed the others.
@@ -366,7 +367,7 @@ impl Shell {
             appearance: appearance.unwrap_or_else(|| Appearance::of(ctx)),
             #[cfg(target_os = "linux")]
             system_theme: None,
-            options: Options::new(ModulesPage::new(choices)),
+            options: Options::new(modules),
             window_frame: MarginF32::ZERO,
             question: None,
             selection_menu: None,
@@ -1686,10 +1687,10 @@ pub(crate) fn window_size(state: &StateDir) -> WindowSize {
 }
 
 /// Which modules are used, before there is a shell. [`Shell::new`] says what is wrong if that can't be read.
-pub(crate) fn module_choices(state: &StateDir) -> Choices {
+pub(crate) fn module_choices(state: &StateDir, program: &Program) -> Choices {
     let saved = state.read(MODULES_FILE).ok().flatten();
     let choices = saved.and_then(|choices| ModuleChoices::decode(&choices).ok());
-    choices.unwrap_or_default().for_host()
+    choices.unwrap_or_default().for_host(&program.off)
 }
 
 fn write(state: &StateDir, file: &str, contents: Result<Vec<u8>, String>) -> Result<(), String> {

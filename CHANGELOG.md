@@ -73,6 +73,8 @@ Notable changes to panework. The format follows
   can be turned off and on again, which counts from the next start. If others need it, the page names them first. The
   panels of a module that is off keep their places. If a module is in two files, the user chooses one. The same
   goes for a shortcut that several commands want.
+- `program.json` can name modules that are off until the user turns them on, with `off`. Without this file, `crashy` is
+  off. So its entries are not in the menus any more.
 - F10 opens the menus from the keyboard. Ctrl+Shift+P (Command on macOS), or `Help/Find command…`, finds a command or a
   panel by its name and runs it. No module can have these keys. A note that is opened in a tab can be typed into at once.
 - `Tools/Options…`, or Ctrl+Comma (Command on macOS), opens a window with options: light, dark or as the system, and the

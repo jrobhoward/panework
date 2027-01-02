@@ -1,6 +1,7 @@
 //! What the program is called and what it looks like, from a file. So a program built on the shell consists of the shell,
 //! this file and modules, and needs no change in the code.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -29,6 +30,8 @@ pub(crate) struct Program {
     /// A text for the user, with line breaks.
     pub(crate) about: Option<String>,
     pub(crate) icon: Option<Arc<IconData>>,
+    /// The IDs of modules that are off until the user turns them on.
+    pub(crate) off: BTreeSet<String>,
 }
 
 /// What is in the file. Unknown fields are ignored.
@@ -40,6 +43,9 @@ struct File {
     about: Option<String>,
     /// Path of a PNG file, from the directory of this file.
     icon: Option<String>,
+    /// The IDs of modules that are off until the user turns them on. They don't have to be there.
+    #[serde(default)]
+    off: BTreeSet<String>,
 }
 
 impl Default for Program {
@@ -50,6 +56,8 @@ impl Default for Program {
             version: Some(env!("CARGO_PKG_VERSION").to_owned()),
             about: Some("A desktop shell that gains its features from modules.".to_owned()),
             icon: None,
+            // It fails on purpose, which only helps those who work on the shell.
+            off: BTreeSet::from(["pw.crashy".to_owned()]),
         }
     }
 }
@@ -71,6 +79,7 @@ impl Program {
             version: file.version,
             about: file.about,
             icon: icon.transpose()?.map(Arc::new),
+            off: file.off,
         })
     }
 }

@@ -155,7 +155,7 @@ fn modules____with_the_keyboard____can_be_turned_off() {
 
     assert!(window.shows("From the next start: off"));
     let state = window.shell.state.clone().unwrap();
-    let choices = module_choices(&state);
+    let choices = module_choices(&state, &program());
     assert_eq!(choices.off.into_iter().collect::<Vec<_>>(), ["pw.search"]);
 }
 
@@ -240,4 +240,14 @@ fn modules____want_the_same_shortcut____user_chooses_who_gets_it() {
         assert!(keys_of(&window, "b").is_some() && !window.shows("Problems"));
         window = window.restart();
     }
+}
+
+#[test]
+fn module_choices____no_program_file____only_the_module_for_tests_is_off() {
+    let dir = TempDir::new().unwrap();
+    let state = StateDir::new(dir.path());
+
+    let choices = module_choices(&state, &Program::default());
+
+    assert_eq!(choices.off.into_iter().collect::<Vec<_>>(), ["pw.crashy"]);
 }

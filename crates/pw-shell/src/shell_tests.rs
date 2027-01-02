@@ -83,14 +83,24 @@ struct Window {
     modules: ModulesDir,
 }
 
+/// The program with all modules, also those for tests.
+fn program() -> Program {
+    Program {
+        off: BTreeSet::new(),
+        ..Program::default()
+    }
+}
+
 impl Window {
     fn new(modules: ModulesDir) -> Self {
         Self::with_state(modules, None)
     }
 
     fn with_state(modules: ModulesDir, state: Option<StateDir>) -> Self {
-        let choices = state.as_ref().map(module_choices).unwrap_or_default();
-        Self::with_choices(modules, state, &choices)
+        let choices = state
+            .as_ref()
+            .map(|state| module_choices(state, &program()));
+        Self::with_choices(modules, state, &choices.unwrap_or_default())
     }
 
     fn with_choices(modules: ModulesDir, state: Option<StateDir>, choices: &Choices) -> Self {
@@ -99,7 +109,7 @@ impl Window {
         ctx.set_missing_glyph_policy(MissingGlyphPolicy::Panic);
         let (dir, trust) = (modules.path(), Trust::Anyone);
         let catalogue = Catalogue::scan_chosen(&ctx, dir, trust, state.clone(), choices);
-        let mut shell = Shell::new(&ctx, catalogue, state, Program::default());
+        let mut shell = Shell::new(&ctx, catalogue, state, program());
         // Tests must not depend on how busy the computer is.
         shell.slow_frame = Duration::MAX;
         Self {

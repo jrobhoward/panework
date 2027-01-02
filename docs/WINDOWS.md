@@ -117,7 +117,7 @@ Postgres needs a user with a password for this, as in row 54 of `LINUX.md`, with
 | 24 | After a restart, there is a connection without entering the password again. The Credential Manager of Windows has an entry for "panework historian" | |
 | 25 | The address `127.0.0.1:18080` and "Connect to bulkhead": a chart with "Now" turned on goes on with new values | |
 | 26 | `ssh` ended with Ctrl+C: the status line says that there is no connection, and the window reacts as before. With `ssh` started again, both go on without help | |
-| 27 | `View/Crashy`, then "Open a web page": the browser opens it. "Open a file, which is refused" does nothing | |
+| 27 | `Tools/Modules…`, `pw.crashy` turned on, the shell started again. `View/Crashy`, then "Open a web page": the browser opens it. "Open a file, which is refused" does nothing | |
 
 The modules `cluster` and `topology` are not part of this trial.
 

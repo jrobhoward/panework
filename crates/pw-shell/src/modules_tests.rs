@@ -16,9 +16,24 @@ fn for_host____some_turned_off____has_only_those() {
     let decoded = ModuleChoices::decode(&choices.encode().unwrap()).unwrap();
 
     assert_eq!(decoded, choices);
-    let for_host = decoded.for_host();
+    let for_host = decoded.for_host(&BTreeSet::new());
     assert_eq!(for_host.off.into_iter().collect::<Vec<_>>(), ["a"]);
     assert_eq!(for_host.files["c"], "c-2.rbp");
+}
+
+#[test]
+fn for_host____off_at_first____is_off_until_the_user_wants_it() {
+    let off_at_first = ["a", "b"].map(str::to_owned).into();
+    let mut choices = ModuleChoices::default().without("c");
+    let off = |choices: &ModuleChoices| {
+        let off = choices.for_host(&off_at_first).off.into_iter();
+        off.collect::<Vec<_>>()
+    };
+    assert_eq!(off(&choices), ["a", "b", "c"]);
+
+    choices.on.insert("a".to_owned(), true);
+
+    assert_eq!(off(&choices), ["b", "c"]);
 }
 
 #[test]
