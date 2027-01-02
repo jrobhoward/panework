@@ -1210,8 +1210,9 @@ impl Shell {
         match choice {
             DialogChoice::File(path) => self.open_file(&path),
             DialogChoice::NotShown(reason) => {
+                let text = format!("No file can be chosen: {reason}.");
                 let catalogue = &self.panels.catalogue;
-                catalogue.notify_from_shell(NoticeLevel::Warning, format!("{reason}."));
+                catalogue.notify_from_shell(NoticeLevel::Warning, text);
             }
             _ => {}
         }

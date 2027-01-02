@@ -146,7 +146,7 @@ fn open____no_dialog____says_why() {
     let reason = "there is no desktop".to_owned();
     open(&mut window, &desktop, DialogChoice::NotShown(reason));
 
-    assert!(window.shows("there is no desktop."));
+    assert!(window.shows("No file can be chosen: there is no desktop."));
 }
 
 #[test]
