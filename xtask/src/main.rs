@@ -134,16 +134,21 @@ fn bundle(options: &[&str]) -> Result<PathBuf> {
         let manifest = module.join("module.json");
         let json = fs::read(&manifest)
             .with_context(|| format!("could not read {}", manifest.display()))?;
-        let version = ModuleManifest::parse(&json)
-            .with_context(|| format!("could not use {}", manifest.display()))?
-            .version;
+        let parsed = ModuleManifest::parse(&json)
+            .with_context(|| format!("could not use {}", manifest.display()))?;
+        let docs = parsed.contributes.docs.iter().flat_map(|document| {
+            let path = module.join("docs").join(&document.file);
+            let schema = format!("{}:{}", path.display(), document.file);
+            ["--schema".to_owned(), schema]
+        });
         let library = format!("target/release/{DLL_PREFIX}{name}{DLL_SUFFIX}");
         let library = workspace(&module)?.join(library);
         let status = Command::new("rustbridge")
             .args(["bundle", "create", "--name", &name])
-            .args(["--version", &version.to_string()])
+            .args(["--version", &parsed.version.to_string()])
             .args(["--lib", &format!("{}:{}", platform(), library.display())])
             .args(["--schema", &format!("{}:module.json", manifest.display())])
+            .args(docs)
             .arg("--output")
             .arg(output.join(format!("{name}.rbp")))
             .args(options)

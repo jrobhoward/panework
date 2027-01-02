@@ -166,7 +166,8 @@ for all of them.
     "context_menus": [{ "kind": "notes.note", "command": "search.open" }],
     "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom", "open": false }],
     "settings": [{ "id": "search.settings", "title": "Search" }],
-    "properties": [{ "id": "search.note", "kind": "notes.note", "title": "Found" }]
+    "properties": [{ "id": "search.note", "kind": "notes.note", "title": "Found" }],
+    "docs": [{ "title": "Searching notes", "file": "search.md" }]
   }
 }
 ```
@@ -203,6 +204,9 @@ Rules:
   panel can have the same ID. A shell that does not know the list ignores it.
 - `properties` are pages for a kind of item, which can belong to another module. The shell shows them while such an item
   is selected (section 5.9). They are drawn like `settings`, and the same rules hold for their IDs.
+- `docs` are texts in Markdown that explain the module to the user. Each is a file in the bundle, added with `--schema`
+  like `module.json`, and has at most 100,000 bytes. In the source, they are in the module's directory `docs/`, where
+  `cargo xtask bundle` finds them. The shell shows them without loading the module. An older shell ignores the list.
 - `"start": true` loads the module after the first frame of the shell, without anybody using it. This is for modules
   that watch something, such as a connection, and tell the user when it changes. The default is no. An older shell
   ignores it, and loads the module when it is first used.

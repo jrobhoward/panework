@@ -95,6 +95,20 @@ pub struct Contributions {
     /// Pages in the shell's panel with the properties of what is selected.
     #[serde(default)]
     pub properties: Vec<PropertiesPage>,
+    /// Texts that explain the module to the user. The shell shows them without loading the module.
+    #[serde(default)]
+    pub docs: Vec<Document>,
+}
+
+/// A text in Markdown that comes with the module.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Document {
+    /// Name to show in the list of all texts.
+    pub title: String,
+    /// The name of the file in the bundle, such as `charts.md`. `rustbridge bundle create` adds it with
+    /// `--schema <path>:charts.md`, like `module.json`.
+    pub file: String,
 }
 
 /// An action of a module.
@@ -180,6 +194,8 @@ pub struct PropertiesPage {
     pub title: String,
 }
 
+/// How the names of files with documentation end.
+const DOCUMENT_END: &str = ".md";
 /// Comes between the ID of a panel and the number of a copy. IDs can't contain it.
 const COPY_MARK: char = '#';
 
@@ -253,6 +269,7 @@ impl ModuleManifest {
             panels,
             settings,
             properties,
+            docs,
         } = &self.contributes;
         check_id("module", &self.id)?;
         check_ids("command", commands.iter().map(|command| &command.id))?;
@@ -307,6 +324,17 @@ impl ModuleManifest {
         for page in properties {
             check_text("title", &page.title)?;
             check_id("item", &page.kind)?;
+        }
+        check_ids("document", docs.iter().map(|document| &document.file))?;
+        for document in docs {
+            check_text("title", &document.title)?;
+            // Otherwise it could be another file of the bundle, such as this one.
+            if !document.file.ends_with(DOCUMENT_END) {
+                return invalid(format!(
+                    "the name of the document {} must end with {DOCUMENT_END}",
+                    document.file
+                ));
+            }
         }
         let has_command = |id: &String| commands.iter().any(|command| command.id == *id);
         for menu in menus {

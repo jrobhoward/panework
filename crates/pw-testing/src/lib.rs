@@ -148,8 +148,15 @@ impl ModulesDir {
     #[must_use]
     pub fn with_module(self, name: &str) -> Self {
         let library = ModuleLibrary::build(name);
-        let manifest = modules().join(name).join("module.json");
-        self.with_bundle(name, &fs::read_to_string(manifest).unwrap(), library.path())
+        let module = modules().join(name);
+        let manifest = fs::read_to_string(module.join("module.json")).unwrap();
+        let mut builder = bundle_builder(name, &manifest, library.path());
+        for document in documents(&module.join("docs")) {
+            let file = document.file_name().unwrap().to_str().unwrap();
+            builder = builder.add_schema_file(&document, file).unwrap();
+        }
+        builder.write(self.bundle(name)).unwrap();
+        self
     }
 
     /// Adds the bundle `<name>.rbp` with the library of the module in `modules/<module>`, but with
@@ -224,6 +231,12 @@ pub fn bundle_builder(name: &str, manifest: &str, library: &Path) -> BundleBuild
         .unwrap()
         .add_schema_file(&file, "module.json")
         .unwrap()
+}
+
+/// The texts for the user in a directory, which does not have to be there.
+fn documents(dir: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(dir).into_iter().flatten();
+    entries.map(|entry| entry.unwrap().path()).collect()
 }
 
 fn modules() -> PathBuf {

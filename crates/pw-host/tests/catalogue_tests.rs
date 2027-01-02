@@ -11,6 +11,7 @@ use minisign::{KeyAlgorithm, KeyPair};
 use proptest::prelude::*;
 use pw_host::{Catalogue, Choices, HostError, Trust, Usage};
 use pw_testing::{ModulesDir, bundle_builder};
+use rstest::rstest;
 use rustbridge_bundle::SigningKey;
 
 const PANEL: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
@@ -296,4 +297,93 @@ proptest! {
 
         let _ = catalogue.create_panel("a.main");
     }
+
+    #[test]
+    fn document____damaged_bundle____does_not_panic(at: prop::sample::Index, byte: u8) {
+        let dir = dir_with_document("a.md", b"text");
+        let catalogue = scan(&dir);
+        let mut bytes = fs::read(dir.bundle("a")).unwrap();
+        let at = at.index(bytes.len());
+        bytes[at] = byte;
+        fs::write(dir.bundle("a"), bytes).unwrap();
+
+        // The text has a checksum, so it is either right or not there.
+        if let Ok(text) = catalogue.document("a", "a.md") {
+            prop_assert_eq!(text, "text");
+        }
+    }
+}
+
+const WITH_DOCUMENT: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
+    "contributes": { "docs": [{ "title": "About A", "file": "a.md" }] } }"#;
+
+/// A directory with the bundle `a`, whose manifest lists `a.md`. `name` is the file that is really there.
+fn dir_with_document(name: &str, contents: &[u8]) -> ModulesDir {
+    let dir = ModulesDir::new();
+    let (library, file) = (dir.path().join("library"), dir.path().join("text"));
+    fs::write(&library, "not a library").unwrap();
+    fs::write(&file, contents).unwrap();
+    let builder = bundle_builder("a", WITH_DOCUMENT, &library);
+    let builder = builder.add_schema_file(&file, name).unwrap();
+    builder.write(dir.bundle("a")).unwrap();
+    dir
+}
+
+#[test]
+fn document____listed_in_the_manifest____is_read_without_loading_the_module() {
+    let dir = dir_with_document("a.md", "# Ä\n".as_bytes());
+    let catalogue = scan(&dir);
+
+    let text = catalogue.document("a", "a.md").unwrap();
+
+    assert_eq!(text, "# Ä\n");
+    assert!(!catalogue.is_loaded("a"));
+    // Everything else in the bundle is none of the user's business.
+    for (module, file) in [("a", "module.json"), ("b", "a.md")] {
+        let error = catalogue.document(module, file).unwrap_err();
+        assert!(error.to_string().ends_with("the module does not have it"));
+    }
+}
+
+#[rstest]
+#[case::missing("b.md", vec![], "it has no a.md")]
+#[case::not_a_text("a.md", vec![0xff, 0xfe], "a.md is not in UTF-8")]
+#[case::large("a.md", vec![b'a'; 100_001], "")]
+fn document____unusable____says_why(
+    #[case] name: &str,
+    #[case] contents: Vec<u8>,
+    #[case] reason: &str,
+) {
+    let dir = dir_with_document(name, &contents);
+    let catalogue = scan(&dir);
+
+    let error = catalogue.document("a", "a.md").unwrap_err().to_string();
+
+    let start = "could not read a.md of the module a: ";
+    assert!(
+        error.starts_with(start) && error.ends_with(reason),
+        "{error}"
+    );
+    assert_eq!(problems(&catalogue), Vec::<String>::new());
+}
+
+#[test]
+fn document____bundle_replaced_by_an_unsigned_one____is_refused() {
+    let key = key();
+    let trust = Trust::Key(key.public_key_base64().to_owned());
+    let dir = dir_with_document("a.md", b"old");
+    let library = dir.path().join("library");
+    let text = dir.path().join("text");
+    let signed = bundle_builder("a", WITH_DOCUMENT, &library);
+    let signed = signed.add_schema_file(&text, "a.md").unwrap();
+    let unsigned = dir.path().join("unsigned");
+    fs::rename(dir.bundle("a"), &unsigned).unwrap();
+    signed.with_signing_key(key).write(dir.bundle("a")).unwrap();
+    let catalogue = Catalogue::scan(&Context::default(), dir.path(), trust, None);
+    assert_eq!(catalogue.document("a", "a.md").as_deref(), Ok("old"));
+
+    fs::rename(unsigned, dir.bundle("a")).unwrap();
+
+    let error = catalogue.document("a", "a.md").unwrap_err();
+    assert!(error.to_string().ends_with("it is not signed"), "{error}");
 }

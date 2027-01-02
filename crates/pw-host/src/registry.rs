@@ -50,7 +50,7 @@ pub(crate) struct Registry {
 /// A usable module.
 pub(crate) struct Entry {
     pub(crate) manifest: ModuleManifest,
-    bundle: PathBuf,
+    pub(crate) bundle: PathBuf,
     slot: RefCell<Slot>,
     /// Whether the saved state may be replaced. Not if it could be neither used nor moved away.
     may_save: Cell<bool>,

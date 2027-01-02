@@ -11,6 +11,9 @@ use rustbridge_consumer::SignatureCheck;
 const MANIFEST_NAME: &str = "module.json";
 /// Largest `module.json`, in bytes. Every manifest is read when the shell starts.
 const MAX_MANIFEST_SIZE: u64 = 1024 * 1024;
+/// Largest text that comes with a module, in bytes. It is laid out in each frame in which it is shown. With more, the
+/// whole window could become slow.
+const MAX_DOCUMENT_SIZE: u64 = 100_000;
 
 /// Which bundles may be loaded.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,16 +45,14 @@ impl Trust {
     }
 }
 
-/// Reads the module's manifest. The library stays in the bundle: it is neither unpacked nor loaded.
-///
-/// The error says what is wrong, for the user.
-pub(crate) fn read_manifest(path: &Path, trust: &Trust) -> Result<ModuleManifest, String> {
+/// Opens a bundle and checks its signature, if that is wanted. No file in it can be read that is larger than `max_size`.
+fn open(path: &Path, trust: &Trust, max_size: u64) -> Result<BundleLoader, String> {
     // Opening something else, such as a named pipe, could wait forever.
     if !fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
         return Err("it is not a readable file".to_owned());
     }
     let mut bundle = BundleLoader::open(path).map_err(|error| error.to_string())?;
-    bundle.set_max_file_size(MAX_MANIFEST_SIZE);
+    bundle.set_max_file_size(max_size);
     if *trust != Trust::Anyone && !bundle.has_signatures() {
         return Err("it is not signed".to_owned());
     }
@@ -59,15 +60,38 @@ pub(crate) fn read_manifest(path: &Path, trust: &Trust) -> Result<ModuleManifest
     bundle
         .verify_manifest_signature(trust.check())
         .map_err(|error| error.to_string())?;
-    let Some(info) = bundle.manifest().schemas.get(MANIFEST_NAME) else {
-        return Err(format!("it has no {MANIFEST_NAME}"));
+    Ok(bundle)
+}
+
+/// Reads one of the files that were added with `--schema`, and compares its checksum.
+fn read_schema(bundle: &mut BundleLoader, name: &str) -> Result<Vec<u8>, String> {
+    let Some(info) = bundle.manifest().schemas.get(name) else {
+        return Err(format!("it has no {name}"));
     };
     let (path, checksum) = (info.path.clone(), info.checksum.clone());
-    let json = bundle.read_file(&path).map_err(|error| error.to_string())?;
+    let contents = bundle.read_file(&path).map_err(|error| error.to_string())?;
     // `read_file` does not check this.
-    if !verify_sha256(&json, &checksum) {
-        return Err(format!("the checksum of {MANIFEST_NAME} is wrong"));
+    if !verify_sha256(&contents, &checksum) {
+        return Err(format!("the checksum of {name} is wrong"));
     }
+    Ok(contents)
+}
+
+/// Reads a text that comes with a module. The library stays in the bundle.
+///
+/// The error says what is wrong, for the user.
+pub(crate) fn read_document(path: &Path, trust: &Trust, name: &str) -> Result<String, String> {
+    let mut bundle = open(path, trust, MAX_DOCUMENT_SIZE)?;
+    let text = read_schema(&mut bundle, name)?;
+    String::from_utf8(text).map_err(|_| format!("{name} is not in UTF-8"))
+}
+
+/// Reads the module's manifest. The library stays in the bundle: it is neither unpacked nor loaded.
+///
+/// The error says what is wrong, for the user.
+pub(crate) fn read_manifest(path: &Path, trust: &Trust) -> Result<ModuleManifest, String> {
+    let mut bundle = open(path, trust, MAX_MANIFEST_SIZE)?;
+    let json = read_schema(&mut bundle, MANIFEST_NAME)?;
     let manifest = ModuleManifest::parse(&json).map_err(|error| error.to_string())?;
     if manifest.abi != ABI_VERSION {
         return Err(format!(

@@ -32,7 +32,7 @@ pub use catalogue::{Catalogue, Problem};
 pub use choices::{Choices, FoundModule, Usage};
 pub use error::HostError;
 pub use module::Module;
-pub use panel::{Panel, SLOW_FRAME};
+pub use panel::{Panel, SLOW_FRAME, is_web_address};
 pub use pw_abi::commands::StandardCommand;
 pub use pw_abi::dialogs::FileFilter;
 pub use pw_abi::status_line::NoticeLevel;

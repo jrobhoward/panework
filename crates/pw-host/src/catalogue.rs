@@ -11,7 +11,7 @@ use pw_rules::shell_services;
 use rustbridge_bundle::BUNDLE_EXTENSION;
 use tracing::{info, warn};
 
-use crate::bundle::read_manifest;
+use crate::bundle::{read_document, read_manifest};
 use crate::choices::{Choices, FoundModule, Usage, arrange};
 use crate::registry::{Entry, Registry};
 use crate::{
@@ -123,6 +123,29 @@ impl Catalogue {
             found,
             usages,
         }
+    }
+
+    /// Reads a text that comes with a module, in Markdown. That does not load the module.
+    ///
+    /// # Errors
+    ///
+    /// If no usable module lists it in its manifest, or if it can't be read: it is not in the bundle, is too large, is not
+    /// in UTF-8, or does not have the checksum and signature that it should have.
+    pub fn document(&self, module_id: &str, file: &str) -> Result<String, HostError> {
+        let mut entries = self.registry.entries.iter();
+        let entry = entries.find(|entry| {
+            let mut docs = entry.manifest.contributes.docs.iter();
+            entry.manifest.id == module_id && docs.any(|document| document.file == file)
+        });
+        let text = entry.map_or_else(
+            || Err("the module does not have it".to_owned()),
+            |entry| read_document(&entry.bundle, &self.registry.trust, file),
+        );
+        text.map_err(|reason| HostError::Document {
+            module: module_id.to_owned(),
+            file: file.to_owned(),
+            reason,
+        })
     }
 
     /// All bundles that are there, sorted by file name, and what becomes of each module.

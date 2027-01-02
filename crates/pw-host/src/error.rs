@@ -14,6 +14,16 @@ pub enum HostError {
         /// What went wrong.
         reason: String,
     },
+    /// A text that comes with a module could not be read.
+    #[error("could not read {file} of the module {module}: {reason}")]
+    Document {
+        /// ID of the module.
+        module: String,
+        /// Name of the file, as in the manifest.
+        file: String,
+        /// What went wrong.
+        reason: String,
+    },
     /// No usable module has a panel with this ID.
     #[error("there is no panel {0}")]
     UnknownPanel(String),

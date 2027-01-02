@@ -451,7 +451,8 @@ fn show_error(ui: &mut Ui, message: &str) {
 }
 
 /// The system may open other addresses with any program, so only these are passed on.
-fn is_web_address(url: &str) -> bool {
+#[must_use]
+pub fn is_web_address(url: &str) -> bool {
     let scheme = url.split_once(':').map(|(scheme, _)| scheme);
     scheme.is_some_and(|scheme| {
         ["http", "https", "mailto"]

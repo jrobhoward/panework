@@ -24,7 +24,8 @@ fn valid() -> Value {
             "context_menus": [{ "kind": "notes.note", "command": "search.open" }],
             "panels": [{ "id": "search.results", "title": "Search", "dock": "bottom" }],
             "settings": [{ "id": "search.settings", "title": "Search" }],
-            "properties": [{ "id": "search.note", "kind": "notes.note", "title": "Found" }]
+            "properties": [{ "id": "search.note", "kind": "notes.note", "title": "Found" }],
+            "docs": [{ "title": "How to search", "file": "search.md" }]
         }
     })
 }
@@ -54,6 +55,8 @@ fn parse____valid____returns_contents() {
     assert_eq!(contributes.properties[0].id, "search.note");
     assert_eq!(contributes.properties[0].kind, "notes.note");
     assert_eq!(contributes.properties[0].title, "Found");
+    assert_eq!(contributes.docs[0].title, "How to search");
+    assert_eq!(contributes.docs[0].file, "search.md");
 }
 
 #[test]
@@ -125,6 +128,14 @@ fn parse____later_format____names_the_version() {
 #[case::properties_with_the_id_of_a_settings_page(
     "/contributes/properties/0/id",
     json!("search.settings"),
+    "listed twice"
+)]
+#[case::document_without_title("/contributes/docs/0/title", json!(""), "title")]
+#[case::document_elsewhere("/contributes/docs/0/file", json!("../search.md"), "document ID")]
+#[case::document_of_another_kind("/contributes/docs/0/file", json!("module.json"), "end with .md")]
+#[case::repeated_document(
+    "/contributes/docs",
+    json!([{ "title": "A", "file": "a.md" }, { "title": "B", "file": "a.md" }]),
     "listed twice"
 )]
 #[case::bad_version("/version", json!("one"), "can't be read")]
