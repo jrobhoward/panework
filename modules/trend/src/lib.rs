@@ -8,7 +8,7 @@
 //! A right click opens the menu with the commands that all modules have for it. Its time range can be typed in, on the
 //! page with its properties.
 //!
-//! The panel `trend.help` explains all this to the user. Its text is in `help.md`.
+//! The panel `trend.help` explains all this to the user. Its text is in `docs/charts.md`.
 //!
 //! Tags with different units are in plots of their own, one above the other. That is easier to read than several scales
 //! in one plot.
@@ -37,7 +37,7 @@ use crate::time::Clock;
 const CHART: &str = "trend.chart";
 const PROPERTIES: &str = "trend.properties";
 const HELP: &str = "trend.help";
-const HELP_TEXT: &str = include_str!("help.md");
+const HELP_TEXT: &str = include_str!("../docs/charts.md");
 /// Longer lines are hard to read.
 const HELP_WIDTH: f32 = 600.0;
 

@@ -38,6 +38,7 @@
       { "id": "notes.main", "title": "Notes", "dock": "center", "open": true },
       { "id": "notes.note", "title": "Note", "dock": "center", "many": true }
     ],
-    "settings": [{ "id": "notes.settings", "title": "Notes" }]
+    "settings": [{ "id": "notes.settings", "title": "Notes" }],
+    "docs": [{ "title": "Notes", "file": "notes.md" }]
   }
 }

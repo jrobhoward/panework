@@ -27,6 +27,7 @@
       { "id": "trend.chart", "title": "Chart", "dock": "center", "many": true },
       { "id": "trend.help", "title": "Help for charts", "dock": "right" }
     ],
-    "properties": [{ "id": "trend.properties", "kind": "historian.view", "title": "Chart" }]
+    "properties": [{ "id": "trend.properties", "kind": "historian.view", "title": "Chart" }],
+    "docs": [{ "title": "Charts", "file": "charts.md" }]
   }
 }

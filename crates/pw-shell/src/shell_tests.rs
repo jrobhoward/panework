@@ -16,8 +16,8 @@ use egui::{
 use egui_dock::{NodePath, TabInsert, TabPath};
 use pw_host::{DialogChoice, Trust, Usage};
 use pw_testing::{
-    ModuleLibrary, ModulesDir, button, click, copied, dropped_file, hovered_file, key, meshes,
-    secondary_button, wheel,
+    ModuleLibrary, ModulesDir, bundle_builder, button, click, copied, dropped_file, hovered_file,
+    key, meshes, secondary_button, wheel,
 };
 
 use rstest::rstest;
@@ -38,6 +38,9 @@ fn split_height() -> f32 {
     MENU_BAR + (600.0 - MENU_BAR - status_bar::HEIGHT) * ABOVE_BOTTOM
 }
 
+/// The window with texts for the user.
+#[path = "shell_documentation_tests.rs"]
+mod documentation_tests;
 /// Entries in the menus that every program has.
 #[path = "shell_entries_tests.rs"]
 mod entries_tests;
@@ -2740,12 +2743,13 @@ fn search_commands____not_possible_now____are_not_offered() {
 fn search_commands____from_the_menu____enter_does_not_choose_at_once() {
     let mut window = window_with_menus();
 
-    // It is the second item of the last menu.
+    // It is the third item of the last menu.
     press(
         &mut window,
         &[
             Key::F10,
             Key::ArrowLeft,
+            Key::ArrowDown,
             Key::ArrowDown,
             Key::ArrowDown,
             Key::Enter,

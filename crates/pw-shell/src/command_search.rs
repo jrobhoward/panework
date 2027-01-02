@@ -8,8 +8,8 @@ use pw_host::Catalogue;
 
 use crate::appearance::Zoom;
 use crate::menu::{
-    ABOUT, Action, CLOSE, EXIT, FULL_SCREEN, MANAGE_LAYOUTS, MINIMIZE, MODULES, OPTIONS,
-    RESET_LAYOUT, SHORTCUTS, VIEW,
+    ABOUT, Action, CLOSE, DOCUMENTATION, EXIT, FULL_SCREEN, MANAGE_LAYOUTS, MINIMIZE, MODULES,
+    OPTIONS, RESET_LAYOUT, SHORTCUTS, VIEW,
 };
 use crate::options;
 use crate::properties;
@@ -114,6 +114,7 @@ impl CommandSearch {
             (FULL_SCREEN, Action::FullScreen),
             (MODULES, Action::ShowModules),
             (OPTIONS, Action::ShowOptions),
+            (DOCUMENTATION, Action::ShowDocumentation),
             (SHORTCUTS, Action::ShowShortcuts),
             (ABOUT, Action::ShowAbout),
             (EXIT, Action::Exit),

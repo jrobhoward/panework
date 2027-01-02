@@ -23,6 +23,7 @@ use crate::away::Away;
 use crate::command_search::{CommandSearch, Outcome};
 use crate::context_menu::SelectionMenu;
 use crate::dialogs::Asked;
+use crate::documentation::Documentation;
 use crate::file_dialog::{self, FileDialog};
 use crate::fonts;
 use crate::layout::{Layout, Positions, Restored};
@@ -106,6 +107,7 @@ pub(crate) struct Shell {
     #[cfg(target_os = "linux")]
     system_theme: Option<SystemTheme>,
     options: Options,
+    documentation: Documentation,
     /// Space that a floating window has around its content.
     window_frame: MarginF32,
     /// What the user is asked before something closes.
@@ -368,6 +370,7 @@ impl Shell {
             #[cfg(target_os = "linux")]
             system_theme: None,
             options: Options::new(modules),
+            documentation: Documentation::default(),
             window_frame: MarginF32::ZERO,
             question: None,
             selection_menu: None,
@@ -569,6 +572,10 @@ impl Shell {
             ui.ctx().request_repaint();
         }
         self.save_module_choices();
+        if self.documentation.show(ui.ctx(), &self.panels.catalogue) {
+            self.return_to.clone_from(&self.last_tab);
+            ui.ctx().request_repaint();
+        }
         self.appearance = Appearance::of(ui.ctx());
         self.panels.catalogue.show_drag();
         if let Some(place) = ui.ctx().pointer_interact_pos() {
@@ -762,6 +769,10 @@ impl Shell {
                 self.options.open();
                 ctx.request_repaint();
             }
+            Action::ShowDocumentation => {
+                self.documentation.open();
+                ctx.request_repaint();
+            }
             Action::ShowModules => {
                 self.options.open_modules();
                 ctx.request_repaint();
@@ -773,9 +784,10 @@ impl Shell {
                 }
             }
             Action::CloseTab => {
-                // Someone who uses the window with options does not think of a tab.
+                // Someone who uses the window with options or documentation does not think of a tab.
                 let in_options = self.options.has_focus() || self.options.is_page_focused(ctx);
-                if let Some(panel_id) = self.used_tab().filter(|_| !in_options) {
+                let is_elsewhere = in_options || self.documentation.has_focus();
+                if let Some(panel_id) = self.used_tab().filter(|_| !is_elsewhere) {
                     self.close_tabs(ctx, vec![panel_id.clone()]);
                 }
             }
@@ -1526,8 +1538,8 @@ impl Shell {
         main.split_tabs(NodeIndex::root(), split, fraction, vec![panel_id]);
     }
 
-    /// Moves the keyboard focus to the next panel, then to the window with options and the page in it, and at last back to
-    /// the shell and what modules ask. A panel keeps Tab for itself, so this is the way out of it without a mouse.
+    /// Moves the keyboard focus to the next panel, then to the window with options and the page in it, to the documentation,
+    /// and at last back to the shell and what modules ask. A panel keeps Tab for itself, so this is the way out of it without a mouse.
     fn move_focus(&mut self, ctx: &Context, backwards: bool) {
         let tabs = self.dock.iter_all_tabs().map(|(_, id)| id);
         let tabs = tabs.filter(|id| !self.panels.has_failed(id));
@@ -1542,10 +1554,14 @@ impl Shell {
         {
             stops.push(Stop::Panel(page_id.to_owned()));
         }
+        if self.documentation.is_open() {
+            stops.push(Stop::Documentation);
+        }
         stops.push(Stop::Shell);
         let current = match self.focused(ctx) {
             Some(panel_id) => Stop::Panel(panel_id),
             None if self.options.has_focus() => Stop::Options,
+            None if self.documentation.has_focus() => Stop::Documentation,
             None => Stop::Shell,
         };
         let last = stops.len() - 1;
@@ -1556,6 +1572,10 @@ impl Shell {
             Stop::Panel(panel_id) => self.show_panel(ctx, &panel_id),
             Stop::Options => {
                 self.options.open();
+                ctx.request_repaint();
+            }
+            Stop::Documentation => {
+                self.documentation.open();
                 ctx.request_repaint();
             }
             Stop::Shell => {
@@ -1581,6 +1601,7 @@ enum Stop {
     Panel(String),
     /// The rest of the window with options.
     Options,
+    Documentation,
     Shell,
 }
 
@@ -1618,6 +1639,7 @@ impl Possible {
             | Action::FindCommand
             | Action::ShowOptions
             | Action::ShowModules
+            | Action::ShowDocumentation
             | Action::UseLayout(_)
             | Action::ManageLayouts
             | Action::ResetLayout

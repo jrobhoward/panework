@@ -30,7 +30,7 @@ const FULL_SCREEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key
 
 /// The keys of the shell's own commands. A menu shows the first ones of a command. [`reserved`] has those that a manifest
 /// could name too.
-pub(crate) fn own() -> [(KeyboardShortcut, Action); 10] {
+pub(crate) fn own() -> [(KeyboardShortcut, Action); 11] {
     let keys = KeyboardShortcut::new;
     // Elsewhere, text fields delete a word with Ctrl+W, so a slip would close a tab.
     let close = if cfg!(target_os = "macos") {
@@ -39,6 +39,7 @@ pub(crate) fn own() -> [(KeyboardShortcut, Action); 10] {
         Key::F4
     };
     [
+        (keys(Modifiers::NONE, Key::F1), Action::ShowDocumentation),
         (keys(Modifiers::NONE, Key::F6), Action::NextPanel),
         (keys(Modifiers::SHIFT, Key::F6), Action::PreviousPanel),
         // Opens the menus, or closes them.
@@ -284,7 +285,9 @@ fn reserved(keys: KeyboardShortcut) -> Option<Reason> {
         (true, key) if TEXT_KEYS.contains(&key) => Some(Reason::Text),
         // With 0, egui resets the size of everything. The others are the same on all systems, so that a module does not
         // lose its shortcut on one of them.
-        (true, Key::F4 | Key::Q | Key::Num0) | (false, Key::F6 | Key::F10) => Some(Reason::Shell),
+        (true, Key::F4 | Key::Q | Key::Num0) | (false, Key::F1 | Key::F6 | Key::F10) => {
+            Some(Reason::Shell)
+        }
         _ if [FIND_COMMAND, FULL_SCREEN].contains(&keys) => Some(Reason::Shell),
         _ => {
             let mut standard = Standard::ALL.into_iter();

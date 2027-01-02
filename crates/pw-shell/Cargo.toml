@@ -16,6 +16,7 @@ pollster.workspace = true
 pw-fonts.workspace = true
 pw-host.workspace = true
 pw-manifest.workspace = true
+pw-markdown = { workspace = true, features = ["egui-038"] }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

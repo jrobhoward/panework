@@ -1,8 +1,9 @@
+use egui::style::ScrollAnimation;
 use egui::{Context, Grid, Id, Key, Modal, RichText, ScrollArea, Ui, vec2};
 use pw_host::Catalogue;
 
 use crate::appearance::Zoom;
-use crate::menu::{Action, CLOSE, EXIT, FIND_COMMAND, FULL_SCREEN, OPTIONS};
+use crate::menu::{Action, CLOSE, DOCUMENTATION, EXIT, FIND_COMMAND, FULL_SCREEN, OPTIONS};
 use crate::shortcuts::Shortcuts;
 use crate::standard::Standard;
 use crate::text_command::TextCommand;
@@ -71,7 +72,9 @@ impl ShortcutsWindow {
             let list = ScrollArea::vertical().max_height(HEIGHT);
             list.show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.scroll_with_delta(vec2(0.0, moved));
+                // An animation would lose a key that is pressed again before its end.
+                let at_once = ScrollAnimation::none();
+                ui.scroll_with_delta_animation(vec2(0.0, moved), at_once);
                 for group in &self.groups {
                     show_group(ui, group);
                 }
@@ -100,6 +103,7 @@ fn own_rows(ctx: &Context, shortcuts: &Shortcuts) -> Vec<(String, String)> {
         (CLOSE[1], Action::CloseTab),
         (EXIT[1], Action::Exit),
         (OPTIONS[1], Action::ShowOptions),
+        (DOCUMENTATION[1], Action::ShowDocumentation),
         (FIND_COMMAND[1], Action::FindCommand),
         ("Next panel", Action::NextPanel),
         ("Previous panel", Action::PreviousPanel),

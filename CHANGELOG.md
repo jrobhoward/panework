@@ -68,6 +68,9 @@ Notable changes to panework. The format follows
 - `Edit` has Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same.
 - `File/New` is a submenu at the top of the menu, with what modules can make: a note or a chart.
 - `View` has Larger, Smaller and Normal size, and Full screen with F11. No module can have that key any more.
+- `Help/Documentation`, or F1, opens a window with texts: one about the window itself, and those that modules bring as
+  Markdown files in their bundles, listed under `docs` in the manifest. No module is loaded for that. `notes` and `trend`
+  have one. No module can have F1 as a shortcut any more.
 - `Help/Keyboard shortcuts` lists all of them.
 - `Tools/Modules…` lists all modules that were found, with their files, what they add, and whether they are loaded. Each
   can be turned off and on again, which counts from the next start. If others need it, the page names them first. The
@@ -105,7 +108,7 @@ Notable changes to panework. The format follows
 - Links in panels open in the browser of the system. Addresses other than `http`, `https` and `mailto`, such as those of
   files, are refused.
 - `panework::markdown`, with the feature `markdown`, or `markdown-035` for egui 0.35: a module can show texts in
-  Markdown, such as its documentation. They can have headings, lists, tables, notes, code and links. Code is monospaced.
+  Markdown, such as its documentation. Lists and quotes can be nested 32 times. They can have headings, lists, tables, notes, code and links. Code is monospaced.
   Images are not shown.
 - `View/Reset layout` puts all panels back to where they are at the first start. Copies of panels stay open.
 - `historian-data`: what the modules of a data historian say to each other, as a library for them.

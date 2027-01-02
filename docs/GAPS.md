@@ -185,6 +185,9 @@
   only a red warning sign. Links to another place in the text, or to another file of the module, do nothing. Cells of
   tables don't wrap. With egui 0.38, a table that is wider than the panel scrolls sideways. This was not tried with
   egui 0.35. So lists are better for panels at the side.
+- A text in `Help/Documentation` can't link to another one, and F1 opens the text that was shown last, not the one for the
+  panel that is used. There is no search in the texts. Each can have 100,000 bytes. A text like that, full of short
+  lines, can slow the whole window down while it is shown.
 - A module can open a web page only while one of its panels is drawn, and not from a command, such as one in the menu
   "Help". If it opens several in one frame, only the last one counts. The user is not told when an address is refused.
 - Links can't be dragged to other programs.

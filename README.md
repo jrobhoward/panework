@@ -162,8 +162,11 @@ export_module!(Hello);
 takes it along. Most of the modules here share a workspace in `modules/`, so that egui is compiled only once. Without the
 line `[workspace]`, and with its name in `members` in `modules/Cargo.toml`, this one can be in it too.
 
-A module can show its documentation with `panework::markdown::show(ui, include_str!("help.md"))`. This needs the feature
-`markdown` of `panework`. `trend` does it for `Help/Charts`.
+A module explains itself with Markdown files in its directory `docs/`. The manifest lists them, such as
+`"docs": [{ "title": "Charts", "file": "charts.md" }]` under `contributes`. `Help/Documentation` shows them.
+
+It can also show such a text in a panel, with `panework::markdown::show(ui, include_str!("../docs/charts.md"))`. This needs
+the feature `markdown` of `panework`. `trend` does it for `Help/Charts`.
 
 The rustdoc of `UiModule` and `Host` says what else a module can do (`cargo doc -p panework --open`). Section 5 of
 [`PLAN.md`](PLAN.md) has the contract in full, and [`docs/TESTING.md`](docs/TESTING.md) is about tests.

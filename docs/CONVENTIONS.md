@@ -41,7 +41,7 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 | Tools | Entries of modules | | Module |
 | | Modules… | | Yes |
 | | Options… | Ctrl+, | Yes |
-| Help | Documentation | F1 | Missing. Modules have entries of their own, such as `Help/Charts` |
+| Help | Documentation | F1 | Yes. `Help/Charts` opens the text of `trend` in a panel too |
 | | Keyboard shortcuts | | Yes |
 | | Find command… | Ctrl+Shift+P | Yes |
 | | Check for updates… | | Missing. Comes with updates from a folder |

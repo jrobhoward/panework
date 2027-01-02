@@ -187,9 +187,9 @@ Rules:
   and `Shift+`. Anything else makes the manifest invalid. Alt is left out, since AltGr types characters on many
   keyboards, and is Ctrl and Alt on Windows.
 - Some shortcuts can't be had. Text fields need the letters A, C, H, K, U, V, W, X, Y and Z, with and without Shift. The
-  shell or the system needs `Mod+Q`, `Mod+F4`, `Mod+0`, `Mod+Shift+P`, `F11`, and `F6` and `F10` with and without Shift. The standard
-  commands of section 5.6 need `Mod+S` and `Mod+F`. If two commands want the same one, the first keeps it. In all these
-  cases the command works without a shortcut, and the Problems menu says why.
+  shell or the system needs `Mod+Q`, `Mod+F4`, `Mod+0`, `Mod+Shift+P`, `F11`, and `F1`, `F6` and `F10` with and without Shift. The
+  standard commands of section 5.6 need `Mod+S` and `Mod+F`. If two commands want the same one, the first keeps it, unless
+  the user chooses the other one in `Tools/Modules…`. In all these cases the command works without a shortcut, and the Problems menu says why.
 - The shell takes shortcuts out of the input before a panel sees it. While the shell asks whether to save, they do
   nothing. Holding the keys down runs the command once.
 - `context_menus` puts commands of the module into the menu for a kind of item, which can belong to another module. The
@@ -1242,7 +1242,7 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
 - [x] `File/New` as a submenu, at the top of the menu. `notes` and `trend` have moved their entries there.
 - [x] `View` with Larger, Smaller, Normal size and Full screen (F11).
 - [x] `Help/Keyboard shortcuts`: a list of all of them, from the shell and the modules.
-- [ ] `Help/Documentation` with F1. A module has its texts as Markdown files in its bundle and lists them in the
+- [x] `Help/Documentation` with F1. A module has its texts as Markdown files in its bundle and lists them in the
       manifest. The shell shows them without loading the module, in one window with a list, like the options.
 - [x] `Tools/Modules…`, a page in the options. It lists all bundles that were found: name, version, file, what they
       add, and whether they are loaded, failed or turned off.

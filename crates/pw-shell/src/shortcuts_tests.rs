@@ -229,6 +229,7 @@ fn new____user_has_chosen_keys_of_the_shell____is_refused_all_the_same() {
 #[case::full_screen("F11", "the shell or the system needs")]
 #[case::next_panel("F6", "the shell or the system needs")]
 #[case::previous_panel("Shift+F6", "the shell or the system needs")]
+#[case::documentation("F1", "the shell or the system needs")]
 #[case::menus("F10", "the shell or the system needs")]
 #[case::context_menu("Shift+F10", "the shell or the system needs")]
 #[case::find_command("Mod+Shift+P", "the shell or the system needs")]

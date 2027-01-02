@@ -3352,6 +3352,7 @@ dependencies = [
  "pw-fonts",
  "pw-host",
  "pw-manifest",
+ "pw-markdown",
  "pw-testing",
  "raw-window-handle",
  "rfd",
