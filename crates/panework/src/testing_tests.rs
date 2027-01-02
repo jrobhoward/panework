@@ -293,9 +293,10 @@ fn panel____not_in_the_manifest____is_refused() {
 #[test]
 fn serve____call_and_request____are_answered() {
     let mut test = harness();
-    test.serve("peer.words", |method, request| {
-        let request = str::from_utf8(request).unwrap();
-        Ok(format!("{method} {request}").into_bytes())
+    test.serve("peer.words", |request| {
+        request
+            .answer(ONE, |words| Ok(format!("one {words}")))
+            .later(TWO, |words, reply| reply.send(Ok(format!("two {words}"))));
     });
 
     test.panel("test.main").click("Call");
@@ -318,7 +319,9 @@ fn serve____error_or_nobody____is_what_the_shell_would_say() {
     test.command("test.ask");
     // It waits, since nobody answers.
     assert!(test.panel("test.main").shows(&expected));
-    test.serve("peer.words", |_, _| Err(ServiceError::new("no words")));
+    test.serve("peer.words", |request| {
+        request.answer(TWO, |_| Err(ServiceError::new("no words")));
+    });
     assert!(test.panel("test.main").shows("error: no words"));
     test.service_changed("peer.words");
     assert!(test.panel("test.main").shows("peer.words has changed"));
@@ -328,7 +331,7 @@ fn serve____error_or_nobody____is_what_the_shell_would_say() {
 fn serve____not_required____is_refused() {
     let mut test = harness();
 
-    let failure = failure(|| test.serve("peer.other", |_, _| Ok(Vec::new())));
+    let failure = failure(|| test.serve("peer.other", drop));
 
     assert!(failure.contains("does not require"), "{failure}");
 }
@@ -336,7 +339,7 @@ fn serve____not_required____is_refused() {
 #[test]
 fn serve____assertion_fails____fails_the_test() {
     let mut test = harness();
-    test.serve("peer.words", |_, _| panic!("asked for the wrong thing"));
+    test.serve("peer.words", |_| panic!("asked for the wrong thing"));
 
     let failure = failure(|| test.panel("test.main").click("Call"));
 

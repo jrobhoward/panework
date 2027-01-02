@@ -4,8 +4,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use notes_data::SERVICE;
-use panework::ServiceError;
+use notes_data::{Done, NoteList, SERVICE};
+use panework::Method;
 use panework::egui::pos2;
 use panework::testing::Harness;
 
@@ -13,9 +13,22 @@ use super::*;
 
 const PANEL: &str = "search.results";
 const FIELD: &str = "Search the notes";
-const NOTES: &str = r#"[{ "id": 1, "title": "Shopping", "text": "Shopping\nMilk and bread" },
-    { "id": 2, "title": "Dentist", "text": "Dentist\nOn Thursday" },
-    { "id": 3, "title": "Milk", "text": "Milk\nmakes tea better" }]"#;
+
+fn notes() -> NoteList {
+    let texts = [
+        "Shopping\nMilk and bread",
+        "Dentist\nOn Thursday",
+        "Milk\nmakes tea better",
+    ];
+    let notes = (1..).zip(texts).map(|(id, text)| Note {
+        id,
+        title: text.lines().next().unwrap().to_owned(),
+        text: text.to_owned(),
+    });
+    NoteList {
+        notes: notes.collect(),
+    }
+}
 
 fn harness() -> Harness<Search> {
     Harness::new(include_str!("../module.json"))
@@ -24,10 +37,10 @@ fn harness() -> Harness<Search> {
 /// With a store that has these notes.
 fn with_notes() -> Harness<Search> {
     let mut test = harness();
-    test.serve(SERVICE, |method, _| match method {
-        "list" => Ok(NOTES.as_bytes().to_vec()),
-        "select" => Ok(b"null".to_vec()),
-        _ => Err(ServiceError::new("no such method")),
+    test.serve(SERVICE, |request| {
+        request
+            .answer(LIST, |()| Ok(notes()))
+            .answer(SELECT, |_| Ok(Done));
     });
     test
 }
@@ -75,13 +88,15 @@ fn settings____case_matters____counts_at_once_and_is_saved() {
 
 #[test]
 fn service_changed____other_notes____are_shown() {
-    let notes = Rc::new(RefCell::new("[]"));
+    let shared = Rc::new(RefCell::new(NoteList::default()));
     let mut test = harness();
-    let served = Rc::clone(&notes);
-    test.serve(SERVICE, move |_, _| Ok(served.borrow().as_bytes().to_vec()));
+    let served = Rc::clone(&shared);
+    test.serve(SERVICE, move |request| {
+        request.answer(LIST, |()| Ok(served.borrow().clone()));
+    });
     assert!(test.panel(PANEL).shows("0 of 0 notes"));
 
-    notes.replace(NOTES);
+    shared.replace(notes());
     test.service_changed(SERVICE);
 
     assert!(test.panel(PANEL).shows("3 of 3 notes"));
@@ -95,7 +110,10 @@ fn panel____no_notes_to_be_had____says_why() {
             .shows("The notes can't be searched: the other module failed.")
     );
 
-    test.serve(SERVICE, |_, _| Ok(b"nonsense".to_vec()));
+    let list = Method::<(), String>::new(SERVICE, LIST.name());
+    test.serve(SERVICE, move |request| {
+        request.answer(list, |()| Ok("nonsense".to_owned()));
+    });
     test.service_changed(SERVICE);
     assert!(
         test.panel(PANEL)

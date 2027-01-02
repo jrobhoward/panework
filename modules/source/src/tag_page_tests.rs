@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use historian_data::Message as _;
 use panework::egui::Modifiers;
 use panework::testing::{Harness, TestPanel};
 use panework::{Host, UiModule};
@@ -60,7 +59,7 @@ impl UiModule for Module {
             };
             self.page.saving(number, name, change);
             let answer = if command_id == "test.save" {
-                Ok(Vec::new())
+                Ok(())
             } else {
                 Err("no right".to_owned())
             };
@@ -94,10 +93,7 @@ fn page() -> TagPage {
         tag("Tank/Level", "%", "How full it is"),
         tag("Tank/Pressure", "", ""),
     ];
-    assert_eq!(
-        page.hear(1, &Ok(TagList { tags }.encode().unwrap())),
-        Some(Outcome::Nothing)
-    );
+    page.hear_tags(1, Ok(Encoded::new(&TagList { tags }).unwrap()));
     assert!(!page.needs_tags());
     page
 }
@@ -282,8 +278,11 @@ fn hear____tags_can_not_be_read____says_so_and_tries_again_if_wanted() {
     let mut page = TagPage::default();
     page.asked(7);
 
-    assert_eq!(page.hear(6, &Ok(Vec::new())), None);
-    assert_eq!(page.hear(7, &Ok(vec![1, 2, 3])), Some(Outcome::Nothing));
+    let nonsense = || Ok(Encoded::from_bytes(vec![1, 2, 3]));
+
+    page.hear_tags(6, nonsense());
+    assert!(page.tags.is_none());
+    page.hear_tags(7, nonsense());
 
     assert!(matches!(page.tags, Some(Err(_))));
     assert!(!page.needs_tags());

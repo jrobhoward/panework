@@ -1,7 +1,9 @@
 //! What a module does with the shell and with other modules.
 #![allow(non_snake_case)]
 
+use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
@@ -12,7 +14,7 @@ use crate::status_line::NoticeLevel;
 use crate::testing::testing_tests::failure;
 use crate::testing::{DialogChoice, DialogContent, Harness};
 use crate::{
-    Answer, CallError, DropZone, Host, Method, Reply, RequestId, SaveError, SelectionItem,
+    Answer, CallError, DropZone, Host, Method, Reply, Request, RequestId, SaveError, SelectionItem,
     ServiceError, StandardCommand, UiModule,
 };
 
@@ -51,7 +53,7 @@ struct Module {
     is_dragging: bool,
     is_modified: bool,
     /// A request that a thread works on.
-    work: Option<(Reply, Receiver<Vec<u8>>)>,
+    work: Option<(Reply<String>, Receiver<String>)>,
 }
 
 impl Module {
@@ -148,30 +150,24 @@ impl UiModule for Module {
         self.see("closing");
     }
 
-    fn service(
-        &mut self,
-        _service: &str,
-        method: &str,
-        _request: &[u8],
-        host: &Host,
-    ) -> Result<Vec<u8>, ServiceError> {
-        // The selection of a module goes to the others only.
-        host.set_selection(&[item("a.c")])
-            .map_err(ServiceError::new)?;
-        Ok(method.as_bytes().to_vec())
-    }
-
-    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
-        if method != "slow" {
-            return reply.send(self.service(service, method, request, host));
-        }
-        let (sender, receiver) = mpsc::channel();
-        let waker = host.waker();
-        self.work = Some((reply, receiver));
-        thread::spawn(move || {
-            sender.send(b"done".to_vec()).unwrap();
-            waker.wake();
-        });
+    fn serve(&mut self, request: Request, host: &Host) {
+        request
+            .answer(own("list"), |()| {
+                // The selection of a module goes to the others only.
+                host.set_selection(&[item("a.c")])
+                    .map_err(ServiceError::new)?;
+                Ok("list".to_owned())
+            })
+            .answer(own("fast"), |()| Ok("fast".to_owned()))
+            .later(own("slow"), |(), reply| {
+                let (sender, receiver) = mpsc::channel();
+                let waker = host.waker();
+                self.work = Some((reply, receiver));
+                thread::spawn(move || {
+                    sender.send("done".to_owned()).unwrap();
+                    waker.wake();
+                });
+            });
     }
 
     fn woken(&mut self, _host: &Host) {
@@ -275,6 +271,38 @@ fn call____own_service____answers_and_can_select() {
     // It is not told about its own selection.
     assert_eq!(test.panel(MAIN).text(), "");
     assert!(fails(|| drop(test.call(peer("list"), &String::new()))));
+}
+
+/// As in the shell, where the caller would have to wait.
+#[test]
+fn call____method_that_takes_time____is_refused() {
+    let mut test = harness();
+
+    let answer = test.call(own("slow"), &());
+
+    let reason = answer.unwrap_err().to_string();
+    assert!(reason.ends_with("can only be requested"), "{reason}");
+}
+
+/// The stand-in can take its time, like a module that has a thread for the answer.
+#[test]
+fn serve____stand_in_answers_later____goes_on_waiting() {
+    let mut test = harness();
+    let kept = Rc::new(RefCell::new(Vec::new()));
+    let replies = Rc::clone(&kept);
+    test.serve("peer.words", move |request| {
+        request.later(peer("one"), |_, reply| replies.borrow_mut().push(reply));
+    });
+    let asked = test.host.request_service(peer("one"), &String::new());
+    test.module.words.push(asked.unwrap());
+    test.settle();
+    assert_eq!(test.panel(MAIN).text(), "");
+    assert!(test.requests().is_empty());
+
+    kept.borrow_mut().remove(0).send(Ok("at last".to_owned()));
+    test.settle();
+
+    assert_eq!(test.panel(MAIN).text(), "Ok(\"at last\")");
 }
 
 #[test]

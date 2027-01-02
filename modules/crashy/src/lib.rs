@@ -59,12 +59,15 @@ use std::{mem, thread};
 use panework::egui::{Button, CentralPanel, Color32, ColorImage, Sense, TextureOptions, Ui};
 use panework::status_line::NoticeLevel;
 use panework::{
-    Answer, CallError, DropZone, Host, Message, Method, Reply, RequestId, SaveError, SelectionItem,
-    ServiceError, StandardCommand, StateError, UiModule, export_module, kind,
+    Answer, CallError, DropZone, Host, Message, Method, Reply, Request, RequestId, SaveError,
+    SelectionItem, ServiceError, StandardCommand, StateError, UiModule, export_module, kind,
 };
 
 /// Provided by another instance of this module in tests.
 const PEER: &str = "peer.relay";
+/// A method of the historian. In tests, this module can be a source that has no values. What exactly is asked for does
+/// not matter.
+const VALUES: Method<(), String> = Method::new("historian.source", "values");
 /// Methods that other modules are asked for with a request.
 const LATER: [&str; 5] = ["forget", "later", "never", "panic", "refuse"];
 /// The kind of item that this module selects and drags.
@@ -95,9 +98,9 @@ struct Crashy {
     /// The last part of the command that says how the next attempt to save goes.
     save: String,
     /// Requests that a thread is working on.
-    working: Vec<(Receiver<Vec<u8>>, Reply)>,
+    working: Vec<(Receiver<String>, Reply<String>)>,
     /// Requests that are never answered.
-    ignored: Vec<Reply>,
+    ignored: Vec<Reply<String>>,
     /// Questions that the user has not answered yet.
     questions: Vec<RequestId<Option<usize>>>,
     /// Dialogs for files that are open.
@@ -290,45 +293,28 @@ impl UiModule for Crashy {
         self.answer = answer(result);
     }
 
-    fn service(
-        &mut self,
-        _service: &str,
-        method: &str,
-        request: &[u8],
-        host: &Host,
-    ) -> Result<Vec<u8>, ServiceError> {
-        match method {
-            "run_command" => {
-                let command_id = str::from_utf8(request).map_err(ServiceError::new)?;
-                let result = host.run_command(command_id).map(|()| String::new());
-                Ok(format!("the command was: {}", answer(result)).into_bytes())
-            }
-            "panic" => panic!("the method panic was called"),
-            _ => {
-                self.refused += 1;
-                self.answer = format!("refused {} requests", self.refused);
-                Err(ServiceError::new("refused on purpose"))
-            }
-        }
-    }
-
-    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
-        match method {
-            "later" => {
+    fn serve(&mut self, request: Request, host: &Host) {
+        request
+            .answer(peer("run_command"), |command_id| {
+                let result = host.run_command(&command_id).map(|()| String::new());
+                Ok(format!("the command was: {}", answer(result)))
+            })
+            .answer(peer("panic"), |_| panic!("the method panic was called"))
+            .answer(peer("refuse"), |_| self.refuse())
+            .answer(VALUES, |()| self.refuse())
+            .later(peer("later"), |words, reply| {
                 let (sender, receiver) = mpsc::channel();
-                let (request, waker) = (request.to_owned(), host.waker());
+                let waker = host.waker();
                 thread::spawn(move || {
                     thread::sleep(Duration::from_millis(50));
                     // Fails only if the module has failed meanwhile.
-                    let _ = sender.send([b"done: ", &request[..]].concat());
+                    let _ = sender.send(format!("done: {words}"));
                     waker.wake();
                 });
                 self.working.push((receiver, reply));
-            }
-            "never" => self.ignored.push(reply),
-            "forget" => drop(reply),
-            _ => reply.send(self.service(service, method, request, host)),
-        }
+            })
+            .later(peer("never"), |_, reply| self.ignored.push(reply))
+            .later(peer("forget"), |_, reply| drop(reply));
     }
 
     fn answered(&mut self, answer: Answer, _host: &Host) {
@@ -458,6 +444,12 @@ impl Crashy {
             waker.wake();
         });
         Ok("working".to_owned())
+    }
+
+    fn refuse(&mut self) -> Result<String, ServiceError> {
+        self.refused += 1;
+        self.answer = format!("refused {} requests", self.refused);
+        Err(ServiceError::new("refused on purpose"))
     }
 
     fn last_task(&self) -> Result<RequestId<bool>, CallError> {

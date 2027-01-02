@@ -22,9 +22,10 @@ use pw_rules::{
 };
 
 use crate::ServiceError;
+use crate::reply::Ticket;
 
-/// Answers calls to a service: the method and the request.
-pub(super) type Service = Box<dyn FnMut(&str, &[u8]) -> Result<Vec<u8>, ServiceError>>;
+/// Stands in for a service.
+pub(super) type Service = Box<dyn FnMut(crate::Request)>;
 
 /// The rules know modules by an index. This is the one that is tested.
 pub(super) const MODULE: usize = 0;
@@ -190,25 +191,29 @@ impl Shell {
             .insert(service.to_owned(), answer);
     }
 
-    /// Asks the stand-in of the test. `None` if there is none.
-    fn ask(&self, call: &ServiceRequest) -> Option<Result<Vec<u8>, ServiceError>> {
+    /// Asks the stand-in of the test. Without one, the request is refused.
+    fn ask(&self, request: crate::Request) {
+        let name = request.service().to_owned();
         // Taken out, since it can do anything.
-        let mut service = self.services.borrow_mut().remove(&call.service)?;
-        let answer = service(&call.method, &call.payload);
-        let mut services = self.services.borrow_mut();
-        services.entry(call.service.clone()).or_insert(service);
-        Some(answer)
+        let service = self.services.borrow_mut().remove(&name);
+        if let Some(mut service) = service {
+            service(request);
+            self.services.borrow_mut().entry(name).or_insert(service);
+        }
     }
 
     /// Passes the requests of the module on to the stand-ins. The others go on waiting.
-    pub(super) fn ask_later(&self) {
+    pub(super) fn ask_later(&'static self) {
         let mut requests = self.unanswered.take();
         requests.extend(self.requests.take_new().into_iter().map(|(_, new)| new));
         for request in requests {
-            match self.ask(&request.call) {
-                Some(answer) => self.finish(request.id, answer),
-                None => self.unanswered.borrow_mut().push(request),
+            if !self.services.borrow().contains_key(&request.call.service) {
+                self.unanswered.borrow_mut().push(request);
+                continue;
             }
+            let Request { id, call } = request;
+            let ticket = Ticket::new(move |answer| self.finish(id, answer));
+            self.ask(crate::Request::patient(call, ticket));
         }
     }
 
@@ -238,10 +243,11 @@ impl Shell {
             menus::SERVICE => self.show_menu(&call).map(|()| Vec::new()),
             status_line::SERVICE => self.call_status(&call).map(|()| Vec::new()),
             // Without a stand-in, the service looks as if its module had failed.
-            _ => match self.ask(&call) {
-                Some(Ok(answer)) => Ok(answer),
-                _ => Err(status::PROVIDER_FAILED),
-            },
+            _ => {
+                let (request, slot) = crate::Request::waiting(call);
+                self.ask(request);
+                slot.take().map_err(|_| status::PROVIDER_FAILED)
+            }
         }
     }
 

@@ -2,7 +2,6 @@
 #![allow(non_snake_case)]
 
 use historian_data::{SECOND, SERVICE, Series, Values, ValuesRequest};
-use panework::ServiceError;
 use panework::egui::{Key, Modifiers, vec2};
 use panework::testing::Harness;
 
@@ -37,10 +36,8 @@ fn values(request: &ValuesRequest) -> Values {
 }
 
 fn serve(test: &mut Harness<Trend>) {
-    test.serve(SERVICE, |method, request| {
-        assert_eq!(method, VALUES.name());
-        let request = ValuesRequest::decode(request).map_err(ServiceError::new)?;
-        values(&request).encode().map_err(ServiceError::new)
+    test.serve(SERVICE, |request| {
+        request.answer(VALUES, |request| Ok(values(&request)));
     });
 }
 

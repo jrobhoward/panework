@@ -592,11 +592,10 @@ Each phase ends with something runnable. Stop and reassess if a gate fails.
 - [x] `panework`: `ATTACH`, `FRAME`, the thread-local state and an author-facing trait. It began with
       `ui`. `command` came with phase 3, the rest with phase 4:
       ```rust
-      pub trait UiModule: Default + 'static {
+      pub trait UiModule: 'static {
           fn ui(&mut self, panel_id: &str, ui: &mut egui::Ui, host: &Host);
           fn command(&mut self, _id: &str, _host: &Host) {}
-          fn service(&mut self, _svc: &str, _method: &str, _req: &[u8], _host: &Host)
-              -> Result<Vec<u8>, ServiceError>;
+          fn serve(&mut self, _request: Request, _host: &Host) {}
           fn save_state(&mut self) -> Vec<u8> { Vec::new() }
           fn restore_state(&mut self, _state: &[u8]) -> Result<(), StateError> { Ok(()) }
       }
@@ -862,7 +861,7 @@ with the focus, and those of a module work anywhere. A test types every key that
 ### Phase 13: historian with made-up data
 Four new modules, on `egui_plot` and `egui_table`. None of them links to another. They share the crate
 `libs/historian-data` with the types that they send each other, which knows neither the shell nor egui. `notes` and
-`search` write such types twice instead, which is fine for a few fields but not for these.
+`search` wrote such types twice at first. Since 2027-01-01, they share `libs/notes-data`.
 
 - [x] `source` provides a service: which tags there are, and the values of some tags for a time range. It reduces them
       to the lowest and highest for each pixel, on a thread of its own, and answers later. The values are calculated.
@@ -1246,9 +1245,9 @@ work with the new ones and with the shell, in both directions. Their source has 
       know egui, so that the crates in `libs/` can use it. The SDK passes it on to modules.
 - [x] Modules call services with these types. The ID of a request knows what kind of answer comes, also for dialogs and
       tasks.
-- [ ] Modules answer with these types, in one place for answers at once and later.
-- [ ] `notes` and `search` share the description of `notes.store`. Today each has its own.
-- [ ] Large answers are still encoded and read on other threads, as `source` and `table` do.
+- [x] Modules answer with these types, in one place for answers at once and later.
+- [x] `notes` and `search` share the description of `notes.store`, in `libs/notes-data`. Before, each had its own.
+- [x] Large answers are still encoded and read on other threads, as `source` and `table` do.
 
 **Gate:** no module handles the bytes of a service itself. All tests pass, also with the modules from before. Frames take
 no longer than before.

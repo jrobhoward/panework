@@ -45,9 +45,8 @@ fn values() -> Values {
 
 fn with_values() -> Harness<Table> {
     let mut test = harness();
-    test.serve(SERVICE, |method, _| {
-        assert_eq!(method, VALUES.name());
-        Ok(values().encode().unwrap())
+    test.serve(SERVICE, |request| {
+        request.answer(VALUES, |_| Ok(values()));
     });
     test
 }

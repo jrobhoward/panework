@@ -20,6 +20,8 @@ fn messages____encoded____have_pinned_bytes() {
     assert_eq!(NoteList::decode(json), Ok(list));
     assert_eq!(NoteId(7).encode().unwrap(), b"7");
     assert_eq!(NoteId::decode(b"7"), Ok(NoteId(7)));
+    assert_eq!(Done.encode().unwrap(), b"null");
+    assert_eq!(Done::decode(b"null"), Ok(Done));
 }
 
 #[test]
@@ -34,5 +36,6 @@ proptest! {
     fn decode____arbitrary_bytes____does_not_panic(bytes: Vec<u8>) {
         let _ = NoteList::decode(&bytes);
         let _ = NoteId::decode(&bytes);
+        let _ = Done::decode(&bytes);
     }
 }

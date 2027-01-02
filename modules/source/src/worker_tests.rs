@@ -23,15 +23,15 @@ fn next____calculated_values____answers_have_the_numbers_of_the_questions() {
     woken.recv().unwrap();
     woken.recv().unwrap();
 
-    let Ok(Some(News::Answer(7, Ok(tags)))) = worker.next() else {
+    let Ok(Some(News::Tags(7, Ok(tags)))) = worker.next() else {
         panic!("the first answer is missing");
     };
-    let Ok(Some(News::Answer(9, Ok(values)))) = worker.next() else {
+    let Ok(Some(News::Values(9, Ok(values)))) = worker.next() else {
         panic!("the second answer is missing");
     };
     assert_eq!(worker.next(), Ok(None));
-    assert!(TagList::decode(&tags).unwrap().tags.len() > 10);
-    let values = Values::decode(&values).unwrap();
+    assert!(tags.decode().unwrap().tags.len() > 10);
+    let values = values.decode().unwrap();
     assert!(values.series[0].is_some() && values.series[1].is_none());
     // The thread ends, and wakes a last time.
     drop(worker);

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use historian_data::{AlarmState, SECOND, Time, Values};
+use historian_data::{AlarmState, Message, SECOND, Time, Values, ValuesRequest};
 use panework::Method;
 use panework::egui::{Key, Modifiers};
 use panework::testing::{Harness, TestPanel};

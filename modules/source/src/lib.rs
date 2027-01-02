@@ -30,11 +30,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use historian_data::{
-    ACKNOWLEDGE, ALARM_SERVICE, ALARMS, AlarmList, Message, SERVICE, TAGS, VALUES, ValuesRequest,
+    ACKNOWLEDGE, ALARM_SERVICE, ALARMS, AlarmList, SERVICE, TAGS, TagList, VALUES, Values,
 };
 use panework::egui::{CentralPanel, ScrollArea, Ui};
 use panework::status_line::NoticeLevel;
-use panework::{Host, Reply, SelectionItem, ServiceError, StateError, UiModule, export_module};
+use panework::{
+    Host, Reply, Request, SelectionItem, ServiceError, StateError, UiModule, export_module,
+};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
@@ -74,11 +76,12 @@ struct Source {
     /// Whether the user was told that they can't be had.
     has_no_alarms: bool,
     /// Those who have asked for the alarms before they were known.
-    alarm_waiting: Vec<Reply>,
+    alarm_waiting: Vec<Reply<AlarmList>>,
     /// Those who want an alarm to be acknowledged, by number.
-    acknowledging: HashMap<u64, Reply>,
+    acknowledging: HashMap<u64, Reply<()>>,
     /// Requests that the worker has not answered yet, by number.
-    waiting: HashMap<u64, Reply>,
+    tags_waiting: HashMap<u64, Reply<TagList>>,
+    values_waiting: HashMap<u64, Reply<Values>>,
     /// How many requests there were.
     count: u64,
 }
@@ -139,21 +142,20 @@ impl UiModule for Source {
         }
     }
 
-    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
-        match (service, method) {
-            (SERVICE, name) if name == TAGS.name() => self.start(Subject::Tags, reply, host),
-            (SERVICE, name) if name == VALUES.name() => match ValuesRequest::decode(request) {
-                Ok(request) => self.start(Subject::Values(request), reply, host),
-                Err(error) => reply.send(Err(ServiceError::new(error))),
-            },
-            (ALARM_SERVICE, name) if name == ALARMS.name() => self.send_alarms(reply, host),
-            (ALARM_SERVICE, name) if name == ACKNOWLEDGE.name() => {
-                self.acknowledge(request, reply, host)
-            }
-            _ => reply.send(Err(ServiceError::new(format!(
-                "no method {service}/{method}"
-            )))),
-        }
+    fn serve(&mut self, request: Request, host: &Host) {
+        request
+            .later(TAGS, |(), reply| {
+                let number = self.ask(Subject::Tags, host);
+                self.tags_waiting.insert(number, reply);
+            })
+            .later(VALUES, |request, reply| {
+                let number = self.ask(Subject::Values(request), host);
+                self.values_waiting.insert(number, reply);
+            })
+            .later(ALARMS, |(), reply| self.send_alarms(reply, host))
+            .later(ACKNOWLEDGE, |name, reply| {
+                self.acknowledge(name, reply, host);
+            });
     }
 
     fn woken(&mut self, host: &Host) {
@@ -171,10 +173,17 @@ impl UiModule for Source {
         }
         while let Some(worker) = &self.worker {
             match worker.next() {
-                Ok(Some(News::Answer(number, answer))) => {
-                    if let Some(reply) = self.waiting.remove(&number) {
-                        reply.send(answer.map_err(ServiceError::new));
-                    } else if let Some(outcome) = self.tag_page.hear(number, &answer) {
+                Ok(Some(News::Tags(number, tags))) => match self.tags_waiting.remove(&number) {
+                    Some(reply) => reply.send_encoded(tags.map_err(ServiceError::new)),
+                    None => self.tag_page.hear_tags(number, tags),
+                },
+                Ok(Some(News::Values(number, values))) => {
+                    if let Some(reply) = self.values_waiting.remove(&number) {
+                        reply.send_encoded(values.map_err(ServiceError::new));
+                    }
+                }
+                Ok(Some(News::Described(number, answer))) => {
+                    if let Some(outcome) = self.tag_page.hear(number, &answer) {
                         self.follow_up(outcome, host);
                     }
                 }
@@ -183,7 +192,7 @@ impl UiModule for Source {
                 Err(_) => {
                     // The thread has panicked. Those who wait get an error, and the next request starts another one.
                     self.worker = None;
-                    self.waiting.clear();
+                    self.forget_waiting();
                     for outcome in self.tag_page.interrupt("the module had a problem") {
                         self.follow_up(outcome, host);
                     }
@@ -230,14 +239,16 @@ impl Source {
             has_no_alarms: false,
             alarm_waiting: Vec::new(),
             acknowledging: HashMap::new(),
-            waiting: HashMap::new(),
+            tags_waiting: HashMap::new(),
+            values_waiting: HashMap::new(),
             count: 0,
         }
     }
 
-    fn start(&mut self, subject: Subject, reply: Reply, host: &Host) {
-        let number = self.ask(subject, host);
-        self.waiting.insert(number, reply);
+    /// Gives up what the worker has not answered. Those who wait get an error.
+    fn forget_waiting(&mut self) {
+        self.tags_waiting.clear();
+        self.values_waiting.clear();
     }
 
     /// Returns the number that the answer will have.
@@ -316,26 +327,22 @@ impl Source {
         }))
     }
 
-    fn send_alarms(&mut self, reply: Reply, host: &Host) {
+    fn send_alarms(&mut self, reply: Reply<AlarmList>, host: &Host) {
         if let Err(error) = self.watch(host) {
             reply.send(Err(error));
             return;
         }
         match &self.alarms {
-            Some(alarms) => reply.send(encoded(alarms)),
+            Some(alarms) => reply.send(alarms.clone().map_err(ServiceError::new)),
             None => self.alarm_waiting.push(reply),
         }
     }
 
-    fn acknowledge(&mut self, name: &[u8], reply: Reply, host: &Host) {
+    fn acknowledge(&mut self, name: String, reply: Reply<()>, host: &Host) {
         let number = self.count + 1;
-        let name = String::from_utf8(name.to_vec()).map_err(ServiceError::new);
-        let sent = name.and_then(|name| {
-            self.watch(host)?.acknowledge(number, name);
-            Ok(())
-        });
-        match sent {
-            Ok(()) => {
+        match self.watch(host) {
+            Ok(watch) => {
+                watch.acknowledge(number, name);
                 self.count = number;
                 self.acknowledging.insert(number, reply);
             }
@@ -348,7 +355,7 @@ impl Source {
             alarms::News::Alarms(alarms) => {
                 self.tell_of_connection(alarms.as_ref().err(), host);
                 for reply in self.alarm_waiting.drain(..) {
-                    reply.send(encoded(&alarms));
+                    reply.send(alarms.clone().map_err(ServiceError::new));
                 }
                 if self.alarms.replace(alarms).is_some() {
                     // Fails only if nobody uses the service.
@@ -357,7 +364,7 @@ impl Source {
             }
             alarms::News::Acknowledged(number, result) => {
                 if let Some(reply) = self.acknowledging.remove(&number) {
-                    reply.send(result.map(|()| Vec::new()).map_err(ServiceError::new));
+                    reply.send(result.map_err(ServiceError::new));
                 }
             }
         }
@@ -397,7 +404,7 @@ impl Source {
                 self.settings.origin = origin;
                 self.settings.postgres = postgres;
                 self.worker = None;
-                self.waiting.clear();
+                self.forget_waiting();
                 self.tag_page.reset();
                 self.connection = None;
                 self.worker(password, host);
@@ -459,11 +466,6 @@ impl Source {
             self.said = text;
         }
     }
-}
-
-fn encoded(alarms: &Result<AlarmList, String>) -> Result<Vec<u8>, ServiceError> {
-    let alarms = alarms.as_ref().map_err(ServiceError::new)?;
-    alarms.encode().map_err(ServiceError::new)
 }
 
 export_module!(Source);

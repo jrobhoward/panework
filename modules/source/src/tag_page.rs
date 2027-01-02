@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::mem;
 
 use historian_data::{TAG, Tag, TagList};
-use panework::SelectionItem;
 use panework::egui::{Id, Key, TextEdit, Ui};
+use panework::{Encoded, SelectionItem};
 
 /// Characters that a unit and a description can have when they are typed.
 const UNIT_LENGTH: usize = 40;
@@ -151,29 +151,25 @@ impl TagPage {
         self.saving.push((number, name, change));
     }
 
-    /// Takes an answer if it is for the page. Returns what the user has to know although another tag is selected by
-    /// now, and whether a tag has changed.
-    pub(crate) fn hear(
-        &mut self,
-        number: u64,
-        answer: &Result<Vec<u8>, String>,
-    ) -> Option<Outcome> {
+    /// Takes the tags if the page has asked for them.
+    pub(crate) fn hear_tags(&mut self, number: u64, tags: Result<Encoded<TagList>, String>) {
         if self.asked == Some(number) {
             self.asked = None;
-            let tags = answer.clone().and_then(|bytes| {
-                let tags = <TagList as historian_data::Message>::decode(&bytes);
-                tags.map_err(|error| error.to_string())
-            });
+            let tags = tags.and_then(|tags| tags.decode().map_err(|error| error.to_string()));
             self.tags = Some(tags);
-            return Some(Outcome::Nothing);
         }
+    }
+
+    /// Takes an answer if it is for a change of the page. Returns what the user has to know although another tag is
+    /// selected by now, and whether a tag has changed.
+    pub(crate) fn hear(&mut self, number: u64, answer: &Result<(), String>) -> Option<Outcome> {
         let place = self
             .saving
             .iter()
             .position(|(asked, ..)| *asked == number)?;
         let (_, name, change) = self.saving.remove(place);
         Some(match answer {
-            Ok(_) => {
+            Ok(()) => {
                 if let Some(tag) = self.tag_mut(&name) {
                     change.apply(tag);
                 }

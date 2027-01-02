@@ -2,11 +2,8 @@
 //!
 //! # `notes.store` 1.1
 //!
-//! Requests and responses are JSON. Since 1.1, the module reports when the result of `list` changes.
-//!
-//! - `list`: takes nothing. Returns all notes, as `[{ "id": 1, "title": "...", "text": "..." }]`.
-//! - `select`: takes the ID of a note. Selects it in the panel and returns `null`. The command
-//!   `notes.show` then shows the panel.
+//! The library `notes-data` describes it. Since 1.1, the module reports when the result of `list` changes. After
+//! `select`, the command `notes.show` shows the panel with the note.
 //!
 //! # Selection
 //!
@@ -40,10 +37,11 @@ mod tabs;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use notes_data::{Done, LIST, Message, NOTE, NoteId, SELECT};
 use panework::egui::{Button, CentralPanel, Id, Panel, ScrollArea, StrokeKind, TextEdit, Ui};
 use panework::{
-    Answer, DropZone, Host, RequestId, SaveError, SelectionItem, ServiceError, StandardCommand,
-    StateError, UiModule, commands, export_module, kind,
+    Answer, DropZone, Host, Request, RequestId, SaveError, SelectionItem, ServiceError,
+    StandardCommand, StateError, UiModule, commands, export_module, kind,
 };
 
 use crate::settings::Settings;
@@ -54,8 +52,6 @@ use crate::tabs::Tabs;
 const MAIN: &str = "notes.main";
 /// The page in the shell's window with options.
 const SETTINGS: &str = "notes.settings";
-/// The kind of item that a selected note is.
-const NOTE: &str = "notes.note";
 
 #[derive(Default)]
 struct Notes {
@@ -102,38 +98,27 @@ impl UiModule for Notes {
         self.announce(host);
     }
 
-    fn service(
-        &mut self,
-        service: &str,
-        method: &str,
-        request: &[u8],
-        host: &Host,
-    ) -> Result<Vec<u8>, ServiceError> {
-        match (service, method) {
-            ("notes.store", "list") => {
-                serde_json::to_vec(&self.store.list()).map_err(ServiceError::new)
-            }
-            ("notes.store", "select") => {
-                let id = serde_json::from_slice(request).map_err(ServiceError::new)?;
+    fn serve(&mut self, request: Request, host: &Host) {
+        request
+            .answer(LIST, |()| Ok(self.store.list()))
+            .answer(SELECT, |NoteId(id)| {
                 if !self.store.select(id) {
                     return Err(ServiceError::new(format!("there is no note {id}")));
                 }
                 // The user chose it elsewhere, so it counts even if it was selected here already.
                 self.announced = None;
                 self.announce(host);
-                Ok(b"null".to_vec())
-            }
-            _ => Err(ServiceError::new(format!("no method {service}/{method}"))),
-        }
+                Ok(Done)
+            });
     }
 
     fn selection_changed(&mut self, items: &[SelectionItem], _host: &Host) {
         let Some(note) = items.iter().find(|item| item.kind == NOTE) else {
             return;
         };
-        let id = serde_json::from_slice(&note.data).ok();
+        let id = NoteId::decode(&note.data);
         // Without such a note, none is selected. Otherwise a command could delete another one.
-        if !id.is_some_and(|id| self.store.select(id)) {
+        if !id.is_ok_and(|NoteId(id)| self.store.select(id)) {
             self.store.select_none();
         }
         self.announced = self.store.selected();
@@ -347,13 +332,13 @@ impl Notes {
             let mut chosen = None;
             let mut open = false;
             let mut wants_menu = false;
-            for note in self.store.list() {
-                let selected = Some(note.id) == self.store.selected();
+            for (id, title) in self.store.titles() {
+                let selected = Some(id) == self.store.selected();
                 // Two notes can have the same title.
-                ui.push_id(note.id, |ui| {
-                    let label = ui.selectable_label(selected, note.title);
+                ui.push_id(id, |ui| {
+                    let label = ui.selectable_label(selected, title);
                     if label.clicked() || label.secondary_clicked() {
-                        chosen = Some(note.id);
+                        chosen = Some(id);
                         open = label.double_clicked();
                         wants_menu = label.secondary_clicked();
                     }

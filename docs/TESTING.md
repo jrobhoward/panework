@@ -26,7 +26,9 @@ panework = { path = "../../crates/panework", version = "0.1.0", features = ["tes
 #[test]
 fn search____part_of_a_text____finds_the_note() {
     let mut test = Harness::<Search>::new(include_str!("../module.json"));
-    test.serve("notes.store", |_method, _request| Ok(notes()));
+    test.serve("notes.store", |request| {
+        request.answer(LIST, |()| Ok(notes()));
+    });
 
     let mut panel = test.panel("search.results");
     panel.click("Search the notes");

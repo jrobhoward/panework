@@ -6,6 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 
 use historian_data::{Message, TagList, Values, ValuesRequest};
+use panework::Encoded;
 use parking_lot::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
@@ -28,11 +29,24 @@ pub(crate) enum Subject {
     Describe(String, Change),
 }
 
-/// What comes from the thread.
+impl Subject {
+    /// The answer if this is not possible.
+    pub(crate) fn refuse(&self, number: u64, reason: String) -> News {
+        match self {
+            Self::Tags => News::Tags(number, Err(reason)),
+            Self::Values(_) => News::Values(number, Err(reason)),
+            Self::Describe(..) => News::Described(number, Err(reason)),
+        }
+    }
+}
+
+/// What comes from the thread. Large answers are encoded there, so that the panels don't have to wait for it.
 #[derive(Debug, PartialEq)]
 pub(crate) enum News {
-    /// To the question with this number: the encoded answer, or why there is none.
-    Answer(u64, Result<Vec<u8>, String>),
+    /// The answer to the question with this number, or why there is none.
+    Tags(u64, Result<Encoded<TagList>, String>),
+    Values(u64, Result<Encoded<Values>, String>),
+    Described(u64, Result<(), String>),
     Connection(Connection),
 }
 
@@ -145,13 +159,13 @@ pub(crate) struct Outlet {
 impl Outlet {
     pub(crate) fn send_tags(&self, number: u64, mut tags: TagList) {
         self.live.lock().add_tags(&mut tags);
-        self.send(News::Answer(number, encoded(&tags)));
+        self.send(News::Tags(number, encoded(&tags)));
     }
 
     /// `values` are the stored ones.
     pub(crate) fn send_values(&self, number: u64, request: &ValuesRequest, mut values: Values) {
         self.live.lock().add_values(request, &mut values);
-        self.send(News::Answer(number, encoded(&values)));
+        self.send(News::Values(number, encoded(&values)));
     }
 
     pub(crate) fn send(&self, news: News) {
@@ -169,8 +183,8 @@ impl Drop for Outlet {
     }
 }
 
-fn encoded(answer: &impl Message) -> Result<Vec<u8>, String> {
-    answer.encode().map_err(|error| error.to_string())
+fn encoded<A: Message>(answer: &A) -> Result<Encoded<A>, String> {
+    Encoded::new(answer).map_err(|error| error.to_string())
 }
 
 /// Answers with made-up values, until there can't be more questions.
@@ -193,7 +207,7 @@ fn calculate(mut questions: UnboundedReceiver<Question>, outlet: &Outlet) {
             // The page does not offer that.
             Subject::Describe(..) => {
                 let problem = "the plant is made up".to_owned();
-                outlet.send(News::Answer(number, Err(problem)));
+                outlet.send(News::Described(number, Err(problem)));
             }
         }
     }

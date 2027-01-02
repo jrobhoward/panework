@@ -5,8 +5,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::Instant;
 
-use historian_data::Message as _;
-use historian_data::{TagList, Values, ValuesRequest};
+use historian_data::{TagList, ValuesRequest};
 use postgres_testing::{Server, USER};
 
 use super::*;
@@ -57,14 +56,14 @@ impl Fixture {
     fn next_connection(&self) -> Connection {
         match self.next() {
             News::Connection(connection) => connection,
-            News::Answer(number, _) => panic!("answer {number} came first"),
+            other => panic!("{other:?} came first"),
         }
     }
 
     fn ask_for_tags(&self) -> Result<TagList, String> {
         self.worker.ask(1, Subject::Tags);
         match self.next() {
-            News::Answer(1, answer) => answer.map(|bytes| TagList::decode(&bytes).unwrap()),
+            News::Tags(1, answer) => answer.map(|tags| tags.decode().unwrap()),
             other => panic!("{other:?} came first"),
         }
     }
@@ -84,7 +83,7 @@ fn serve____no_server____whoever_asks_hears_why() {
     else {
         panic!("there is a connection");
     };
-    let News::Answer(5, Err(answer)) = fixture.next() else {
+    let News::Tags(5, Err(answer)) = fixture.next() else {
         panic!("there is no answer");
     };
 
@@ -132,10 +131,10 @@ fn serve____server_stops____comes_back_without_help() {
         points: 10,
     };
     fixture.worker.ask(2, Subject::Values(request));
-    let News::Answer(2, Ok(values)) = fixture.next() else {
+    let News::Values(2, Ok(values)) = fixture.next() else {
         panic!("there are no values");
     };
-    let values = Values::decode(&values).unwrap();
+    let values = values.decode().unwrap();
     assert_eq!(values.series[0].as_ref().unwrap().low, [1.5]);
 }
 

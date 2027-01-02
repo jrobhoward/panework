@@ -10,7 +10,9 @@
 //!
 //! ```ignore
 //! let mut test = Harness::<Search>::new(include_str!("../module.json"));
-//! test.serve("notes.store", |_method, _request| Ok(notes()));
+//! test.serve("notes.store", |request| {
+//!     request.answer(LIST, |()| Ok(notes()));
+//! });
 //!
 //! let mut panel = test.panel("search.results");
 //! panel.click("Search the notes");
@@ -45,7 +47,7 @@ use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pw_abi::message::{self, AnswerResult, Request, Selection};
+use pw_abi::message::{self, AnswerResult, Request, Selection, ServiceRequest};
 use pw_abi::{ABI_VERSION, encode};
 use pw_manifest::{ModuleManifest, resolve};
 pub use pw_rules::{Dialog, DialogChoice, DialogContent, Notice, Task};
@@ -56,8 +58,7 @@ pub use self::panel::{Dragged, TestPanel};
 pub use self::screen::Widget;
 use self::shell::{MODULE, OTHERS, Shell};
 use crate::{
-    Answer, Host, Message, Method, Reply, RequestId, SelectionItem, ServiceError, StateError,
-    UiModule,
+    Answer, Host, Message, Method, RequestId, SelectionItem, ServiceError, StateError, UiModule,
 };
 
 /// The time between two frames, in seconds.
@@ -238,7 +239,8 @@ impl<M: UiModule> Harness<M> {
 
 /// Other modules, which the test plays.
 impl<M: UiModule> Harness<M> {
-    /// Answers for a service of another module. `answer` gets the method and the request.
+    /// Stands in for a service of another module. `service` gets the requests, as [`UiModule::serve`]
+    /// would.
     ///
     /// Without this, a call fails as if the other module had failed, and a request goes on waiting. See
     /// [`Harness::requests`].
@@ -247,18 +249,14 @@ impl<M: UiModule> Harness<M> {
     ///
     /// Panics if the service is not in the manifest's `requires`, since the shell would refuse all calls. Also if it is
     /// one of the shell's.
-    pub fn serve(
-        &mut self,
-        service: &str,
-        answer: impl FnMut(&str, &[u8]) -> Result<Vec<u8>, ServiceError> + 'static,
-    ) {
+    pub fn serve(&mut self, name: &str, service: impl FnMut(crate::Request) + 'static) {
         assert!(
-            self.shell.requires(service),
-            "the manifest does not require the service {service}"
+            self.shell.requires(name),
+            "the manifest does not require the service {name}"
         );
-        let is_shell = shell_services().iter().any(|own| own.service == service);
-        assert!(!is_shell, "the shell itself provides {service}");
-        self.shell.serve(service, Box::new(answer));
+        let is_shell = shell_services().iter().any(|own| own.service == name);
+        assert!(!is_shell, "the shell itself provides {name}");
+        self.shell.serve(name, Box::new(service));
         self.settle();
     }
 
@@ -365,9 +363,9 @@ impl<M: UiModule> Harness<M> {
         request: &Q,
     ) -> Result<A, ServiceError> {
         self.check_provides(method.service());
-        let request = request.encode().expect("this can't be a request");
-        let (service, method) = (method.service(), method.name());
-        let answer = self.module.service(service, method, &request, &self.host);
+        let (request, slot) = crate::Request::waiting(call(method, request));
+        self.module.serve(request, &self.host);
+        let answer = slot.take();
         self.after_call();
         A::decode(&answer?).map_err(ServiceError::new)
     }
@@ -380,14 +378,12 @@ impl<M: UiModule> Harness<M> {
     /// Panics if the service is not in the manifest's `provides`.
     pub fn request<Q: Message, A>(&mut self, method: Method<Q, A>, request: &Q) -> RequestId<A> {
         self.check_provides(method.service());
-        let request = request.encode().expect("this can't be a request");
+        let call = call(method, request);
         let requests = &self.shell.requests;
         let id = requests.add(OTHERS, Provider::Module(MODULE));
         let id = id.expect("there are too many requests without an answer");
-        let reply = Reply::new(self.host.clone(), id);
-        let (service, method) = (method.service(), method.name());
-        self.module
-            .request(service, method, &request, reply, &self.host);
+        let request = crate::Request::patient(call, self.host.ticket(id));
+        self.module.serve(request, &self.host);
         self.after_call();
         RequestId::new(id)
     }
@@ -624,6 +620,15 @@ impl<M: UiModule> Harness<M> {
         }
         self.shell.check();
         has_told
+    }
+}
+
+/// A request as another module would make it.
+fn call<Q: Message, A>(method: Method<Q, A>, request: &Q) -> ServiceRequest {
+    ServiceRequest {
+        service: method.service().to_owned(),
+        method: method.name().to_owned(),
+        payload: request.encode().expect("this can't be a request"),
     }
 }
 

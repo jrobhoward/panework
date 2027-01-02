@@ -16,7 +16,7 @@ pub const SERVICE: &str = "notes.store";
 /// Method that returns all notes, in the order of the list.
 pub const LIST: Method<(), NoteList> = Method::new(SERVICE, "list");
 /// Method that selects a note. It is an error if there is none with this ID.
-pub const SELECT: Method<NoteId, ()> = Method::new(SERVICE, "select");
+pub const SELECT: Method<NoteId, Done> = Method::new(SERVICE, "select");
 
 /// Kind of a selected or dragged note. Its data is a [`NoteId`].
 pub const NOTE: &str = "notes.note";
@@ -45,6 +45,10 @@ pub struct Note {
 #[serde(transparent)]
 pub struct NoteId(pub u64);
 
+/// The answer to [`SELECT`], which is `null` in JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Done;
+
 macro_rules! json {
     ($($message:ty),*) => { $(
         impl Message for $message {
@@ -59,7 +63,7 @@ macro_rules! json {
     )* };
 }
 
-json!(NoteList, NoteId);
+json!(NoteList, NoteId, Done);
 
 #[cfg(test)]
 #[path = "lib_tests.rs"]

@@ -6,8 +6,7 @@ use std::mem::ManuallyDrop;
 
 use pw_abi::commands::PanelCommand;
 use pw_abi::message::{
-    AnswerResult, CommandRequest, Drag, DragEnd, PanelRequest, Request, Selection, ServiceChange,
-    ServiceRequest,
+    AnswerResult, CommandRequest, Drag, DragEnd, PanelRequest, Selection, ServiceChange,
 };
 use pw_abi::{FrameIn, HostApi, decode, encode, message};
 use rustbridge::{
@@ -16,7 +15,7 @@ use rustbridge::{
 };
 
 use crate::panel::PanelContext;
-use crate::{Answer, Host, Reply, ServiceError, UiModule, drag};
+use crate::{Answer, Host, Request, ServiceError, UiModule, drag};
 
 /// Connects a [`UiModule`] to rustbridge. Used by [`export_module!`](crate::export_module).
 pub struct ModulePlugin<M>(PhantomData<fn() -> M>);
@@ -153,24 +152,18 @@ fn command(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginErro
 }
 
 fn service(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let ServiceRequest {
-        service,
-        method,
-        payload,
-    } = decode(request).map_err(handler_error)?;
+    let (request, slot) = Request::waiting(decode(request).map_err(handler_error)?);
     with_runtime(|runtime| {
-        let Runtime { module, host, .. } = runtime;
-        let response = module.service(&service, &method, &payload, host);
-        response.map_err(handler_error)
+        runtime.module.serve(request, &runtime.host);
+        slot.take().map_err(handler_error)
     })
 }
 
 fn request_later(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let Request { id, call } = decode(request).map_err(handler_error)?;
+    let message::Request { id, call } = decode(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         let Runtime { module, host, .. } = runtime;
-        let reply = Reply::new(host.clone(), id);
-        module.request(&call.service, &call.method, &call.payload, reply, host);
+        module.serve(Request::patient(call, host.ticket(id)), host);
         Ok(Vec::new())
     })
 }

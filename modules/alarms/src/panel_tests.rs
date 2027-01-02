@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use historian_data::{ALARM_SERVICE, Message};
+use historian_data::ALARM_SERVICE;
 use panework::ServiceError;
 use panework::testing::Harness;
 use rstest::rstest;
@@ -36,20 +36,21 @@ fn harness() -> Harness<Alarms> {
 fn serve(test: &mut Harness<Alarms>, alarms: Vec<Alarm>) -> Rc<RefCell<Vec<Alarm>>> {
     let alarms = Rc::new(RefCell::new(alarms));
     let shared = Rc::clone(&alarms);
-    test.serve(ALARM_SERVICE, move |method, request| {
+    test.serve(ALARM_SERVICE, move |request| {
         let mut alarms = shared.borrow_mut();
-        if method == ALARMS.name() {
-            let alarms = alarms.clone();
-            return Ok(AlarmList { alarms }.encode().unwrap());
-        }
-        assert_eq!(method, ACKNOWLEDGE.name());
-        let name = String::from_utf8(request.to_vec()).unwrap();
-        let alarm = alarms.iter_mut().find(|alarm| alarm.name == name);
-        let Some(alarm) = alarm.filter(|alarm| alarm.state.is_new()) else {
-            return Err(ServiceError::new("there is nothing to acknowledge"));
-        };
-        alarm.state = AlarmState::Acknowledged;
-        Ok(Vec::new())
+        request
+            .answer(ALARMS, |()| {
+                let alarms = alarms.clone();
+                Ok(AlarmList { alarms })
+            })
+            .answer(ACKNOWLEDGE, |name| {
+                let alarm = alarms.iter_mut().find(|alarm| alarm.name == name);
+                let Some(alarm) = alarm.filter(|alarm| alarm.state.is_new()) else {
+                    return Err(ServiceError::new("there is nothing to acknowledge"));
+                };
+                alarm.state = AlarmState::Acknowledged;
+                Ok(())
+            });
     });
     alarms
 }
@@ -231,7 +232,9 @@ fn start____panel_was_never_open____tells_of_alarms_from_before_and_of_new_ones(
 fn start____no_node____says_nothing() {
     let mut test = harness();
 
-    test.serve(ALARM_SERVICE, |_, _| Err(ServiceError::new("no node")));
+    test.serve(ALARM_SERVICE, |request| {
+        request.answer(ALARMS, |()| Err(ServiceError::new("no node")));
+    });
 
     assert_eq!(notices(&test), Vec::<String>::new());
     assert_eq!(test.status(), None);

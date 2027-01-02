@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use cluster_data::{Event, Link, Member, Message, Role, SERVICE, Standing};
+use cluster_data::{Event, Link, Member, Role, SERVICE, Standing};
 use panework::ServiceError;
 use panework::testing::{DialogChoice, DialogContent, Harness, TestPanel};
 use rstest::rstest;
@@ -92,17 +92,15 @@ fn harness(cluster: Cluster) -> (Harness<Topology>, Rc<RefCell<Service>>) {
         told: Vec::new(),
     }));
     let shared = Rc::clone(&service);
-    test.serve(SERVICE, move |method, request| {
+    test.serve(SERVICE, move |request| {
         let mut service = shared.borrow_mut();
-        if method == STATE.name() {
-            return Ok(service.cluster.encode().unwrap());
-        }
-        assert_eq!(method, SWITCHOVER.name());
-        service
-            .told
-            .push(String::from_utf8(request.to_vec()).unwrap());
-        let answer = service.answer.map(|()| b"handing over".to_vec());
-        answer.map_err(ServiceError::new)
+        request
+            .answer(STATE, |()| Ok(service.cluster.clone()))
+            .answer(SWITCHOVER, |name| {
+                service.told.push(name);
+                let answer = service.answer.map(|()| "handing over".to_owned());
+                answer.map_err(ServiceError::new)
+            });
     });
     (test, service)
 }

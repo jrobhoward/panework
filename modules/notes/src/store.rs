@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use notes_data::NoteList;
 use serde::{Deserialize, Serialize};
 
 use crate::settings::Settings;
@@ -20,14 +21,6 @@ struct Note {
     /// Unique, and not used again while the note exists.
     id: u64,
     text: String,
-}
-
-/// A note, as the service returns it.
-#[derive(Serialize)]
-pub(crate) struct Entry<'a> {
-    pub(crate) id: u64,
-    pub(crate) title: String,
-    pub(crate) text: &'a str,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -54,15 +47,23 @@ impl Default for Store {
 }
 
 impl Store {
-    pub(crate) fn list(&self) -> Vec<Entry<'_>> {
+    /// The IDs and titles of all notes.
+    pub(crate) fn titles(&self) -> impl Iterator<Item = (u64, String)> {
         let notes = self.notes.iter();
-        notes
-            .map(|Note { id, text }| Entry {
-                id: *id,
-                title: title(text),
-                text,
-            })
-            .collect()
+        notes.map(|note| (note.id, title(&note.text)))
+    }
+
+    /// All notes, as the service returns them.
+    pub(crate) fn list(&self) -> NoteList {
+        let notes = self.notes.iter();
+        let notes = notes.map(|Note { id, text }| notes_data::Note {
+            id: *id,
+            title: title(text),
+            text: text.clone(),
+        });
+        NoteList {
+            notes: notes.collect(),
+        }
     }
 
     pub(crate) fn selected(&self) -> Option<u64> {

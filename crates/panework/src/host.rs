@@ -9,6 +9,7 @@ use pw_abi::{HostApi, encode, status};
 use pw_service::{Message, Method};
 
 use crate::egui::Rect;
+use crate::reply::Ticket;
 use crate::{CallError, DropZone, RequestId, ServiceError, Waker, drag};
 
 /// The shell, as seen by a module. Cheap to clone.
@@ -113,12 +114,16 @@ impl Host {
         Ok(RequestId::new(id))
     }
 
-    /// Answers a request of another module. Used by [`Reply`](crate::Reply).
-    pub(crate) fn answer(
-        &self,
-        id: u64,
-        answer: Result<Vec<u8>, ServiceError>,
-    ) -> Result<(), CallError> {
+    /// The right to answer this request of another module.
+    pub(crate) fn ticket(&self, id: u64) -> Ticket {
+        let host = self.clone();
+        Ticket::new(move |answer| {
+            // Fails only if nobody waits for it any more.
+            let _ = host.answer(id, answer);
+        })
+    }
+
+    fn answer(&self, id: u64, answer: Result<Vec<u8>, ServiceError>) -> Result<(), CallError> {
         let result = match answer {
             Ok(answer) => AnswerResult::Done(answer),
             Err(error) => AnswerResult::Failed(error.to_string()),

@@ -20,9 +20,9 @@ mod watch;
 use std::collections::HashMap;
 
 use bulkhead_admin_client::Event;
-use cluster_data::{Cluster, MAX_EVENTS, Message, SERVICE, STATE, SWITCHOVER};
+use cluster_data::{Cluster, MAX_EVENTS, SERVICE, STATE, SWITCHOVER};
 use panework::egui::{CentralPanel, ScrollArea, Ui};
-use panework::{Host, Reply, ServiceError, StateError, UiModule, export_module};
+use panework::{Host, Reply, Request, ServiceError, StateError, UiModule, export_module};
 use serde::{Deserialize, Serialize};
 
 use crate::changes::Changes;
@@ -47,7 +47,7 @@ struct Module {
     /// What the status line says.
     said: String,
     /// Those who have given a command that is not answered yet, by number.
-    waiting: HashMap<u64, Reply>,
+    waiting: HashMap<u64, Reply<String>>,
     /// How many commands there were.
     count: u64,
 }
@@ -77,17 +77,11 @@ impl UiModule for Module {
         }
     }
 
-    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
+    fn serve(&mut self, request: Request, host: &Host) {
         self.start(host);
-        match (service, method) {
-            (SERVICE, name) if name == STATE.name() => {
-                reply.send(self.cluster.encode().map_err(ServiceError::new));
-            }
-            (SERVICE, name) if name == SWITCHOVER.name() => self.switch_over(request, reply),
-            _ => reply.send(Err(ServiceError::new(format!(
-                "no method {service}/{method}"
-            )))),
-        }
+        request
+            .answer(STATE, |()| Ok(self.cluster.clone()))
+            .later(SWITCHOVER, |name, reply| self.switch_over(&name, reply));
     }
 
     /// The first call comes right after the module was loaded.
@@ -180,7 +174,7 @@ impl Module {
             News::Event(index, event) => self.note(index, &event),
             News::Done(number, answer) => {
                 if let Some(reply) = self.waiting.remove(&number) {
-                    reply.send(answer.map(String::into_bytes).map_err(ServiceError::new));
+                    reply.send(answer.map_err(ServiceError::new));
                 }
                 false
             }
@@ -233,9 +227,9 @@ impl Module {
     }
 
     /// `name` is that of the node that the caller takes for the primary. The node itself decides whether it is.
-    fn switch_over(&mut self, name: &[u8], reply: Reply) {
+    fn switch_over(&mut self, name: &str, reply: Reply<String>) {
         let mut nodes = self.cluster.nodes.iter();
-        let found = nodes.position(|node| node.name.as_bytes() == name);
+        let found = nodes.position(|node| node.name == name);
         let is_connected = |index: usize| self.cluster.nodes[index].is_connected();
         let answer = match (found, &self.watch) {
             (None, _) | (_, None) => "there is no such node",

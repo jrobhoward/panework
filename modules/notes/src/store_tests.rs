@@ -13,8 +13,9 @@ fn store(texts: &[&str]) -> Store {
     store
 }
 
-fn texts(store: &Store) -> Vec<&str> {
-    store.list().iter().map(|note| note.text).collect()
+fn texts(store: &Store) -> Vec<String> {
+    let notes = store.list().notes.into_iter();
+    notes.map(|note| note.text).collect()
 }
 
 #[test]

@@ -21,6 +21,10 @@
 //! The module uses egui 0.38 by default. For egui 0.35, turn off the default features and turn on
 //! `egui-035`. The shell and other modules can use other versions.
 //!
+//! Modules work together through services. A [`Method`] describes what one can ask for, with the types of the request and
+//! of the answer. Both modules need the same description, so it belongs in a small library of its own. One of them calls
+//! it with [`Host::call_service`] or [`Host::request_service`], the other answers in [`UiModule::serve`].
+//!
 //! With the feature `wgpu`, a module can draw with the GPU into a part of its panel: see `Host::canvas`.
 //!
 //! With the feature `markdown`, or `markdown-035` for egui 0.35, a module can show texts in Markdown, such as its
@@ -46,6 +50,7 @@ mod output;
 mod panel;
 mod plugin;
 mod reply;
+mod request;
 pub mod status_line;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -79,6 +84,7 @@ pub use plugin::ModulePlugin;
 pub use pw_abi::message::{SelectionItem, kind};
 pub use pw_service::{Encoded, Message, MessageError, Method};
 pub use reply::Reply;
+pub use request::Request;
 pub use waker::Waker;
 #[cfg(feature = "wgpu")]
 pub use wgpu_31 as wgpu;
@@ -116,32 +122,9 @@ pub trait UiModule: 'static {
     /// If another module selected it, [`UiModule::selection_changed`] was called before.
     fn command(&mut self, _command_id: &str, _host: &Host) {}
 
-    /// Answers a call from another module to a service that this one provides. The service defines the
-    /// format of the request and the response.
-    ///
-    /// # Errors
-    ///
-    /// After [`Host::call_service`], the caller only learns that the call failed. The shell logs the reason at
-    /// the debug level. After [`Host::request_service`], the caller gets the reason.
-    fn service(
-        &mut self,
-        service: &str,
-        method: &str,
-        _request: &[u8],
-        _host: &Host,
-    ) -> Result<Vec<u8>, ServiceError> {
-        Err(ServiceError::new(format!("no method {service}/{method}")))
-    }
-
-    /// Answers a request that another module made with [`Host::request_service`]. Unlike in
-    /// [`UiModule::service`], the answer can come later: keep `reply` until it is there, for example while a
-    /// thread is working on it. When the thread is done, it calls [`Waker::wake`], and
-    /// [`UiModule::woken`] is the place to send the answer.
-    ///
-    /// By default, [`UiModule::service`] answers at once.
-    fn request(&mut self, service: &str, method: &str, request: &[u8], reply: Reply, host: &Host) {
-        reply.send(self.service(service, method, request, host));
-    }
+    /// Another module calls a service that this one provides, or requests something from it. See [`Request`]. By default,
+    /// everything is refused.
+    fn serve(&mut self, _request: Request, _host: &Host) {}
 
     /// The answer to a request that this module made with [`Host::request_service`], or to one of the shell's dialogs
     /// and tasks. See [`Answer`]. By default, nothing happens.

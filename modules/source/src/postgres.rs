@@ -160,9 +160,9 @@ impl Desk<'_> {
             select! {
                 result = &mut future => return Some(result),
                 question = self.questions.recv(), if self.problem.is_some() => {
-                    let (number, _) = question?;
+                    let (number, subject) = question?;
                     let reason = self.problem.as_ref().map(ToString::to_string);
-                    self.outlet.send(News::Answer(number, Err(reason.unwrap_or_default())));
+                    self.outlet.send(subject.refuse(number, reason.unwrap_or_default()));
                 }
             }
         }
@@ -193,28 +193,28 @@ impl Desk<'_> {
                 }
             };
             let outlet = self.outlet;
-            let answered = match subject {
+            let answered = match &subject {
                 Subject::Tags => {
                     let tags = reader.tags().await;
                     tags.map(|tags| outlet.send_tags(number, tags))
                 }
                 Subject::Values(request) => {
-                    let values = reader.values(&request).await;
-                    values.map(|values| outlet.send_values(number, &request, values))
+                    let values = reader.values(request).await;
+                    values.map(|values| outlet.send_values(number, request, values))
                 }
                 Subject::Describe(name, change) => {
                     let (unit, description) =
                         (change.unit.as_deref(), change.description.as_deref());
-                    let found = reader.describe(&name, unit, description).await;
+                    let found = reader.describe(name, unit, description).await;
                     found.map(|found| {
                         let problem = "the database does not have this tag".to_owned();
-                        let answer = found.then(Vec::new).ok_or(problem);
-                        outlet.send(News::Answer(number, answer));
+                        let answer = found.then_some(()).ok_or(problem);
+                        outlet.send(News::Described(number, answer));
                     })
                 }
             };
             if let Err(problem) = answered {
-                outlet.send(News::Answer(number, Err(problem.to_string())));
+                outlet.send(subject.refuse(number, problem.to_string()));
                 if !problem.is_connected() {
                     return Some(problem);
                 }

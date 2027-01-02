@@ -1,7 +1,7 @@
 //! The panel, without the shell and without a source.
 #![allow(non_snake_case)]
 
-use historian_data::{Message, SERVICE};
+use historian_data::SERVICE;
 use panework::egui::{Key, Modifiers, pos2};
 use panework::testing::{Harness, TestPanel};
 
@@ -29,9 +29,8 @@ fn tags() -> TagList {
 
 fn with_tags() -> Harness<Tags> {
     let mut test = harness();
-    test.serve(SERVICE, |method, _| {
-        assert_eq!(method, TAGS.name());
-        Ok(tags().encode().unwrap())
+    test.serve(SERVICE, |request| {
+        request.answer(TAGS, |()| Ok(tags()));
     });
     test
 }
