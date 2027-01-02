@@ -1,6 +1,7 @@
 //! What the characters mean that somebody types in the normal mode of Vim.
 
 use super::motion::{Motion, Sign};
+use super::object::{Kind, Object};
 
 /// For two keys that type no character.
 pub(super) const ENTER: &str = "\n";
@@ -19,16 +20,45 @@ pub(super) struct Counted {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Command {
     Move(Motion),
-    /// Does something to the text on the way, or to whole lines for `None`.
-    Operate(Operator, Option<Motion>),
+    Operate(Operator, Part),
+    /// Begins to select, or changes how. In visual mode, the same again ends it.
+    Select {
+        has_lines: bool,
+    },
+    SelectObject(Object),
+    /// Goes on at the other end of the selection.
+    SwapEnds,
     Insert(Place),
     Replace(char),
-    SwitchCase,
+    ChangeCase(Case),
     Join,
     Put {
         is_before: bool,
     },
     Undo,
+    /// Does the last change again, at another place.
+    Repeat,
+}
+
+/// What an operator works on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Part {
+    /// Whole lines, as for `dd`.
+    Lines,
+    Way(Motion),
+    Object(Object),
+    /// What is selected in visual mode.
+    Selection {
+        /// Whether all lines are meant completely, also if only a part of them is selected.
+        has_lines: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Case {
+    Other,
+    Upper,
+    Lower,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +91,7 @@ pub(super) enum Stop {
     Nothing,
 }
 
-/// Reads a command from everything that was typed for it.
+/// Reads a command from everything that was typed for it in normal mode.
 pub(super) fn parse(typed: &str) -> Result<Counted, Stop> {
     let (count, rest) = number(typed);
     let (first, rest) = split(rest)?;
@@ -73,7 +103,10 @@ pub(super) fn parse(typed: &str) -> Result<Counted, Stop> {
         'o' => Command::Insert(Place::LineBelow),
         'O' => Command::Insert(Place::LineAbove),
         'r' => Command::Replace(split(rest)?.0),
-        '~' => Command::SwitchCase,
+        '~' => Command::ChangeCase(Case::Other),
+        'v' => Command::Select { has_lines: false },
+        'V' => Command::Select { has_lines: true },
+        '.' => Command::Repeat,
         'J' => Command::Join,
         'p' => Command::Put { is_before: false },
         'P' => Command::Put { is_before: true },
@@ -84,6 +117,35 @@ pub(super) fn parse(typed: &str) -> Result<Counted, Stop> {
         count,
         command: simple,
     })
+}
+
+/// The same in visual mode, in which the operators wait for nothing.
+pub(super) fn parse_visual(typed: &str) -> Result<Counted, Stop> {
+    let (count, rest) = number(typed);
+    let (first, rest) = split(rest)?;
+    let operate = |operator, has_lines| Command::Operate(operator, Part::Selection { has_lines });
+    let command = match first {
+        'd' | 'x' => operate(Operator::Delete, false),
+        'D' | 'X' => operate(Operator::Delete, true),
+        'c' | 's' => operate(Operator::Change, false),
+        'C' | 'S' | 'R' => operate(Operator::Change, true),
+        'y' => operate(Operator::Yank, false),
+        'Y' => operate(Operator::Yank, true),
+        '>' => operate(Operator::Indent, true),
+        '<' => operate(Operator::Unindent, true),
+        'v' => Command::Select { has_lines: false },
+        'V' => Command::Select { has_lines: true },
+        'o' | 'O' => Command::SwapEnds,
+        'i' | 'a' => Command::SelectObject(object(first, rest)?),
+        'r' => Command::Replace(split(rest)?.0),
+        '~' => Command::ChangeCase(Case::Other),
+        'U' => Command::ChangeCase(Case::Upper),
+        'u' => Command::ChangeCase(Case::Lower),
+        'J' => Command::Join,
+        'p' | 'P' => Command::Put { is_before: true },
+        _ => Command::Move(motion(first, rest)?),
+    };
+    Ok(Counted { count, command })
 }
 
 /// An operator with its way, or only a way.
@@ -116,14 +178,35 @@ fn operation(first: char, rest: &str, count: Option<usize>) -> Result<Counted, S
         (one, other) => one.or(other),
     };
     let (second, rest) = split(rest)?;
-    let way = if second == first {
-        None
-    } else {
-        Some(motion(second, rest)?)
+    let part = match second {
+        _ if second == first => Part::Lines,
+        'i' | 'a' => Part::Object(object(second, rest)?),
+        _ => Part::Way(motion(second, rest)?),
     };
     Ok(Counted {
         count,
-        command: Command::Operate(operator, way),
+        command: Command::Operate(operator, part),
+    })
+}
+
+/// `first` is `i` for what is inside, and `a` for all of it.
+fn object(first: char, rest: &str) -> Result<Object, Stop> {
+    let sign = split(rest)?.0;
+    let kind = match sign {
+        'w' | 'W' => Kind::Word {
+            is_big: sign == 'W',
+        },
+        '"' | '\'' | '`' => Kind::Quotes(sign),
+        '(' | ')' | 'b' => Kind::Brackets('(', ')'),
+        '{' | '}' | 'B' => Kind::Brackets('{', '}'),
+        '[' | ']' => Kind::Brackets('[', ']'),
+        '<' | '>' => Kind::Brackets('<', '>'),
+        'p' => Kind::Paragraph,
+        _ => return Err(Stop::Nothing),
+    };
+    Ok(Object {
+        kind,
+        is_around: first == 'a',
     })
 }
 

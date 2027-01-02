@@ -347,7 +347,11 @@ fn show_notice(ui: &mut Ui, notice: &Notice) -> bool {
 /// The line below the text: where the cursor is, and which file this is.
 fn place(ui: &mut Ui, path: Option<&Path>, open: &Open) {
     let text = &open.text;
-    let (line, column) = (text.cursor().line + 1, text.column_of(text.cursor()) + 1);
+    let cursor = match &open.vim {
+        Some(vim) => vim.cursor(text),
+        None => text.cursor(),
+    };
+    let (line, column) = (cursor.line + 1, text.column_of(cursor) + 1);
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.label(format!("Line {line}, column {column}"));
         if open.format.has_crlf {

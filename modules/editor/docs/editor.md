@@ -58,9 +58,14 @@ a command that is not complete yet.
 | `x X D C s S Y` | Short for `dl dh d$ c$ cl cc yy` |
 | `p P` | Put in what was deleted or copied last, also from another file |
 | `r ~ J` | Replace a character, switch its case, or join two lines |
+| `v V` | Select characters or lines. The commands then work on that, with `o` for the other end and `u U` for the case |
 | `u`, `Ctrl+R` | Undo and redo |
+| `.` | Does the last change again |
 
-Most commands take a number, as in `3dd` or `d2w`. `y` also copies to the clipboard. What other programs have copied comes
+After `d c y > <` and while something is selected, `iw` stands for the word at the cursor, and `aw` for the word with its
+spaces. The same goes for `W`, `p` (paragraph), quotes, and the brackets `( [ { <`, as in `ci(`.
+
+Selecting with the mouse begins visual mode too. Most commands take a number, as in `3dd` or `d2w`. `y` also copies to the clipboard. What other programs have copied comes
 with `Ctrl+V`, and not with `p`.
 
 These keys with `Ctrl` are commands only in normal mode. Elsewhere, they are the shortcuts of the program: `Ctrl+F` opens

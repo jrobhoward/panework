@@ -295,12 +295,134 @@ fn shortcuts____in_insert_mode____stay_with_the_shell() {
     assert!(user.vim.shortcuts().is_empty());
 }
 
+#[rstest]
+#[case::inner_word("one t|wo", "diw", "one| ")]
+#[case::around_a_word("one t|wo three", "daw", "one |three")]
+#[case::change_in_brackets("f(a|, b)", "ci(x<Esc>", "f(|x)")]
+#[case::change_a_block("f {\n    |a\n    b\n}", "ci{x<Esc>", "f {\n    |x\n}")]
+#[case::delete_a_block("f {\n    |a\n}", "di{", "f {\n|}")]
+#[case::quotes("f(|\"ab\")", "di\"", "f(\"|\")")]
+#[case::paragraph("a\n|b\n\nc", "dap", "|c")]
+#[case::missing("a|b", "di(", "a|b")]
+fn object____each_operator____works_on_it(
+    #[case] from: &str,
+    #[case] keys: &str,
+    #[case] to: &str,
+) {
+    assert_eq!(after_keys(from, keys), to);
+}
+
+#[rstest]
+#[case::signs("a|bcde", "vld", "a|de")]
+#[case::back("abc|de", "vhhx", "a|e")]
+#[case::to_the_end_of_the_line("a|bc\nd", "v$d", "a|d")]
+#[case::to_the_last_sign("a|bc\nd", "vlld", "|a\nd")]
+#[case::over_lines("a|b\ncd", "vjd", "|a")]
+#[case::lines("a|b\nc\nd", "Vjd", "|d")]
+#[case::lines_up("a\nb\n|c", "Vkd", "|a")]
+#[case::lines_for_a_part("ab\n|cd\ne", "vD", "ab\n|e")]
+#[case::change("one |two", "vecx<Esc>", "one |x")]
+#[case::change_lines("  |a\n  b\nc", "Vjcx<Esc>", "  |x\nc")]
+#[case::other_end("ab|cd", "vlohd", "|a")]
+#[case::from_signs_to_lines("a|b\nc", "vVd", "|c")]
+#[case::replace("a|bc\nde", "vjrx", "a|xx\nxx")]
+#[case::upper("|abc", "vlU", "|ABc")]
+#[case::lower("|ABC", "vlu", "|abC")]
+#[case::join("|a\nb\nc", "VjjJ", "a b| c")]
+#[case::indent_twice("|a\nb", "Vj2>", "        |a\n        b")]
+#[case::object("f(a|, b)", "vi(d", "f(|)")]
+#[case::paragraph("a\n|b\n\nc", "vapd", "|c")]
+#[case::put_over("|one two", "yiwwviwp", "one on|e")]
+#[case::put_over_gives_the_old_one("|one two", "yiwwviwp0P", "tw|oone one")]
+#[case::put_lines_over("a\n|b\nc\n", "yyjVp", "a\nb\n|b\n")]
+#[case::put_lines_over_the_last("a\n|b", "ggyyGVp", "a\n|a")]
+#[case::put_lines_over_signs("a\nb|cd", "ggyyG$hvp", "a\nb\n|a\nd")]
+#[case::ended_by_the_same_key("|abc", "vlvx", "a|c")]
+#[case::ended_by_escape("|abc", "vl<Esc>x", "a|c")]
+fn visual____each_command____works_on_the_selection(
+    #[case] from: &str,
+    #[case] keys: &str,
+    #[case] to: &str,
+) {
+    assert_eq!(after_keys(from, keys), to);
+}
+
+#[test]
+fn visual____selected____can_be_seen_with_the_character_at_the_cursor() {
+    let mut user = User::new("|one two");
+
+    user.types("ve");
+
+    assert_eq!(user.text.selected_text(), "one");
+    assert_eq!(user.vim.block(&user.text), Some(Pos::new(0, 2)));
+    assert_eq!(user.vim.status(), "VISUAL");
+    user.types("b");
+    assert_eq!(user.text.selected_text(), "o");
+    user.types("V");
+    assert_eq!(user.vim.status(), "VISUAL LINE");
+    assert_eq!(user.text.selected_text(), "one two");
+}
+
+#[rstest]
+#[case::forward((1, 4))]
+#[case::back((4, 1))]
+fn follow____selected_with_the_mouse____is_visual_mode(#[case] (anchor, cursor): (usize, usize)) {
+    let mut user = User::new("|abcdef");
+
+    user.text.select(Pos::new(0, anchor), Pos::new(0, cursor));
+    user.vim.follow(&mut user.text);
+
+    assert_eq!(user.vim.status(), "VISUAL");
+    assert_eq!(user.text.selected_text(), "bcd");
+    user.types("d");
+    assert_eq!(user.marked(), "a|ef");
+    // It can't be done again elsewhere.
+    user.types(".");
+    assert_eq!(user.marked(), "a|ef");
+}
+
+#[rstest]
+#[case::delete("|a b c d", "dw..", "|d")]
+#[case::insert("|a\nb", "Ax<Esc>j.", "ax\nb|x")]
+#[case::change("|a b", "cwx<Esc>w.", "x |x")]
+#[case::with_a_number("|a b c d", "dw2.", "|d")]
+#[case::not_undo("|a b c", "dwu.", "|b c")]
+#[case::not_copying("|a b c", "dwyw.", "|c")]
+#[case::put("|ab", "xp.", "ba|a")]
+#[case::visual("|a\nb\nc\nd", "Vjd.", "|")]
+#[case::keys("|a\nb", "ix<Enter><Esc>j0.", "x\na\nx\n|b")]
+#[case::nothing("|a", ".", "|a")]
+fn repeat____after_each_change____does_it_again(
+    #[case] from: &str,
+    #[case] keys: &str,
+    #[case] to: &str,
+) {
+    assert_eq!(after_keys(from, keys), to);
+}
+
+#[rstest]
+#[case::here("a|b", "3ix<Esc>", "axx|xb")]
+#[case::below("|a", "2ox<Esc>", "a\nx\n|x")]
+#[case::after_an_arrow("|a\nb", "3ix<Down><Esc>", "xa\n|b")]
+#[case::repeated("|", "2ix<Esc>.", "xx|xx")]
+fn insert____with_a_number____types_it_several_times(
+    #[case] from: &str,
+    #[case] keys: &str,
+    #[case] to: &str,
+) {
+    let mut user = User::new(from);
+
+    user.types(keys);
+
+    assert_eq!(user.marked(), to);
+}
+
 proptest! {
     /// Whatever is typed, the cursor is at a place that exists, and everything can be taken back.
     #[test]
     fn type____anything____can_be_taken_back(
         text in "[a(é \n\t漢]{0,30}",
-        keys in "([0-9]|[hjklwbeWBE0$^G%{};,+-]|gg|[ftFTr][a(é]|[dcy<>][dcy<>hjklwbe$G%{}]|[xXDCsSYJpPu~]|[iaIAoO]|<Esc>|<Enter>|<BS>|<C-r>|<C-d>){0,40}",
+        keys in "([0-9]|[hjklwbeWBE0$^G%{};,+-]|gg|[ftFTr][a(é]|[dcy<>][dcy<>hjklwbe$G%{}]|[dcyv][ia][w(p]|[xXDCsSYJpPu~U]|[iaIAoO]|[vV.]|<Esc>|<Enter>|<BS>|<C-r>|<C-d>){0,40}",
     ) {
         let mut user = User::new(&format!("|{text}"));
 

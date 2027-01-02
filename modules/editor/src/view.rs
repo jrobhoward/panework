@@ -81,6 +81,14 @@ impl Keys<'_> {
         }
     }
 
+    /// Where the cursor is for the user. With a selection, that of the text can be behind it.
+    fn cursor(&self, text: &Text) -> Pos {
+        match self {
+            Self::Usual => text.cursor(),
+            Self::Vim(vim, _) => vim.cursor(text),
+        }
+    }
+
     /// The character that the cursor is on, unless it is between two of them.
     fn block(&self, text: &Text) -> Option<Pos> {
         match self {
@@ -194,7 +202,7 @@ impl View {
         if let Keys::Vim(vim, _) = &mut keys {
             vim.follow(text);
         }
-        let before = (text.cursor(), text.buffer().version());
+        let before = (keys.cursor(text), text.buffer().version());
         let has_focus = ui.memory(|memory| memory.has_focus(id));
         if has_focus {
             self.keyboard(ui, id, text, grid, &mut keys);
@@ -209,11 +217,12 @@ impl View {
         let place = area.with_min_x(numbers.right());
         ui.painter()
             .rect_filled(area, 0.0, ui.visuals().text_edit_bg_color());
-        if (text.cursor(), text.buffer().version()) != before {
+        let cursor = keys.cursor(text);
+        if (cursor, text.buffer().version()) != before {
             self.reveal();
         }
         if self.reveals {
-            self.scroll_to_cursor(text, grid, place.size());
+            self.scroll_to(text, cursor, grid, place.size());
         }
         let mut inner = ui.new_child(UiBuilder::new().max_rect(place).id_salt("area"));
         inner.set_clip_rect(place.intersect(ui.clip_rect()));
@@ -227,14 +236,14 @@ impl View {
         let response = output.inner;
         self.size = output.inner_rect.size();
         self.offset = output.state.unclamped_offset();
-        self.line_numbers(ui, numbers, text, font, grid);
+        self.line_numbers(ui, numbers, text, cursor.line, look, grid);
         ui.advance_cursor_after_rect(area);
 
         if self.wants_focus {
             self.wants_focus = false;
             response.request_focus();
         }
-        if (text.cursor(), text.buffer().version()) != before {
+        if (keys.cursor(text), text.buffer().version()) != before {
             self.moved_at = ui.input(|input| input.time);
             ui.ctx().request_repaint();
         }
@@ -251,14 +260,14 @@ impl View {
     }
 
     /// Changes the offset so that the cursor can be seen. `size` counts if nothing was drawn yet.
-    fn scroll_to_cursor(&mut self, text: &Text, grid: Grid, size: Vec2) {
+    fn scroll_to(&mut self, text: &Text, cursor: Pos, grid: Grid, size: Vec2) {
         self.reveals = false;
         let size = if self.size == Vec2::ZERO {
             size
         } else {
             self.size
         };
-        let Pos { line, .. } = text.cursor();
+        let Pos { line, .. } = cursor;
         let (top, bottom) = (grid.y(line), grid.y(line + 1));
         let (first, last) = (self.offset.y, self.offset.y + size.y);
         // Far away, the lines around it matter too.
@@ -270,7 +279,7 @@ impl View {
         } else if bottom > last {
             self.offset.y = bottom - size.y;
         }
-        let column = text.column_of(text.cursor());
+        let column = text.column_of(cursor);
         let margin = grid.x(MARGIN).min(size.x / 4.0);
         let (left, right) = (grid.x(column), grid.x(column + 1));
         if left - margin < self.offset.x {
@@ -510,20 +519,28 @@ impl View {
     }
 
     /// The numbers beside the text. A click on one selects the line.
-    fn line_numbers(&mut self, ui: &Ui, area: Rect, text: &mut Text, font: &FontId, grid: Grid) {
+    fn line_numbers(
+        &mut self,
+        ui: &Ui,
+        area: Rect,
+        text: &mut Text,
+        current: usize,
+        look: Look<'_>,
+        grid: Grid,
+    ) {
         let painter = ui.painter_at(area.with_max_y(area.top() + self.size.y));
         let (first, _, _) = grid.at(self.offset);
         let (last, _, _) = grid.at(self.offset + self.size);
         let top = area.top() - self.offset.y;
         for line in first..(last + 1).min(text.buffer().lines().len()) {
-            let color = if line == text.cursor().line {
+            let color = if line == current {
                 ui.visuals().text_color()
             } else {
                 ui.visuals().weak_text_color()
             };
             let place = pos2(area.right() - grid.width, top + grid.y(line));
             let number = (line + 1).to_string();
-            painter.text(place, Align2::RIGHT_TOP, number, font.clone(), color);
+            painter.text(place, Align2::RIGHT_TOP, number, look.font.clone(), color);
         }
         let id = ui.make_persistent_id("numbers");
         let response = ui.interact(area, id, Sense::click_and_drag());

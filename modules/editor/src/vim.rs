@@ -1,17 +1,24 @@
 //! The keys of Vim. They know nothing of the screen, only how many lines it has.
 //!
 //! What is typed in normal mode is collected until it is a command, such as `2dw`. [`command`] reads it, [`motion`] knows
-//! where its movement leads, and [`Vim`] changes the text. Everything that one insert mode types is one step to undo.
+//! where its movement leads, [`object`] finds parts such as words, and [`Vim`] changes the text. Everything that one insert
+//! mode types is one step to undo.
 
 mod command;
 mod motion;
+mod object;
 
+use std::mem;
 use std::ops::Range;
 
 use panework::egui::{Key, Modifiers};
+use unicode_segmentation::UnicodeSegmentation as _;
 
-use self::command::{BACKSPACE, Command, Counted, ENTER, Operator, Place, Stop, parse};
-use self::motion::{Extent, Motion, Sign, after, last_line, text_of_line, word_end};
+use self::command::{
+    BACKSPACE, Case, Command, Counted, ENTER, Operator, Part, Place, Stop, parse, parse_visual,
+};
+use self::motion::{Extent, Motion, Sign, after, before, last_line, text_of_line, word_end};
+use self::object::Object;
 use crate::buffer::Pos;
 use crate::columns::{self, Class};
 use crate::keys;
@@ -19,6 +26,8 @@ use crate::text::{Step, Text};
 
 /// Largest text that is put in at once, in bytes. A number before the command can ask for any size.
 const MAX_PUT: usize = 64 << 20;
+/// How often something is typed again at most, for the same reason.
+const MAX_REPEATED: usize = 1_000;
 
 /// Keys that are shortcuts of the shell, or can be one of another module.
 const SHORTCUTS: [&str; 5] = ["Mod+B", "Mod+D", "Mod+F", "Mod+R", "Mod+U"];
@@ -27,6 +36,25 @@ const SHORTCUTS: [&str; 5] = ["Mod+B", "Mod+D", "Mod+F", "Mod+R", "Mod+U"];
 enum Mode {
     Normal,
     Insert,
+    Visual(Visual),
+}
+
+/// What is selected in visual mode. The characters at both ends belong to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Visual {
+    anchor: Pos,
+    /// Where the cursor is. That of the text is behind the selection.
+    head: Pos,
+    /// Whether whole lines are selected.
+    has_lines: bool,
+}
+
+/// Something that was typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Input {
+    /// Only a single character, except in insert mode.
+    Text(String),
+    Key(Key, Modifiers),
 }
 
 /// The state of the keys in one text.
@@ -39,8 +67,28 @@ pub(crate) struct Vim {
     column: Option<Column>,
     /// What was looked for last in a line.
     sign: Option<Sign>,
+    /// Everything that was typed since the last command began.
+    recorded: Vec<Input>,
+    /// Whether nothing else had a part in it since then, such as the mouse.
+    is_complete: bool,
+    /// The version of the text before it.
+    version: u64,
+    /// Whether the command leaves [`Vim::change`] as it is, whatever it does to the text.
+    keeps_change: bool,
+    /// What to do again with `.`: the last command that changed the text.
+    change: Vec<Input>,
+    /// What to type again when the insert mode ends, as for `3ix`.
+    again: Option<Again>,
     /// The two ends of the selection as they were left here. If they are others, something else has moved the cursor.
     seen: (Pos, Pos),
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Again {
+    times: usize,
+    place: Place,
+    /// Where it begins in what was recorded.
+    start: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -80,6 +128,12 @@ impl Vim {
             typed: String::new(),
             column: None,
             sign: None,
+            recorded: Vec::new(),
+            is_complete: true,
+            version: text.buffer().version(),
+            keeps_change: false,
+            change: Vec::new(),
+            again: None,
             seen: (Pos::START, Pos::START),
         };
         vim.rest(text);
@@ -91,6 +145,8 @@ impl Vim {
         let mode = match self.mode {
             Mode::Normal => "NORMAL",
             Mode::Insert => "INSERT",
+            Mode::Visual(visual) if visual.has_lines => "VISUAL LINE",
+            Mode::Visual(_) => "VISUAL",
         };
         if self.typed.is_empty() {
             return mode.to_owned();
@@ -109,7 +165,15 @@ impl Vim {
 
     /// The character that the cursor is on, unless it is between two of them.
     pub(crate) fn block(&self, text: &Text) -> Option<Pos> {
-        (self.mode != Mode::Insert).then(|| text.cursor())
+        (self.mode != Mode::Insert).then(|| self.cursor(text))
+    }
+
+    /// Where the cursor is for the user.
+    pub(crate) fn cursor(&self, text: &Text) -> Pos {
+        match self.mode {
+            Mode::Visual(visual) => visual.head,
+            _ => text.cursor(),
+        }
     }
 
     /// Takes note if something else has moved the cursor, such as the mouse or the menu.
@@ -119,24 +183,55 @@ impl Vim {
         }
         self.typed.clear();
         self.column = None;
-        if text.selection().is_empty() {
-            self.rest(text);
-        } else {
-            self.note(text);
+        // What was typed before belongs to another place.
+        self.is_complete = false;
+        self.again = None;
+        if self.mode != Mode::Insert {
+            let (anchor, cursor) = (text.anchor(), text.cursor());
+            let buffer = text.buffer();
+            // Of the two ends, the last one is behind the selection.
+            let (anchor, head) = if anchor < cursor {
+                (anchor, before(buffer, cursor))
+            } else {
+                (before(buffer, anchor), cursor)
+            };
+            self.mode = if text.selection().is_empty() {
+                Mode::Normal
+            } else {
+                Mode::Visual(Visual {
+                    anchor,
+                    head,
+                    has_lines: false,
+                })
+            };
         }
+        self.rest(text);
     }
 
     fn note(&mut self, text: &Text) {
         self.seen = (text.anchor(), text.cursor());
     }
 
-    /// Puts the cursor on a character, if the line has one.
+    /// Puts the cursor on a character, if the line has one. In visual mode, selects the text.
     fn rest(&mut self, text: &mut Text) {
-        let Pos { line, byte } = text.cursor();
-        let content = text.buffer().line(line);
-        if self.mode == Mode::Normal && byte == content.len() {
-            let byte = columns::previous(content, byte);
-            text.set_cursor(Pos::new(line, byte));
+        match self.mode {
+            Mode::Normal => {
+                let Pos { line, byte } = text.cursor();
+                let content = text.buffer().line(line);
+                if byte == content.len() {
+                    let byte = columns::previous(content, byte);
+                    text.set_cursor(Pos::new(line, byte));
+                }
+            }
+            Mode::Insert => {}
+            Mode::Visual(visual) => {
+                let Range { start, end } = visual.range(text);
+                if visual.head < visual.anchor {
+                    text.select(end, start);
+                } else {
+                    text.select(start, end);
+                }
+            }
         }
         self.note(text);
     }
@@ -149,25 +244,82 @@ impl Vim {
         typed: &str,
     ) -> Option<Wish> {
         if self.mode == Mode::Insert {
-            text.type_text(typed);
-            self.note(text);
-            return None;
+            return self.take(text, register, Input::Text(typed.to_owned()), 0);
         }
-        let mut wish = None;
-        for sign in typed.chars() {
-            if self.mode == Mode::Insert {
-                // An input method can bring several at once.
-                text.type_text(sign.encode_utf8(&mut [0; 4]));
-            } else {
-                wish = self.add(text, register, sign).or(wish);
-            }
-        }
-        self.note(text);
-        wish
+        // An input method can bring several at once.
+        typed.chars().fold(None, |wish, sign| {
+            let input = Input::Text(sign.to_string());
+            self.take(text, register, input, 0).or(wish)
+        })
     }
 
     /// Does what a key means that types no character. `page` is how many lines can be seen.
     pub(crate) fn press(
+        &mut self,
+        text: &mut Text,
+        register: &mut Register,
+        key: Key,
+        modifiers: Modifiers,
+        page: usize,
+    ) -> Option<Wish> {
+        if matches!(key, Key::Escape | Key::OpenBracket)
+            || self.mode == Mode::Insert
+            || signs(key, modifiers).is_some()
+        {
+            return self.take(text, register, Input::Key(key, modifiers), page);
+        }
+        // Any other key of a command comes as a character too. Nothing of the rest changes the text.
+        self.apply(text, register, &Input::Key(key, modifiers), page)
+    }
+
+    /// Does what was typed, and keeps it for [`Command::Repeat`].
+    fn take(
+        &mut self,
+        text: &mut Text,
+        register: &mut Register,
+        input: Input,
+        page: usize,
+    ) -> Option<Wish> {
+        if self.mode == Mode::Normal && self.typed.is_empty() {
+            self.recorded.clear();
+            self.is_complete = true;
+            self.version = text.buffer().version();
+            self.keeps_change = false;
+        }
+        self.recorded.push(input.clone());
+        let wish = self.apply(text, register, &input, page);
+        let is_over = self.mode == Mode::Normal && self.typed.is_empty();
+        if is_over && !self.keeps_change && self.version != text.buffer().version() {
+            self.change.clear();
+            if self.is_complete {
+                self.change.append(&mut self.recorded);
+            }
+        }
+        wish
+    }
+
+    fn apply(
+        &mut self,
+        text: &mut Text,
+        register: &mut Register,
+        input: &Input,
+        page: usize,
+    ) -> Option<Wish> {
+        match input {
+            Input::Text(typed) if self.mode == Mode::Insert => text.type_text(typed),
+            Input::Text(typed) => {
+                let sign = typed.chars().next()?;
+                return self.add(text, register, sign);
+            }
+            Input::Key(key, modifiers) => {
+                return self.apply_key(text, register, *key, *modifiers, page);
+            }
+        }
+        self.note(text);
+        None
+    }
+
+    fn apply_key(
         &mut self,
         text: &mut Text,
         register: &mut Register,
@@ -183,6 +335,7 @@ impl Vim {
         }
         if self.mode == Mode::Insert {
             self.press_in_insert(text, key, modifiers, page);
+            self.note(text);
             return None;
         }
         if let Some(step) = page_step(key, modifiers, page) {
@@ -193,7 +346,7 @@ impl Vim {
                 _ => return None,
             };
             if let Some(pos) = self.vertical(text, lines, is_up) {
-                text.set_cursor(pos);
+                self.go_to(text, pos);
             }
             self.rest(text);
             return None;
@@ -202,12 +355,19 @@ impl Vim {
             self.undo(text, true);
             return None;
         }
+        if modifiers.command && key == Key::A {
+            // The menu has that too.
+            text.select_all();
+            self.follow(text);
+            return None;
+        }
         let signs = signs(key, modifiers)?;
         // An arrow is never the character that `f` looks for, and nothing that follows `g`.
         if key != Key::Enter && self.typed.ends_with(['f', 'F', 't', 'T', 'r', 'g']) {
             self.typed.clear();
         }
-        self.type_text(text, register, signs)
+        let signs = signs.chars();
+        signs.fold(None, |wish, sign| self.add(text, register, sign).or(wish))
     }
 
     fn press_in_insert(&mut self, text: &mut Text, key: Key, modifiers: Modifiers, page: usize) {
@@ -220,25 +380,57 @@ impl Vim {
                     // What is typed elsewhere is a step of its own.
                     text.group(false);
                     text.group(true);
+                    self.again = None;
                 }
                 keys::press(text, key, modifiers, page);
             }
         }
-        self.note(text);
     }
 
     /// Back to normal mode.
     fn escape(&mut self, text: &mut Text) {
         self.typed.clear();
         if self.mode == Mode::Insert {
+            self.type_again(text);
             self.leave(text);
             let Pos { line, byte } = text.cursor();
             let byte = columns::previous(text.buffer().line(line), byte);
             text.set_cursor(Pos::new(line, byte));
         } else {
-            text.set_cursor(text.cursor());
+            self.end_visual(text);
         }
         self.rest(text);
+    }
+
+    /// The cursor stays where it is.
+    fn end_visual(&mut self, text: &mut Text) {
+        text.set_cursor(self.cursor(text));
+        self.mode = Mode::Normal;
+    }
+
+    /// Types what was typed in this insert mode once more, if there was a number before its command.
+    fn type_again(&mut self, text: &mut Text) {
+        let Some(Again {
+            times,
+            place,
+            start,
+        }) = self.again.take()
+        else {
+            return;
+        };
+        let recorded = self.recorded.get(start..).unwrap_or_default().to_vec();
+        for _ in 1..times.min(MAX_REPEATED) {
+            if let Place::LineBelow | Place::LineAbove = place {
+                text.new_line();
+            }
+            for input in &recorded {
+                match input {
+                    Input::Text(typed) => text.type_text(typed),
+                    Input::Key(Key::Escape | Key::OpenBracket, _) => {}
+                    Input::Key(key, modifiers) => self.press_in_insert(text, *key, *modifiers, 1),
+                }
+            }
+        }
     }
 
     /// Ends the insert mode, also if the keys of Vim are turned off.
@@ -255,7 +447,12 @@ impl Vim {
     /// Adds a character to the command, and runs it if it is complete.
     fn add(&mut self, text: &mut Text, register: &mut Register, sign: char) -> Option<Wish> {
         self.typed.push(sign);
-        let parsed = parse(&self.typed);
+        let is_visual = matches!(self.mode, Mode::Visual(_));
+        let parsed = if is_visual {
+            parse_visual(&self.typed)
+        } else {
+            parse(&self.typed)
+        };
         if parsed != Err(Stop::More) {
             self.typed.clear();
         }
@@ -273,37 +470,175 @@ impl Vim {
         command: Command,
         count: Option<usize>,
     ) -> Option<Wish> {
+        let times = count.unwrap_or(1);
         if let Command::Move(motion) = command {
             self.go(text, motion, count);
             return None;
         }
-        // Before the command, since an insert mode can follow.
-        let times = count.unwrap_or(1);
         self.column = None;
+        if let Mode::Visual(visual) = self.mode {
+            return self.run_visual(text, register, command, count, visual);
+        }
         match command {
-            Command::Operate(operator, way) => {
-                let span = self.span(text, operator, way, count)?;
+            Command::Operate(operator, part) => {
+                let span = self.span(text, operator, part, count)?;
                 return self.operate(text, register, operator, &span);
             }
-            Command::Insert(place) => self.insert_at(text, place),
+            Command::Select { has_lines } => {
+                let cursor = text.cursor();
+                self.mode = Mode::Visual(Visual {
+                    anchor: cursor,
+                    head: cursor,
+                    has_lines,
+                });
+            }
+            Command::Insert(place) => {
+                self.insert_at(text, place);
+                self.again = Some(Again {
+                    times,
+                    place,
+                    start: self.recorded.len(),
+                });
+            }
             Command::Replace(sign) => replace_signs(text, sign, times),
-            Command::SwitchCase => switch_case(text, times),
+            Command::ChangeCase(case) => {
+                if let Some(end) = next_places(text, times).pop() {
+                    change_case(text, text.cursor()..end, case);
+                }
+            }
             Command::Join => join(text, times.max(2) - 1),
             Command::Put { is_before } => put(text, register, times, is_before),
+            Command::Repeat => {
+                self.repeat(text, register, times);
+                self.keeps_change = true;
+            }
             Command::Undo => {
+                self.keeps_change = true;
                 for _ in 0..times {
                     if !self.undo(text, false) {
                         break;
                     }
                 }
             }
-            Command::Move(_) => {}
+            Command::Move(_) | Command::SelectObject(_) | Command::SwapEnds => {}
         }
         None
     }
 
+    /// The commands that mean something else for a selection.
+    fn run_visual(
+        &mut self,
+        text: &mut Text,
+        register: &mut Register,
+        command: Command,
+        count: Option<usize>,
+        visual: Visual,
+    ) -> Option<Wish> {
+        let range = visual.range(text);
+        match command {
+            Command::Select { has_lines } if has_lines == visual.has_lines => {
+                self.end_visual(text);
+                return None;
+            }
+            Command::Select { has_lines } => {
+                self.mode = Mode::Visual(Visual {
+                    has_lines,
+                    ..visual
+                });
+                return None;
+            }
+            Command::SwapEnds => {
+                self.mode = Mode::Visual(Visual {
+                    anchor: visual.head,
+                    head: visual.anchor,
+                    ..visual
+                });
+                return None;
+            }
+            Command::SelectObject(object) => {
+                self.select_object(text, object, visual);
+                return None;
+            }
+            _ => {}
+        }
+        // All others end the visual mode, and leave the cursor at the start.
+        self.mode = Mode::Normal;
+        text.set_cursor(range.start);
+        let times = count.unwrap_or(1);
+        match command {
+            Command::Operate(operator @ (Operator::Indent | Operator::Unindent), _) => {
+                let (first, last) = visual.ends();
+                let lines = first.line..last.line + 1;
+                // More levels than any screen shows are a mistake.
+                text.shift(lines, times.min(100), operator == Operator::Unindent);
+            }
+            Command::Operate(operator, Part::Selection { has_lines }) => {
+                let span = if has_lines || visual.has_lines {
+                    let (first, last) = visual.ends();
+                    Span::Lines(first.line, last.line)
+                } else {
+                    Span::Signs(range)
+                };
+                return self.operate(text, register, operator, &span);
+            }
+            Command::Replace(sign) => {
+                let old = text.buffer().slice(range.clone());
+                let signs = old.graphemes(true);
+                let new = signs.map(|old| if old == "\n" { '\n' } else { sign });
+                let new: String = new.collect();
+                text.replace(range.clone(), &new);
+                text.set_cursor(range.start);
+            }
+            Command::ChangeCase(case) => {
+                change_case(text, range.clone(), case);
+                text.set_cursor(range.start);
+            }
+            Command::Join => {
+                let (first, last) = visual.ends();
+                join(text, (last.line - first.line).max(1));
+            }
+            Command::Put { .. } => put_over(text, register, times, visual),
+            _ => {}
+        }
+        None
+    }
+
+    fn select_object(&mut self, text: &Text, object: Object, visual: Visual) {
+        let Some(span) = object.span(text, visual.head) else {
+            return;
+        };
+        let selected = match span {
+            // There is nothing between the brackets.
+            Span::Signs(range) if range.is_empty() => return,
+            Span::Signs(range) => Visual {
+                anchor: range.start,
+                head: before(text.buffer(), range.end),
+                has_lines: false,
+            },
+            Span::Lines(first, last) => Visual {
+                anchor: Pos::new(first, 0),
+                head: Pos::new(last, 0),
+                has_lines: true,
+            },
+        };
+        self.mode = Mode::Visual(selected);
+    }
+
+    /// Does the last change again.
+    fn repeat(&mut self, text: &mut Text, register: &mut Register, times: usize) {
+        let change = self.change.clone();
+        for _ in 0..times.min(MAX_REPEATED) {
+            self.recorded.clear();
+            for input in &change {
+                self.recorded.push(input.clone());
+                self.apply(text, register, input, 1);
+            }
+        }
+    }
+
     /// Returns whether there was something.
     fn undo(&mut self, text: &mut Text, is_redo: bool) -> bool {
+        self.mode = Mode::Normal;
         self.typed.clear();
         self.column = None;
         let changed = if is_redo { text.redo() } else { text.undo() };
@@ -316,7 +651,7 @@ impl Vim {
     }
 
     fn go(&mut self, text: &mut Text, motion: Motion, count: Option<usize>) {
-        let from = text.cursor().line;
+        let from = self.cursor(text).line;
         let Some(target) = self.target(text, motion, count) else {
             return;
         };
@@ -326,17 +661,29 @@ impl Vim {
         } else {
             target
         };
-        text.set_cursor(target);
         match motion {
             Motion::Up | Motion::Down => {}
             Motion::LineEnd => self.column = Some(Column::End),
             _ => self.column = None,
         }
+        self.go_to(text, target);
+    }
+
+    fn go_to(&mut self, text: &mut Text, mut target: Pos) {
+        let Mode::Visual(visual) = &mut self.mode else {
+            return text.set_cursor(target);
+        };
+        let line = text.buffer().line(target.line);
+        // Only `$` selects the end of the line too.
+        if target.byte == line.len() && !matches!(self.column, Some(Column::End)) {
+            target.byte = columns::previous(line, target.byte);
+        }
+        visual.head = target;
     }
 
     /// Where a movement leads from the cursor.
     fn target(&mut self, text: &Text, motion: Motion, count: Option<usize>) -> Option<Pos> {
-        let from = text.cursor();
+        let from = self.cursor(text);
         match motion {
             Motion::Up => self.vertical(text, count.unwrap_or(1), true),
             Motion::Down => self.vertical(text, count.unwrap_or(1), false),
@@ -361,7 +708,7 @@ impl Vim {
 
     /// Some lines up or down, in the same column. `None` if there is no line.
     fn vertical(&mut self, text: &Text, lines: usize, is_up: bool) -> Option<Pos> {
-        let cursor = text.cursor();
+        let cursor = self.cursor(text);
         let usual = || Column::At(text.column_of(cursor));
         let column = self.column.unwrap_or_else(usual);
         let last = last_line(text.buffer()).max(cursor.line);
@@ -385,17 +732,20 @@ impl Vim {
         &mut self,
         text: &Text,
         operator: Operator,
-        way: Option<Motion>,
+        part: Part,
         count: Option<usize>,
     ) -> Option<Span> {
         let (buffer, from) = (text.buffer(), text.cursor());
         let times = count.unwrap_or(1);
-        let Some(motion) = way else {
-            let last = from.line.saturating_add(times - 1);
-            return Some(Span::Lines(
-                from.line,
-                last.min(last_line(buffer).max(from.line)),
-            ));
+        let motion = match part {
+            Part::Lines => {
+                let last = from.line.saturating_add(times - 1);
+                let last = last.min(last_line(buffer).max(from.line));
+                return Some(Span::Lines(from.line, last));
+            }
+            Part::Object(object) => return object.span(text, from),
+            Part::Way(motion) => motion,
+            Part::Selection { .. } => return None,
         };
         if let (Operator::Change, Motion::Word { is_big }) = (operator, motion)
             && !at_space(text, from)
@@ -508,6 +858,21 @@ impl Vim {
             text.replace(pos..pos, &format!("{indentation}\n"));
             text.set_cursor(Pos::new(cursor.line, indentation.len()));
         }
+    }
+}
+
+impl Visual {
+    /// The first character and the last one.
+    fn ends(self) -> (Pos, Pos) {
+        (self.anchor.min(self.head), self.anchor.max(self.head))
+    }
+
+    fn range(self, text: &Text) -> Range<Pos> {
+        let (first, last) = self.ends();
+        if self.has_lines {
+            return Pos::new(first.line, 0)..text.line_at(last.line).end;
+        }
+        first..after(text.buffer(), last)
     }
 }
 
@@ -629,20 +994,21 @@ fn replace_signs(text: &mut Text, sign: char, count: usize) {
     text.set_cursor(Pos::new(line, byte - sign.len_utf8()));
 }
 
-fn switch_case(text: &mut Text, count: usize) {
-    let Some(end) = next_places(text, count).pop() else {
-        return;
-    };
-    let range = text.cursor()..end;
-    let mut switched = String::new();
+fn change_case(text: &mut Text, range: Range<Pos>, case: Case) {
+    let mut changed = String::new();
     for sign in text.buffer().slice(range.clone()).chars() {
-        if sign.is_uppercase() {
-            switched.extend(sign.to_lowercase());
+        let is_lower = match case {
+            Case::Other => sign.is_uppercase(),
+            Case::Upper => false,
+            Case::Lower => true,
+        };
+        if is_lower {
+            changed.extend(sign.to_lowercase());
         } else {
-            switched.extend(sign.to_uppercase());
+            changed.extend(sign.to_uppercase());
         }
     }
-    text.replace(range, &switched);
+    text.replace(range, &changed);
 }
 
 /// Puts some lines at the end of the one with the cursor, with a space between them.
@@ -707,6 +1073,52 @@ fn put(text: &mut Text, register: &Register, count: usize, is_before: bool) {
         text.replace(start..start, &content);
     }
     text.set_cursor(text_of_line(text.buffer(), line));
+}
+
+/// Puts in what was deleted or copied in the place of a selection, which takes its place in turn.
+fn put_over(text: &mut Text, register: &mut Register, count: usize, visual: Visual) {
+    let range = visual.range(text);
+    let (first, last) = visual.ends();
+    let span = if visual.has_lines {
+        Span::Lines(first.line, last.line)
+    } else {
+        Span::Signs(range.clone())
+    };
+    let old = span.content(text);
+    let mut new = mem::replace(register, old);
+    text.group(true);
+    if visual.has_lines {
+        if !new.has_lines {
+            new = Register {
+                text: format!("{}\n", new.text),
+                has_lines: true,
+            };
+        }
+        // Before the old ones are gone, since there has to be a line to put them after.
+        text.set_cursor(Pos::new(last.line, 0));
+        put(text, &new, count, false);
+        let cursor = text.cursor();
+        text.replace(Pos::new(first.line, 0)..Pos::new(last.line + 1, 0), "");
+        text.set_cursor(Pos::new(
+            cursor.line + first.line - last.line - 1,
+            cursor.byte,
+        ));
+    } else {
+        let has_lines = new.has_lines;
+        if has_lines {
+            new = Register {
+                text: format!("\n{}", new.text),
+                has_lines: false,
+            };
+        }
+        text.replace(range.clone(), "");
+        text.set_cursor(range.start);
+        put(text, &new, count, true);
+        if has_lines {
+            text.set_cursor(text_of_line(text.buffer(), range.start.line + 1));
+        }
+    }
+    text.group(false);
 }
 
 #[cfg(test)]
