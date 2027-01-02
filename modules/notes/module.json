@@ -24,7 +24,7 @@
       { "id": "notes.delete", "title": "Delete note", "panel": "notes.main", "needs": "notes.note" }
     ],
     "menus": [
-      { "path": "File/New note", "command": "notes.new" },
+      { "path": "File/New/Note", "command": "notes.new" },
       { "path": "File/Open note in a tab", "command": "notes.open" },
       { "path": "File/Save note as text file…", "command": "notes.save-as" },
       { "path": "File/Delete note", "command": "notes.delete" }

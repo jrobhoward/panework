@@ -218,6 +218,13 @@ impl Window {
         }
     }
 
+    /// Makes a note by way of the menus.
+    fn new_note(&mut self) {
+        for title in ["File", "New", "Note"] {
+            self.click_text(title);
+        }
+    }
+
     fn key(&mut self, pressed: Key, modifiers: Modifiers) {
         self.frame(vec![
             Event::ModifiersChanged(modifiers),
@@ -390,8 +397,7 @@ fn menu____new_note____is_typed_into_at_once() {
     window.click(EDITOR);
     window.type_text("first");
 
-    window.click_text("File");
-    window.click_text("New note");
+    window.new_note();
     window.type_text("second");
 
     assert_eq!(window.text().as_deref(), Some("second"));
@@ -644,8 +650,7 @@ fn search____result_clicked____opens_the_note() {
     let mut window = Window::with_both_modules();
     window.click(EDITOR);
     window.type_text("apples");
-    window.click_text("File");
-    window.click_text("New note");
+    window.new_note();
     window.type_text("pears");
 
     window.click(SEARCH);
@@ -681,8 +686,7 @@ fn search____other_note_selected____highlight_follows() {
     window.type_text("apples");
     assert!(is_result_highlighted(&mut window));
 
-    window.click_text("File");
-    window.click_text("New note");
+    window.new_note();
     assert!(!is_result_highlighted(&mut window));
     window.click(RESULT);
 
@@ -765,8 +769,7 @@ fn search____result_dragged_to_the_editor____adds_its_text() {
     let mut window = Window::with_both_modules();
     window.click(EDITOR);
     window.type_text("apples");
-    window.click_text("File");
-    window.click_text("New note");
+    window.new_note();
     window.type_text("pears");
 
     window.frame(vec![Event::PointerMoved(RESULT)]);
@@ -921,7 +924,7 @@ fn delete_note____last_one_deleted____is_disabled() {
     let mut window = Window::with_both_modules();
     window.click(EDITOR);
     window.type_text("apples");
-    window.choose("File", "New note");
+    window.new_note();
     window.type_text("pears");
 
     window.choose("File", "Delete note");
@@ -930,7 +933,7 @@ fn delete_note____last_one_deleted____is_disabled() {
     window.choose("File", "Delete note");
     assert!(!window.can_delete());
     window.choose("File", "Delete note");
-    window.choose("File", "New note");
+    window.new_note();
     window.type_text("plums");
 
     assert!(window.can_delete());
@@ -959,7 +962,7 @@ fn delete_note____other_module_selects_and_runs_it____deletes_that_note() {
     let mut window = Window::with_selecting_module();
     window.click(EDITOR);
     window.type_text("apples");
-    window.choose("File", "New note");
+    window.new_note();
     window.type_text("pears");
 
     window.choose("Tools", "Delete the first note");
@@ -2507,7 +2510,7 @@ fn menus____by_keyboard____run_a_command_and_typing_goes_on() {
     wait(&mut window, 2.0);
 
     press(&mut window, &[Key::F10]);
-    assert!(window.shows("New note"));
+    assert!(window.shows("Delete note"));
     assert!(window.focused().is_empty());
     // Undo is the first item in the menu Edit.
     press(&mut window, &[Key::ArrowRight, Key::ArrowDown, Key::Enter]);
@@ -2528,7 +2531,7 @@ fn menus____closed_by_keyboard____panel_has_the_focus_again(#[case] close: Key) 
     window.type_text("?");
 
     assert!(!window.shell.menus.is_open());
-    assert!(!window.shows("New note"));
+    assert!(!window.shows("Delete note"));
     assert_eq!(window.focused(), [FIRST]);
     assert_eq!(window.text().as_deref(), Some("first!?"));
 }

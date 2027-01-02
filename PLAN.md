@@ -1231,7 +1231,7 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
       the tab that shows there now.
 - [x] `Edit` with Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same entries.
       Modules need nothing for it. But only those that are built again keep the selection when the button is pressed.
-- [ ] `File/New` as a submenu. `notes` and `trend` move their entries there.
+- [x] `File/New` as a submenu, at the top of the menu. `notes` and `trend` have moved their entries there.
 - [ ] `View` with Larger, Smaller, Normal size and Full screen (F11).
 - [ ] `Help/Keyboard shortcuts`: a list of all of them, from the shell and the modules.
 - [ ] `Help/Documentation` with F1. A module has its texts as Markdown files in its bundle and lists them in the

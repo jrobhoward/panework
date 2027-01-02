@@ -6,7 +6,7 @@ other.
 ## Open a chart
 
 1. Select one or more tags in the panel **Tags**.
-2. Choose `File/New chart`, or press `Ctrl+T` (`Cmd+T` on a Mac).
+2. Choose `File/New/Chart`, or press `Ctrl+T` (`Cmd+T` on a Mac).
 
 More tags can be dragged from there to a chart that is open. The button `×` beside a tag removes it.
 

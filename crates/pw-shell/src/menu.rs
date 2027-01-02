@@ -13,6 +13,8 @@ use crate::text_command::TextCommand;
 const EDIT: &str = "Edit";
 /// The menu that lists all panels that exist once, along with what modules add to it.
 pub(crate) const VIEW: &str = "View";
+/// The submenu for new things, which modules fill. It comes first in its menu.
+const NEW: [&str; 2] = ["File", "New"];
 /// The item that closes the tab that is used, and its menu.
 pub(crate) const CLOSE: [&str; 2] = ["File", "Close"];
 /// The item that ends the program, and its menu.
@@ -157,6 +159,7 @@ impl Menus {
                 insert(&mut items, &path, Action::RunCommand(menu.command.clone()));
             }
         }
+        new_first(&mut items);
         for manifest in catalogue.manifests() {
             // The others are opened by their modules, and are not hidden while they are open.
             let panels = manifest.contributes.panels.iter();
@@ -390,6 +393,19 @@ fn separate(items: &mut [Item], menu: &str) {
         {
             items.push(Item::separator());
         }
+    }
+}
+
+/// Moves the submenu for new things to the top of its menu, if modules have any, with a line below.
+fn new_first(items: &mut [Item]) {
+    let [file, new] = NEW;
+    let Some(menu) = submenu(items, file) else {
+        return;
+    };
+    let is_new = |item: &Item| item.title == new && matches!(item.content, Content::Menu(_));
+    if let Some(place) = menu.iter().position(is_new) {
+        menu[..=place].rotate_right(1);
+        menu.insert(1, Item::separator());
     }
 }
 

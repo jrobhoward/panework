@@ -1,7 +1,7 @@
 #![allow(non_snake_case)]
 
 use egui::{Context, RawInput, pos2};
-use pw_testing::click;
+use pw_testing::{ModulesDir, click};
 
 use super::*;
 use crate::fonts;
@@ -59,6 +59,33 @@ fn new____no_modules____has_the_items_of_the_shell() {
         outline(&menus.items).replace(exit, "Exit"),
         "File[Save Close - Exit] Edit[Undo Redo - Cut Copy Paste Select all - Find -] View[Minimize Layouts[Manage layouts…] Reset layout] Tools[Options…] Help[Find command… - About]"
     );
+}
+
+#[test]
+fn new____modules_add_new_things____are_together_at_the_top() {
+    let module = |id: &str, path: &str| {
+        format!(
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+                "contributes": {{ "commands": [{{ "id": "{id}.new", "title": "New" }}],
+                    "menus": [{{ "path": "File/Print {id}", "command": "{id}.new" }},
+                        {{ "path": "{path}", "command": "{id}.new" }}] }} }}"#
+        )
+    };
+    let modules = ModulesDir::new()
+        .with_broken_library("a", &module("a", "File/New/Note"))
+        .with_broken_library("b", &module("b", "File/New/Chart"));
+    let catalogue = Catalogue::scan(
+        &Context::default(),
+        modules.path(),
+        pw_host::Trust::Anyone,
+        None,
+    );
+
+    let menus = Menus::new(&catalogue);
+
+    let outline = outline(&menus.items);
+    let expected = "File[New[Note Chart] - Save Close - Print a Print b - ";
+    assert!(outline.starts_with(expected), "{outline}");
 }
 
 #[test]

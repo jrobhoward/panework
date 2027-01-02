@@ -15,7 +15,7 @@
       { "id": "trend.help", "title": "Help for charts", "panel": "trend.help" }
     ],
     "menus": [
-      { "path": "File/New chart", "command": "trend.new" },
+      { "path": "File/New/Chart", "command": "trend.new" },
       { "path": "File/Duplicate chart", "command": "trend.copy" },
       { "path": "Help/Charts", "command": "trend.help" }
     ],

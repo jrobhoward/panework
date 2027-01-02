@@ -161,7 +161,7 @@ apart from saved notes.
 | 81 | A chart with "Now" turned on, and `File/Save values as CSV…` closed again: the table goes on with the chart, at its last row. Scrolled up, its rows stay in place while new ones come in | | |
 | 82 | A node with alarms (`BULKHEAD.md`), and the program started with the panel of the alarms closed: a new alarm leads to a notification | | |
 | 83 | `View/Crashy`, then "Open a web page": the browser opens it, and comes to the front. "Open a file, which is refused" does nothing | | |
-| 84 | `Help/Charts`: a panel at the right explains the charts, with headings and lists. Code such as `File/New chart` is in a font of its own. It can be read in dark and in light, and its lines wrap when the panel gets narrower | | |
+| 84 | `Help/Charts`: a panel at the right explains the charts, with headings and lists. Code such as `File/New/Chart` is in a font of its own. It can be read in dark and in light, and its lines wrap when the panel gets narrower | | |
 
 ## What is known not to work
 
