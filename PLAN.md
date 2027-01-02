@@ -1179,22 +1179,150 @@ without being built again.
 **Not in this phase:** adding or deleting tags, limits of alarms (they are in the configuration of the node), a toolbar,
 and shortcuts that the user can change.
 
-### Agreed order of work
-The project owner agreed to this order on 2027-01-01. Each step ends with a stop, like a phase.
+### Order of work
+**This is a proposal from 2027-01-01, and not agreed yet.** The order agreed earlier that day was: clean up the SDK, one
+change of `abi`, updates from a folder, and a login if needed. Then the project owner asked what the shell lacks as the
+core of ordinary desktop programs, before the SDK is touched. All four are still there. Each step ends with a stop.
 
-1. **Clean up the SDK.** Modules call services with types, and the SDK turns these into bytes. `Host` is split into a
-   part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` goes away.
-2. **One change of `abi`**, for what can't be added otherwise, so that modules break only once and before others write
-   any: a service learns which module calls it, and touch and pinch reach the modules.
-3. **Updates of modules from a folder.** If there are several versions of a module, the highest one is used. Today it is
-   the one whose file name comes first.
-4. **A login, and modules for each operator.** Only when somebody needs it.
+| Step | What | Why there | Size |
+|---|---|---|---|
+| 1 | **One workspace for the usual modules** | The first build of all modules takes 6 to 7 minutes, see below | Small |
+| 2 | **Phase 21: what every program has** | Needs nothing new from modules, and every program has it from then on | Medium |
+| 3 | **Clean up the SDK** | Before more modules are written. Modules call services with types, and the SDK turns these into bytes. `Host` is split into a part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` goes away | Medium |
+| 4 | **One change of `abi`** | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled first, in case it belongs here | Medium |
+| 5 | **Phase 22: themes** | Modules know only light or dark today. The more modules there are, the more have to be adapted | Medium |
+| 6 | **Phase 23: a text editor** | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium. Large with a language server |
+| 7 | **Phase 24: diagrams with live values** | Shows more of bulkhead than charts do | Medium |
+| 8 | **Updates of modules from a folder** | If there are several versions of a module, the highest one is used. Today it is the one whose file name comes first. `Help/Check for updates…` comes with it, and looks into a folder before it ever looks into a network | Medium |
+| 9 | **A login, and modules for each operator** | Only when somebody needs it | Medium |
+
+### A faster first build
+Each module compiles egui and all else anew, although ten of the eleven use the same version, 0.38.1. Measured on the
+Linux computer (Threadripper 1950X with 16 cores), release builds from nothing, without downloads, one run each:
+
+| Way | Modules | Time | On disk |
+|---|---|---|---|
+| Today: each module by itself | 11 | 402 s | 4.5 GB |
+| The same, with one directory for what is built | 11 | 238 s | 2.0 GB |
+| One workspace, built at once | 8 | 52 s | 0.8 GB |
+| Those 8 today | 8 | 279 s | |
+
+- [ ] `alarms`, `notes`, `source`, `table`, `tags`, `topology`, `trend` and `crashy` go into one workspace in `modules/`,
+      with one lock file and one version of egui. It stays apart from the workspace of the shell.
+- [ ] `search` (egui 0.35), `scene` (another wgpu) and `cluster` (Rust 1.99) stay on their own. They go on proving that a
+      module can choose its versions. All together then take about 2 to 3 minutes, which is an estimate.
+- [ ] `cargo xtask check` has four workspaces of modules to go through instead of eleven.
+- [ ] Look at the size of the modules: in one workspace, a feature that one of them turns on, such as `markdown`, is
+      compiled into the SDK for all.
+
+Nothing changes while the program runs: each module still has its own copy of egui in its library, and only bytes cross
+the boundary. But it changes a design rule in `CLAUDE.md`, by which each module has its own `Cargo.lock`. So the project
+owner has to agree.
+
+### Phase 21: what every program has
+**State:** proposed. `docs/CONVENTIONS.md` has the menus and rules, and where they come from.
+
+- [ ] `File/Exit` with `Mod+Q`, called Quit on macOS. It asks about changes like the X of the window does. On macOS,
+      winit's own menu probably ends the program without asking, so that has to be tried there.
+- [ ] `File/Close` with Ctrl+F4, for the tab that is used.
+- [ ] `Edit` with Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same entries.
+- [ ] `File/New` as a submenu. `notes` and `trend` move their entries there.
+- [ ] `View` with Larger, Smaller, Normal size and Full screen (F11).
+- [ ] `Help/Keyboard shortcuts`: a list of all of them, from the shell and the modules.
+- [ ] `Help/Documentation` with F1. A module has its texts as Markdown files in its bundle and lists them in the
+      manifest. The shell shows them without loading the module, in one window with a list, like the options.
+- [ ] `Tools/Modules…`, a page in the options. It lists all bundles that were found: name, version, file, what they
+      add, and whether they are loaded, failed or turned off.
+      - Each can be turned off and on. That counts from the next start, since modules can't be unloaded.
+      - Before one is turned off that others need, the page says which ones stop working. They are not listed as
+        problems then.
+      - Panels of a module that is off keep their places in the layouts.
+      - There is no order of priority for all modules. The order matters only if two want the same ID, service or
+        shortcut. The page shows such a conflict, and the user chooses who gets it.
+- [ ] `program.json` can name modules that are off at first. `crashy` is one, so that its ten entries vanish from `Tools`
+      unless somebody wants them.
+- [ ] A menu entry that does not work yet is not added, also not as a disabled one.
+
+**Gate:** a person finds each entry of `docs/CONVENTIONS.md` that is planned for this phase, and uses it with the mouse
+and with the keyboard. A module that is turned off is not loaded at the next start, adds nothing to the menus, and its
+panels are back in their places when it is turned on again. Modules from before work without being built again.
+
+**Not in this phase:** a toolbar, maximizing a tab, letters in menus (Alt+F), and shortcuts that the user can change.
+
+### Phase 22: themes
+**State:** proposed.
+
+- [ ] A theme is a file with a name, light or dark as its base, and about a dozen colours. It can't bring fonts or code.
+- [ ] Light, dark, and two with high contrast come along. "As the system" also follows the wish for high contrast. On
+      Linux, `ashpd` can ask for it already. For macOS and Windows, a way has to be found.
+- [ ] The colours reach modules in a new message. The SDK puts them into egui's style, for both versions of egui. A
+      module from before ignores the message, and follows light and dark as today.
+- [ ] The colours of lines in `trend` are fixed for light and dark. They have to come from the theme too.
+- [ ] A test computes the contrast of text for each theme that comes along: at least 4.5 to 1, and 7 to 1 for high
+      contrast.
+
+**Gate:** a theme changes the shell and all modules at once, without a restart. A wrong file leaves the theme as it was,
+and says why. A person looks at all modules with high contrast.
+
+### Phase 23: a text editor
+**State:** proposed. Asked for by the project owner, for their own use.
+
+- [ ] `File/Open…` in the shell. The manifest says which kinds of files a module opens, and the shell asks that module.
+      `File/Save as…` is a standard command. Recent files are in a submenu.
+- [ ] A module `editor`, with a tab for each file. Line numbers, the current line, and a search in the file. It keeps
+      line ends as they were, writes a file completely or not at all, and notices if another program changed it.
+- [ ] **Measure first** how long a frame takes with a file of 100,000 lines. egui's text field lays out the whole
+      text, so it probably needs a widget that draws only the visible lines. `egui_code_editor` 0.5 is the quickest
+      start, and has line numbers.
+- [ ] **Keys of Vim**, turned on in the options: modes, `h j k l`, `w b e`, `0 $ gg G`, counts, `i a o`, `x dd yy p`,
+      `u`, visual mode, `/`, `:w` and `:q`. Vim uses many keys with Ctrl that are shortcuts of the shell. So the
+      manifest can say that a panel takes all keys, except for those that leave it: F6, F10 and `Mod+Shift+P`.
+- [ ] Colours for the syntax, from the theme.
+- [ ] **Later:** rust-analyzer, as a program of its own that the module starts. Errors, going to a definition, and
+      completion, each as a step of its own.
+
+| Crate | For | Licence check on 2027-01-01 |
+|---|---|---|
+| `egui_code_editor` 0.5 | Text field with line numbers and colours, for egui 0.38 | Accepted |
+| `syntect` 5.3, `tree-sitter` 0.27 | Colours for the syntax | Accepted. The second needs a C compiler |
+| `cosmic-text` 0.19 | Layout of text with an editor and keys of Vi | Accepted. It has its own way to handle fonts |
+| `modalkit` 0.0.32 | Keys of Vim | **Refused**: it brings in `option-ext`, under MPL-2.0 |
+| `async-lsp` 0.2, `lsp-types` 0.97 | The language server | Accepted |
+
+**Gate:** the project owner edits a file of this repository with it, with and without the keys of Vim, and nothing is
+lost if the program is closed in between.
+
+### Phase 24: diagrams with live values
+**State:** proposed. A single-line diagram shows the parts of an electrical plant, such as breakers and transformers, and
+how they are connected. Here, its parts show the values of tags.
+
+- [ ] A module `diagram`. It draws symbols and lines from a file, and colours them by values from `historian.source`. A
+      click selects the tag, so that properties, charts and the menu for it work as in `tags`.
+- [ ] A file format of its own, in JSON: symbols with a kind, a place and a tag, and lines between them.
+- [ ] Simulated breakers for the example of bulkhead. Its simulated device only has registers that count up. Its `hmi`
+      passes on whole numbers from 0 to 65535, which is enough for open and closed.
+- [ ] It only shows. Switching a breaker is a command with consequences, and needs a design of its own.
+
+**There is no standard like SVG for this**, only parts of one:
+
+| Standard | What it has | Use here |
+|---|---|---|
+| IEC 61850-6 (SCL) | What a substation consists of, and how it is connected. Places only in private additions of some programs | As an import, later. `roxmltree` passes the licence check |
+| IEC 61970-453 | Places of the parts of a diagram, for data in the format CIM | Too large for a demo |
+| IEC 60617 | The symbols | Sold by the IEC. So the symbols are drawn anew, in the usual shapes |
+
+Open programs make SVG from such data: PowSyBl (Java, MPL-2.0) and OpenSCD (in the browser, Apache-2.0).
+
+**Gate:** with a node of bulkhead, a breaker that opens in the simulation opens in the diagram within a second, and the
+line behind it changes its colour. A click on it leads to its chart.
 
 ### Other candidates
 Not decided. The sizes are rough guesses.
 
 | What | Why | Size |
 |---|---|---|
+| Common widgets for modules | Trees, tables and forms that look and behave the same in all modules, with the menu for what is selected. NetBeans has Nodes and Explorer for this, and Eclipse JFace. Here, each module builds its own | Medium |
+| A toolbar, a maximized tab, letters in menus, shortcuts that the user can change | Left out of phase 21. The first needs icons in bundles, and the last a page with all commands | Small to medium each |
 | Images and a bold font for Markdown | Pictures in the documentation of modules, and bold text that is more than a stronger colour. The first needs a way to load files from a bundle, and the second a third font in each module | Small to medium |
 | `source` follows the primary | It knows one address. If that node is gone, there are no new values, although the standby has taken over. With phase 18, it can ask which node is the primary | Small |
 | More commands for the cluster | Start, stop and upgrade apps, and read their logs. The admin API has all of them. Better after bulkhead has operators with fewer rights | Medium |
@@ -1219,6 +1347,10 @@ Not decided. The sizes are rough guesses.
 ## 9. After the prototype
 
 - **Declarative UI** for settings and simple forms: the module sends a description and the host draws it.
+- **A visual builder** for forms, in the long term. It would make the descriptions of the declarative UI, so that a form
+  shows at once, without compiling. `egui-rad-builder` 0.2.2 (MIT) is a program of its own, which writes Rust code for
+  egui 0.33. The SDK supports 0.35 and 0.38, so that code would need changes in a module. As a part of panework it is
+  refused by the licence check, since it brings in egui's fonts with the one under the Ubuntu licence. It was not tried.
 - **WASM modules** using the same messages, see "Other systems, and the web" below.
 - **Possible rustbridge contributions:** a general host function table, a namespaced extension section in
   the bundle manifest, and a checksum-verifying `read_file`.
@@ -1263,7 +1395,7 @@ Possible, but not needed by the historian. The sizes are rough guesses.
 | Crash reports | Saved as a file. Sending them needs a server | Small |
 | Splash screen | Name and icon while modules load. Useful only if starting is slow | Small |
 | Scripting | As a module. `mlua` passes the licence check, `rhai` doesn't. Commands have no arguments, so scripts could do little at first | Medium |
-| Updates from a server | Updates from a folder come first, see "Agreed order of work". Signatures are checked already. Missing are a list of versions on a server, the download, and replacing bundles at the next start | Large |
+| Updates from a server | Updates from a folder come first, see "Order of work". Signatures are checked already. Missing are a list of versions on a server, the download, and replacing bundles at the next start | Large |
 
 ### Not planned
 - **Unloading or replacing modules while running.** rustbridge advises against it: a thread that still runs the removed

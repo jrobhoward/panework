@@ -106,11 +106,31 @@ after phase 20.
 | Signed modules | built in | Yes | **Have** |
 | Start and stop hooks | 8 | Yes. Modules hear that the shell closes, and can ask to be loaded at the start | **Have**, 10 and 18 |
 | Command line options and files to open | 4 | Only the shell's own | **Later** |
-| Update centre | 6 | No | From a folder: next, see "Agreed order of work" in `PLAN.md`. From a server: **Low** |
+| Update centre | 6 | No | From a folder: planned, see "Order of work" in `PLAN.md`. From a server: **Low** |
 | Turning modules on and off | built in, while running | No | **Low**: a list of modules, which counts from the next start. While running: **No** |
 | Scripting | not counted | No | **Low**, as a module |
 | OSGi, HTML user interfaces | not counted | No | **No**. OSGi is for Java. Web pages need a window of the system |
 | Accessibility | through Swing | No. Screen readers see nothing in panels | **Low** |
+
+## Beside other platforms
+
+An overview that the project owner brought in on 2027-01-01, with the IntelliJ Platform and panework added. Unlike the
+tables above, it does not come from reading code.
+
+| | NetBeans Platform | Eclipse RCP (e4) | IntelliJ Platform | panework |
+|---|---|---|---|---|
+| Widgets | Swing, which draws by itself | SWT and JFace, with the widgets of the system | Swing, with many components of its own and guidelines for them | egui, which draws by itself. Each module brings its version |
+| Modules | Module system with Lookup. OSGi is possible | OSGi (Equinox), with declarative services | Plugins with extension points | Native libraries with a manifest, and services with versions |
+| Data and UI | Nodes and Explorer, with trees, lists and property sheets | JFace Data Binding, and EMF | A language of its own for forms | Selection and pages with properties. No common trees, tables and forms |
+| Windows | Docked tabs and saved layouts | A model with perspectives and parts | Tool windows around an editor | Docked tabs, layouts with names, and a strip |
+| Visual builder | Matisse | WindowBuilder | For Swing | None |
+| Licence | Apache-2.0 | EPL-2.0 | Apache-2.0 for the open part | MIT or Apache-2.0 |
+
+- **Drawing by itself is no problem, if everything follows the same rules.** IntelliJ shows that, with guidelines for
+  each component. `CONVENTIONS.md` is the beginning of that here.
+- **Binding data to widgets matters less here.** egui draws from the data in each frame, so there are no two copies to
+  keep the same. What is missing are common widgets for trees, tables and forms.
+- **Widgets of the system**, as in Eclipse, can't work here: a module hands over meshes.
 
 ## What can't work like in NetBeans
 

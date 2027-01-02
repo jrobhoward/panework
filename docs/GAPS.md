@@ -138,6 +138,8 @@
   `.desktop` file, and the shell does not install one.
 - On Linux, "As the system" needs a desktop that says through the XDG desktop portal whether it is light or dark.
   Without that, or without a preference, it means dark. Only KDE Plasma 6 was asked so far.
+- The menus lack entries that most programs have, such as Exit, Close and Copy. `CONVENTIONS.md` has the list. The
+  program ends with the button of its window.
 - Menus have no letters to press, such as Alt+F for File. On most Macs, F10 needs the Fn key.
 - The search for commands does not forgive typing errors, does not know other names for a command, and does not list
   those that can't be used at the moment.

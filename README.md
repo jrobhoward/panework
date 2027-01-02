@@ -178,6 +178,7 @@ The rustdoc of `UiModule` and `Host` says what else a module can do (`cargo doc 
 | `modules/`, `libs/` | The modules, and what several of them share |
 | [`PLAN.md`](PLAN.md) | The design, its reasons, and the phases of the work |
 | [`FINDINGS.md`](FINDINGS.md) | What was learned and measured |
+| [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) | How menus and everything else that users see should behave |
 | [`docs/NETBEANS.md`](docs/NETBEANS.md) | A comparison with the NetBeans Platform |
 | [`CHANGELOG.md`](CHANGELOG.md) | What changed |
 
