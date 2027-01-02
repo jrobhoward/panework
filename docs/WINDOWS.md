@@ -3,8 +3,8 @@
 **This file is temporary.** It is for the first trial on Windows, and goes away when panework is confirmed to run there.
 The last section says what to do then.
 
-On 2026-12-31, the project owner built panework on Windows 11 and opened its window. Nobody has gone through the
-checks below yet. Before that, on Linux, the compiler has checked the Rust code of the
+On 2026-12-31, the project owner built panework on Windows 11 and opened its window. Later, they saw `scene` draw in it.
+Nobody has gone through the checks below yet. Before that, on Linux, the compiler has checked the Rust code of the
 shell, the modules and `libs/` for Windows, with clippy and with the tests. The C code was left out, and nothing was
 linked. Everything below is for a computer with an x86-64 processor.
 
@@ -51,7 +51,9 @@ cargo xtask check
 - Tests that need Postgres are skipped.
 - On the first computer, 13 of the 18 tests in `historian_tests.rs` failed, and so did the tests
   `historian____no_database____charts_say_so_until_there_are_other_settings` of the shell and
-  `page____both_connections_are_missing____status_line_has_both` of `source`. The reasons are not known yet.
+  `page____both_connections_are_missing____status_line_has_both` of `source`. The reasons are not certain. Probably,
+  the tests don't wait long enough: on Linux, 13 of the 18 fail as well if `source` answers 100 milliseconds late, and
+  the one of the shell if a connection is refused after two seconds. The one of `source` passes even then.
 - With other builds running, some tests of `source` also failed because something took too long.
 
 ## With a window

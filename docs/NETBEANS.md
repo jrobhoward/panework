@@ -1,7 +1,8 @@
 # What the NetBeans Platform offers, and what panework could take from it
 
 Research from 2026-12-30, as a basis for choosing what to build next. What was chosen from it is in `PLAN.md`, from
-phase 10 on.
+phase 10 on. Everything that had the verdict "Do" is built by now, so the tables were brought up to date on 2027-01-01,
+after phase 20.
 
 ## How this was made
 
@@ -16,8 +17,7 @@ phase 10 on.
 
 | Verdict | Meaning |
 |---|---|
-| **Have** | panework does this |
-| **Do** | Useful for most applications, and fits the design |
+| **Have** | panework does this. A number is the phase that brought it, if it was chosen from this list |
 | **Later** | Useful, but costs more or can wait |
 | **Module** | Possible today inside a module, with an existing crate. The shell needs no change |
 | **Low** | Possible, with low priority. `PLAN.md` lists what each would take, in section 9 |
@@ -29,14 +29,14 @@ phase 10 on.
 |---|---|---|---|
 | Docked, tabbed windows that the user can rearrange | 8 | Yes, with `egui_dock` | **Have** |
 | Layout is saved and restored | 8 | Yes | **Have** |
-| **Several windows of one kind**, opened while running, each with its own title | common | No. Each panel is listed in the manifest and exists once | **Do** |
-| "Modified" mark, and asking before a window or the program closes | 7 | No. Modules are not told when the shell closes | **Do**, with the one above |
-| Reset the layout | built in | No | **Do**, small |
+| Several windows of one kind, opened while running, each with its own title | common | Yes, if the manifest says so | **Have**, 10 |
+| "Modified" mark, and asking before a window or the program closes | 7 | Yes | **Have**, 10 |
+| Reset the layout | built in | Yes. Copies of panels stay open | **Have**, 14 |
 | Maximize a tab | built in | No, and not in `egui_dock` | **Later** |
 | Undock into a window of the operating system | 2, by code | Floating inside the shell's window | **Later**, phase 9 |
-| Slide a window to the edge of the screen (auto-hide) | built in | No, and not in `egui_dock` | **Do**, phase 19, as a strip for minimized panels |
-| Window groups | 0 | No | **Do**, phase 19, as named layouts |
-| Roles (one layout for each task) | 1 | No | **Do**, phase 19, as named layouts |
+| Slide a window to the edge of the screen (auto-hide) | built in | A strip for minimized panels | **Have**, 19 |
+| Window groups | 0 | Layouts with names | **Have**, 19 |
+| Roles (one layout for each task) | 1 | Layouts with names | **Have**, 19 |
 | Several views of one document in one tab (MultiView) | 2 | A module can draw its own tabs | **Module** |
 
 ## Commands, menus and keys
@@ -45,23 +45,23 @@ phase 10 on.
 |---|---|---|---|
 | Menu bar put together from modules | 8 | Yes, from the manifests | **Have** |
 | Commands that are enabled by the selection | 7 | Yes, `needs` in the manifest | **Have** |
-| **Keyboard shortcuts** declared by modules | 8 | No | **Do** |
+| Keyboard shortcuts declared by modules | 8 | Yes, in the manifest | **Have**, 12 |
 | Shortcuts that the user can change, with profiles | built in | No | **Later** |
-| **Standard commands** (Save, Undo, Find) that go to the active window | 6 for undo | No | **Do** |
-| Search for a command by name | built in; 2 add to it | No | **Do**, small |
+| Standard commands (Save, Undo, Find) that go to the active window | 6 for undo | Yes | **Have**, 12 |
+| Search for a command by name | built in; 2 add to it | Yes | **Have**, 12 |
 | Toolbar | 7 | No. Needs icons in bundles | **Later** |
 | Menu items with a check mark | common | No | **Later**, small |
-| Context menus put together from modules | common | A module draws its own, cut off at the edge of its panel | **Do**, phase 19 |
+| Context menus put together from modules | common | Yes, for the kind of item that is selected | **Have**, 19 |
 
 ## Talking to the user
 
 | Capability | Apps | panework today | Verdict |
 |---|---|---|---|
-| **File open and save dialogs** | 8 | No | **Do**, with the crate `rfd`, and `ashpd` on Linux |
-| **Messages and questions** | 8 | No. A module can only draw inside its panel | **Do** |
-| **Progress** of long tasks, with a cancel button | 8 | No | **Do** |
-| Status line | 6 | No | **Do**, with progress |
-| Notifications | 6 | Only the Problems menu | **Do**, with progress |
+| File open and save dialogs | 8 | Yes, those of the system, with the crates `rfd` and, on Linux, `ashpd` | **Have**, 11 |
+| Messages and questions | 8 | Yes, with text and buttons | **Have**, 11 |
+| Progress of long tasks, with a cancel button | 8 | Yes | **Have**, 11 |
+| Status line | 6 | Yes | **Have**, 11 |
+| Notifications | 6 | Yes, without a list of old ones | **Have**, 11 |
 | Wizards (dialogs with several steps) | 5 | A module can draw one in a panel | **Module** |
 | Output window for text | 5 | Logs go to the terminal | **Later** |
 | Help | 8 | A module can show Markdown in a panel, and put it into the menu "Help" | **Module**. A search in the help of all modules: **Later** |
@@ -72,12 +72,12 @@ phase 10 on.
 | Capability | Apps | panework today | Verdict |
 |---|---|---|---|
 | Stored settings | 8 | Yes, each module saves its own state | **Have** |
-| **Options window** with pages from modules | 7 | No | **Do**, see below |
-| Themes, light and dark | built in | egui's own. Modules only hear "dark" or "light" | **Do** light, dark and size. Own colours: **Later** |
-| Branding: name, icon, About window | built in | The name `panework` is fixed in the code | **Do**, small, from a file |
+| Options window with pages from modules | 7 | Yes, see below | **Have**, 14 |
+| Themes, light and dark | built in | Light, dark or as the system, and the size | **Have**, 14. Own colours: **Later** |
+| Branding: name, icon, About window | built in | Yes, from a file | **Have**, 14 |
 | Splash screen | built in | No | **Low**. It makes sense only if starting is slow |
 | Localization | 8 | No. Titles in the manifest are fixed | **Later**. Text outside Latin, Greek and Cyrillic needs a font first (question 3) |
-| Passwords in the system's keychain | 1 | No | **Module**, with the crate `keyring` |
+| Passwords in the system's keychain | 1 | `source` does it, with the crate `keyring` | **Module** |
 
 ## Data
 
@@ -86,17 +86,17 @@ phase 10 on.
 | Services between modules (Lookup) | 8 | Yes, with versions | **Have** |
 | Shared selection | 7 | Yes, one for the whole shell | **Have** |
 | Drag and drop between modules | not counted | Yes | **Have** |
-| Work in the background | 7 | A module can use threads and call `request_repaint` | **Module**. An example is missing |
-| Trees and tables (Nodes and Explorer, over 70,000 lines) | 8 | No. `egui_ltreeview` and `egui_table` support egui 0.38 | **Module** |
-| **Properties window** that shows whatever is selected | 7 | No. A service has one provider, and this needs many | **Do**, phase 20, with pages instead of a service |
-| Opening files by type (`File/Open` finds the module) | 5 | No | **Later**, after file dialogs |
+| Work in the background | 7 | A module can use threads and call `request_repaint`. `source` and `cluster` do | **Module** |
+| Trees and tables (Nodes and Explorer, over 70,000 lines) | 8 | `tags` has a tree with `egui_ltreeview`, and `table` uses `egui_table` | **Module** |
+| Properties window that shows whatever is selected | 7 | Yes, with pages from several modules | **Have**, 20 |
+| Opening files by type (`File/Open` finds the module) | 5 | No | **Later** |
 | Undo and redo | 6 | Only inside a text field | **Module**. The shell only routes the command, see above |
 | Virtual file system | 8 | Modules read files themselves | **No**. Large, and nothing here needs it |
-| Diagrams with nodes and lines (Visual Library) | 2 | No. `egui-snarl` is similar, and supports egui 0.38 | **Module** |
+| Diagrams with nodes and lines (Visual Library) | 2 | `topology` draws a simple one by itself. `egui-snarl` is similar, and supports egui 0.38 | **Module** |
 | Palette with items to drag | 2 | Drag and drop covers it | **Module** |
 | Printing | 1 | No | **Low**, see below. A PDF first |
-| **Charts** | 6 | **Not part of the platform.** Applications bring JFreeChart, JavaFX or their own | **Module**, see below |
-| 3D | at least 4 | Yes, on macOS and Linux | **Have**, and more than the platform offers |
+| **Charts** | 6 | **Not part of the platform.** Applications bring JFreeChart, JavaFX or their own. Here, `trend` uses `egui_plot` | **Module**, see below |
+| 3D | at least 4 | Yes, on macOS, Linux and Windows | **Have**, and more than the platform offers |
 
 ## Running modules
 
@@ -104,9 +104,9 @@ phase 10 on.
 |---|---|---|---|
 | Modules with versions and dependencies | 8 | Yes | **Have** |
 | Signed modules | built in | Yes | **Have** |
-| Start and stop hooks | 8 | Start only | **Do**: tell modules that the shell closes |
+| Start and stop hooks | 8 | Yes. Modules hear that the shell closes, and can ask to be loaded at the start | **Have**, 10 and 18 |
 | Command line options and files to open | 4 | Only the shell's own | **Later** |
-| Update centre | 6 | No | **Low**. A non-goal of the prototype |
+| Update centre | 6 | No | From a folder: next, see "Agreed order of work" in `PLAN.md`. From a server: **Low** |
 | Turning modules on and off | built in, while running | No | **Low**: a list of modules, which counts from the next start. While running: **No** |
 | Scripting | not counted | No | **Low**, as a module |
 | OSGi, HTML user interfaces | not counted | No | **No**. OSGi is for Java. Web pages need a window of the system |
@@ -129,8 +129,8 @@ search for. The page appears in the Options window, at the top level or as a tab
 OK, Apply and Cancel. So each page has to say whether it was changed and is valid, and has to apply or cancel its
 changes.
 
-**For panework**, a module would list its pages in the manifest, and draw them like panels. That needs little that is
-new: the messages for panels exist, and each module already saves its own state. Two things would differ:
+**In panework**, a module lists its pages in the manifest, and draws them like panels. Phase 14 built that. It needed
+little that was new: the messages for panels existed, and each module already saved its own state. Two things differ:
 
 - Changes count at once, without OK and Cancel. That saves several messages, and is common in newer programs. A page
   that needs a confirmation has its own button.
@@ -148,7 +148,7 @@ applications, one uses printing in its own code. A second has it only inside a c
 **For panework**, there are two steps:
 
 1. **A PDF.** A module writes it, for example with `krilla`, and the user saves and prints it with the system's
-   viewer. Once there is a dialog for saving files, the shell needs no change. The module has to draw its content for
+   viewer. The dialog for saving files exists, so the shell needs no change. The module has to draw its content for
    the page by itself: what it hands over for the screen is made for one size and resolution.
 2. **A print dialog in the shell.** Each system needs its own code. On Linux, the desktop portal takes a file and
    shows the dialog; the KDE desktop used here offers it. macOS can print a PDF through PDFKit. On Windows, no ready
@@ -158,10 +158,12 @@ The first step gives most of the use for little work.
 
 ## Suggestion: the shell as a provider of services
 
+This was done in phase 11, for dialogs and the status line. What follows is the reasoning from before.
+
 Dialogs, progress, status and settings would each need new functions in `HostApi`. Instead, the shell could provide
 services of its own, such as `shell.dialogs`, through the `call_service` that exists. A module lists them in
 `requires`, so their versions are checked as for any other service, and an older shell refuses the module with a clear
-reason. One new message is needed, for answers that come later. Phase 11 does this for dialogs and the status line.
+reason. One new message is needed, for answers that come later.
 
 ## Use case: a data historian
 
@@ -175,7 +177,7 @@ its own. A similar existing program is the
 which is not built on NetBeans. It shows live and archived values in one chart, and asks the archive for reduced data
 unless raw data is wanted. Both ideas are worth taking.
 
-**It looks possible on panework**, as separate modules:
+**On panework**, it is made of separate modules. They were built in phases 13, 15, 17 and 20:
 
 | Module | What it does | Built from |
 |---|---|---|
@@ -185,17 +187,18 @@ unless raw data is wanted. Both ideas are worth taking.
 | Table | The same values as numbers, saved as CSV | `egui_table`, a save dialog |
 | Alarms | List of alarms, with acknowledgement | The `control` app of bulkhead's `scada` example |
 
-**What bulkhead has:** its `scada` example polls devices over Modbus, serves the current values over HTTP, and can
-hold a request until something changes. It also has alarms. Apps can use Postgres. **What it lacks:** nothing was
-found that stores old values. An app that writes changes to Postgres is needed.
+**What bulkhead had:** its `scada` example polls devices over Modbus, serves the current values over HTTP, and can
+hold a request until something changes. It also has alarms. Apps can use Postgres. **What it lacked:** nothing was
+found that stores old values. So phase 17 added an app that writes changes to Postgres.
 
-**What panework lacks for this:**
+**What panework lacked for this**, and when it came:
 
-1. Several trends at once, so several windows of one kind. This is the largest gap.
-2. A dialog for saving files, and one for connection settings.
-3. Menus of a panel that are not cut off at its edge.
-4. An answer from a service that comes later. The source must not wait for the database on the UI thread. Today it can
-   answer "not yet" and report a change when the data is there. That works, but every module has to handle it.
+1. Several trends at once, so several windows of one kind. This was the largest gap. Phase 10.
+2. A dialog for saving files, and a page for connection settings. Phases 11 and 14.
+3. Menus of a panel that are not cut off at its edge. Phase 19, for the menu of what is selected. Other popups of a
+   module still end at the edge of its panel.
+4. An answer from a service that comes later, since the source must not wait for the database on the UI thread. Phase
+   11.
 
 ### How fast charts and tables are
 

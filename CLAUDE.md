@@ -15,35 +15,35 @@ the project was called modshell.
 **Read `PLAN.md` first.** It holds the goal, architecture, module contract, risks, phases and open
 questions. This file holds the rules for working on it.
 
-**Current state:** phases 1 to 4 passed on macOS. Phase 5 is done except for what needs a person or another
-system: Japanese input, several monitors, and trying it on Linux and Windows. On Linux, the tests pass and the
-window opens on one computer, but nobody has gone through `docs/LINUX.md` yet. On Windows, the
-window opens on one computer, and nobody has gone through `docs/WINDOWS.md` yet. `FINDINGS.md` has the results and what to do next. Phase 6 passed on
-macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window yet. Phase 8
-(GPU canvas) has been started: modules can draw with wgpu on macOS (Metal), Linux (Vulkan) and Windows (Direct3D 12,
-in tests so far). The other tasks in `PLAN.md` are open. From phase 10 on, a data historian drives the roadmap. Phase 10 (several panels of one
-kind) passed on Linux. The tasks of phase 11 are done: services can answer later,
-and the shell shows dialogs, progress and notifications for modules. Nobody has gone through its gate yet.
-The tasks of phase 12 are done too: shortcuts, standard commands such as Save and Undo, a search for commands, and menus
-from the keyboard. Nobody has gone through its gate yet. Phase 13 passed on Linux: the modules `source`, `tags`, `trend`
-and `table` are a historian with calculated values. Phase 14 passed on Linux: options with
-pages of modules, light and dark, and a file with the name and icon of the program. The tasks of phase 15 (historian on
-Postgres) are done, and its gate was measured on Linux without a window. Nobody has tried it in a window yet.
-Phase 16 (a test harness for modules) passed on Linux. `docs/TESTING.md` says which kind of test is for what.
-Phase 17 (current values and alarms from bulkhead) passed on Linux. The app that writes values to Postgres is in the
-bulkhead repository, in the branch `feature/scada-recorder`. The tasks of phase 18 (a client for a cluster of bulkhead)
-are done, with the modules `cluster` and `topology`, and its gate passed on Linux without a window. Nobody has tried it
-in a window yet. `cluster` gets its client crate from the branch `feature/admin-client` of the bulkhead repository on
+**Current state:** phases 1 to 4 passed on macOS. Phase 5 is done except for what needs a person or another system:
+Japanese input, several monitors, and trying it on Linux and Windows. On Linux, the tests pass and the window opens on
+one computer, but nobody has gone through `docs/LINUX.md` yet. On Windows, the window opens on one computer, some
+tests fail, and nobody has gone through `docs/WINDOWS.md` yet. `FINDINGS.md` has the results and what to do next.
+Phase 6 passed on macOS. The tasks of phase 7 (drag and drop) are done; dropping files was not tried in the window
+yet. Phase 8 (GPU canvas) has been started: modules can draw with wgpu on macOS (Metal), Linux (Vulkan) and Windows
+(Direct3D 12). The project owner saw `scene` draw in a window on all three. The other tasks of the phase are open.
+From phase 10 on, a data historian drives the roadmap. Phase 10 (several panels of one kind) passed on Linux. The
+tasks of phase 11 are done: services can answer later, and the shell shows dialogs, progress and notifications for
+modules. Nobody has gone through its gate yet. The tasks of phase 12 are done too: shortcuts, standard commands such
+as Save and Undo, a search for commands, and menus from the keyboard. Nobody has gone through its gate yet. Phase 13
+passed on Linux: the modules `source`, `tags`, `trend` and `table` are a historian with calculated values. Phase 14
+passed on Linux: options with pages of modules, light and dark, and a file with the name and icon of the program. The
+tasks of phase 15 (historian on Postgres) are done, and its gate was measured on Linux without a window. The project
+owner used it in a window with phase 17, but whether the server was stopped meanwhile was not recorded. Phase 16 (a
+test harness for modules) passed on Linux. `docs/TESTING.md` says which kind of test is for what. Phase 17 (current
+values and alarms from bulkhead) passed on Linux. The app that writes values to Postgres is in the bulkhead
+repository, in the branch `feature/scada-recorder`. The tasks of phase 18 (a client for a cluster of bulkhead) are
+done, with the modules `cluster` and `topology`, and its gate passed on Linux without a window. Nobody has tried it in
+a window yet. `cluster` gets its client crate from the branch `feature/admin-client` of the bulkhead repository on
 GitHub. The tasks of phase 19 (the window and its panels as the operator left them, and context menus) are done: the
-window keeps its size, panels can be minimized into a strip, layouts can be saved under a name, and a right click opens
-a menu with the commands of all modules. Nobody has gone through its gate at a desk yet. Phase 20 (properties of what is
-selected, and alarms that are told without their panel) passed on Linux without a screen. Nobody has tried it at a desk
-yet. The phases after it are not decided.
-Links of modules open in the browser of the system, and the SDK can show Markdown in panels, as `Help/Charts` does. The
-branch `web-window` has a prototype with `wry` that the user
-decided against. It is not to be merged.
-`docs/NETBEANS.md` has the research behind it. There is no CI, and none is planned: `cargo xtask check` is
-the only gate. Update this section and the commands below as that changes.
+window keeps its size, panels can be minimized into a strip, layouts can be saved under a name, and a right click
+opens a menu with the commands of all modules. Nobody has gone through its gate at a desk yet. Phase 20 (properties of
+what is selected, and alarms that are told without their panel) passed on Linux without a screen. Nobody has tried it
+at a desk yet. What comes next is in `PLAN.md`, under "Agreed order of work". Links of modules open in the browser of
+the system, and the SDK can show Markdown in panels, as `Help/Charts` does. Both were not tried on macOS and Windows
+yet. The branch `web-window` has a prototype with `wry` that the user decided against. It is not to be merged.
+`docs/NETBEANS.md` has the research behind it. There is no CI, and none is planned: `cargo xtask check` is the only
+gate. Update this section and the commands below as that changes.
 
 ## Working through the plan
 
@@ -93,7 +93,7 @@ These hold the design together. Do not break one without asking.
 - **Everything a module returns is untrusted input.** Validate lengths, indices, texture sizes and IDs
   before painting. This guards against bugs; it is not a sandbox, since modules are native code.
 - **Use the published `rustbridge` crates, unmodified.** If something seems to need a change there,
-  stop and propose it. Do not fork it or edit `~/git/rustbridge`.
+  stop and propose it. Do not fork it or edit its checkout (see "Reference projects").
 - **Modules stay outside the shell's workspace**, each with its own `Cargo.lock`. The root manifest
   must `exclude` `spike` and each directory in `modules/` and `libs/`. `libs/` holds what several modules share. It must
   not depend on the shell or on egui, and the shell must not depend on it.
@@ -158,7 +158,7 @@ cast_ptr_alignment = "warn"
 ```
 
 - `clippy.toml`: `allow-unwrap-in-tests = true`, `allow-expect-in-tests = true`, `msrv = "1.95"`.
-- `deny.toml`: start from `~/git/rustbridge/deny.toml`, and check its allow-list against the rules above.
+- `deny.toml`: it began as a copy of the one of rustbridge. Check changes to its allow-list against the rules above.
 - `#![forbid(unsafe_code)]` in every crate that does not need `unsafe`. Only the ABI, host and SDK
   crates should.
 
@@ -276,7 +276,8 @@ The user controls git.
 
 Same author and conventions. Read them for patterns; do not modify them.
 
-- `~/git/rustbridge`: `docs/ARCHITECTURE.md`, `docs/BUNDLE_FORMAT.md`, `docs/PLUGIN_LIFECYCLE.md`,
+- rustbridge (<https://github.com/jrobhoward/rustbridge>, on the Linux computer in `~/github/public/rustbridge`):
+  `docs/ARCHITECTURE.md`, `docs/BUNDLE_FORMAT.md`, `docs/PLUGIN_LIFECYCLE.md`,
   `docs/MEMORY_MODEL.md`, `docs/SKILLS.md`, `docs/TESTING_RUST_CONSUMER.md`, and
   `examples/hello-plugin` for binary message handlers.
 - anyprobe (<https://github.com/jrobhoward/anyprobe>): lint, CI and documentation conventions.

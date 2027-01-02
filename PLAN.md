@@ -31,7 +31,8 @@ the test: charts, tables and alarms for measurements over time.
 - A module marketplace, auto-update or installer. Section 9 has updates as a low priority.
 - Native-looking widgets.
 - Modules written in other languages. The wire format shouldn't rule this out, but nothing tests it.
-- GPU rendering inside module panels. This was a non-goal up to phase 5; phase 8 proposes it.
+
+GPU rendering inside module panels was a non-goal up to phase 5. Phase 8 added it.
 
 ## 2. What is already verified
 
@@ -117,6 +118,8 @@ panework/
   libs/                       for modules only; the shell knows nothing of them. Excluded like the modules
     cluster-data/             what the modules for a cluster of bulkhead say to each other, as bytes
     historian-data/           what the modules of the historian say to each other, as bytes
+    historian-postgres/       reads the values of the historian from Postgres
+    postgres-testing/         a Postgres server of their own for tests
   modules/                    each excluded from the workspace, with its own Cargo.lock
     notes/                    egui 0.38
     search/                   egui 0.35
@@ -129,6 +132,7 @@ panework/
     source/                   the values of the historian, on a thread of its own; no panel
     cluster/                  the connections to the nodes of a cluster of bulkhead; no panel
     topology/                 shows the nodes of a cluster of bulkhead, and switches the primary over
+  programs/                   names and icons of programs built on the shell, such as the historian
   xtask/                      builds and bundles modules, runs the shell
   scripts/                    a cluster of bulkhead on this computer, for trials
   spike/                      headless proof of concept; its own workspace, excluded here
@@ -636,8 +640,8 @@ proves unused modules were never loaded.
       accepted here.
 - [x] Write `FINDINGS.md`: results against each success criterion, and a go or no-go.
 
-Phases 6 to 9 are **proposed**. Phases 6 to 8 come from looking at what applications on the NetBeans Platform needed
-most. The designs below are starting points, to be settled at the start of each phase.
+Phases 6 to 8 come from looking at what applications on the NetBeans Platform needed most. The tasks of 6 and 7 are
+done, some of 8 are open, and 9 is optional and was not started.
 
 ### Phase 6: selection and change messages
 Side panels and menus can follow what is selected elsewhere, and modules hear about changes instead of
@@ -689,7 +693,7 @@ handles, which are C pointers or numbers, so no Rust type crosses the boundary a
 |---|---|---|---|
 | wgpu on Metal | device, queue, texture | **Works**, wgpu 31 in a shell on 30 | No |
 | wgpu on Vulkan | instance, device, queue, image, enabled extensions | **Works** from Vulkan 1.3 on, wgpu 31 in a shell on 30 | No |
-| wgpu on DX12 | device, queue, texture | **Works in tests**, wgpu 31 in a shell on 30. Needs wgpu 31 or later in the module | No |
+| wgpu on DX12 | device, queue, texture | **Works**, wgpu 31 in a shell on 30. Needs wgpu 31 or later in the module | No |
 | OpenGL | function loader, texture | wgpu has the functions, except perhaps on macOS; not tried | **Works in a test**, but drawing directly to the window |
 
 - [x] The shell can run on wgpu or OpenGL, chosen when it starts (`--renderer`). wgpu is the default, as in eframe.
@@ -730,7 +734,8 @@ Pixels look right even if the layouts are wrong, so the tests don't notice. Vulk
 and resized. The validation of Metal and Vulkan reports nothing. The OpenGL shell still works.
 
 On Linux, all of this was checked on one computer, except resizing tabs by hand. The project owner moved the tab of
-`scene` into a floating window and around in there, on Wayland.
+`scene` into a floating window and around in there, on Wayland. On macOS and Windows, the project owner saw `scene` draw
+in a window. Whether tabs were moved or resized there was not recorded.
 
 **Limits.** The GPU has no walls between modules: one that hangs it, or breaks the rules for the shared queue,
 affects the whole shell. `wgpu`'s functions for native handles are `unsafe` and change between versions. On
@@ -917,8 +922,8 @@ is under one second. Stopping the database never freezes the shell.
 
 **State:** measured and tested on Linux, without a window. With 25.9 million values, new values were there after 40 to
 140 ms. When the server was stopped, frozen and started again, no frame took longer than 41 ms in a build without
-optimization. `FINDINGS.md` has both. Nobody has tried it in a window yet (`docs/LINUX.md`, rows 51 to 55), and macOS
-and Windows were not run.
+optimization. `FINDINGS.md` has both. The project owner used it in a window on Linux with phase 17. The single steps
+were not recorded, so rows 51 to 55 of `docs/LINUX.md` are still open. It was not tried by hand on macOS or Windows.
 
 ### Phase 16: a test harness for modules
 **State:** passed on Linux, in tests without a window. macOS and Windows were not tried. `scene` has a test too, but
@@ -958,7 +963,7 @@ bulkhead's `scada` example serves current values over HTTP and has alarms. Nothi
 values.
 
 - [x] An app for bulkhead that writes each change to Postgres: `examples/scada/recorder` in the bulkhead repository.
-      It is in the branch `feature/scada-recorder`, which was not merged or pushed when this was written.
+      It is in the branch `feature/scada-recorder`, which is on GitHub, but was not merged by 2027-01-01.
 - [x] `source` follows the current values through `GET /scada/points`. A chart shows them after the stored ones, as
       one line. HTTP is enough for a start. The answers have no times, hold all points, and leave out everything but
       whole numbers from 0 to 65535 (seen in the code of `hmi`, bulkhead cecab07). So a value has the time at which it
@@ -1174,7 +1179,18 @@ without being built again.
 **Not in this phase:** adding or deleting tags, limits of alarms (they are in the configuration of the node), a toolbar,
 and shortcuts that the user can change.
 
-### Candidates after phase 20
+### Agreed order of work
+The project owner agreed to this order on 2027-01-01. Each step ends with a stop, like a phase.
+
+1. **Clean up the SDK.** Modules call services with types, and the SDK turns these into bytes. `Host` is split into a
+   part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` goes away.
+2. **One change of `abi`**, for what can't be added otherwise, so that modules break only once and before others write
+   any: a service learns which module calls it, and touch and pinch reach the modules.
+3. **Updates of modules from a folder.** If there are several versions of a module, the highest one is used. Today it is
+   the one whose file name comes first.
+4. **A login, and modules for each operator.** Only when somebody needs it.
+
+### Other candidates
 Not decided. The sizes are rough guesses.
 
 | What | Why | Size |
@@ -1185,7 +1201,7 @@ Not decided. The sizes are rough guesses.
 | A history of alarms | A list shows only how alarms are now. The recorder would write each change to Postgres, and charts could mark when an alarm was raised. Needs work in bulkhead too | Medium |
 | A panel in a window of its own (phase 9) | For two monitors. Stretching the shell's window across both works so far | Medium |
 | Values of apps over a connection that stays open | Wanted by the project owner in the long run. The current way brings changes within 0.2 seconds. The routes of apps in bulkhead need answers that go on, or WebSockets, first. Phase 18 does this only for the state of the cluster | Large |
-| The historian on macOS and Windows | `source` was never built there. Needs such computers | Unknown |
+| The historian on macOS and Windows | Nobody tried it there by hand. On Windows, `source` was built, and some tests of the historian fail, see `docs/WINDOWS.md`. Needs such computers | Unknown |
 
 ## 8. Tests
 
@@ -1203,8 +1219,6 @@ Not decided. The sizes are rough guesses.
 ## 9. After the prototype
 
 - **Declarative UI** for settings and simple forms: the module sends a description and the host draws it.
-- **GPU content** in panels: possible beside the mesh protocol, by sharing the shell's GPU device. See
-  phase 8.
 - **WASM modules** using the same messages, see "Other systems, and the web" below.
 - **Possible rustbridge contributions:** a general host function table, a namespaced extension section in
   the bundle manifest, and a checksum-verifying `read_file`.
@@ -1249,7 +1263,7 @@ Possible, but not needed by the historian. The sizes are rough guesses.
 | Crash reports | Saved as a file. Sending them needs a server | Small |
 | Splash screen | Name and icon while modules load. Useful only if starting is slow | Small |
 | Scripting | As a module. `mlua` passes the licence check, `rhai` doesn't. Commands have no arguments, so scripts could do little at first | Medium |
-| Updates | Signatures are checked already. Missing are a list of versions on a server, the download, and replacing bundles at the next start | Large |
+| Updates from a server | Updates from a folder come first, see "Agreed order of work". Signatures are checked already. Missing are a list of versions on a server, the download, and replacing bundles at the next start | Large |
 
 ### Not planned
 - **Unloading or replacing modules while running.** rustbridge advises against it: a thread that still runs the removed
@@ -1283,19 +1297,19 @@ Defaults apply unless changed.
 
 1. **Who writes modules?** Decided: the project owner or people they trust. Untrusted authors would
    favour WASM and change the design.
-2. **Where should the project live?** Decided: `~/git/panework`.
+2. **Where should the project live?** Decided: on GitHub, as <https://github.com/jrobhoward/panework>.
 3. **Are the OFL and Ubuntu font licences acceptable?** Decided on 2027-01-01: OFL-1.1 for font files only, and not the
    Ubuntu licence. So egui's `default_fonts` stay off, since one of them is under it. The shell and the SDK have
    Roboto 2.138 (Apache-2.0) and JetBrains Mono 2.304 (OFL-1.1). Neither has Japanese characters.
-4. **Do modules need GPU or OpenGL content?** Decided: not up to phase 5. Phase 8 proposes it, with `wgpu`
-   preferred and OpenGL kept as an option.
+4. **Do modules need GPU or OpenGL content?** Decided: yes, with `wgpu`, since phase 8. The shell can still run on
+   OpenGL, but modules can't draw with the GPU then.
 5. **Is accessibility required?** Decided on 2027-01-01: not now. It is a possible addition with low priority, see
    section 9.
 6. **May small additions go into rustbridge?** Default: not needed; keep it unmodified.
 7. **Should accessibility use a change of `abi`?** The plan was to do both at once, so that modules break only once. But
    it probably needs no such change: older modules can refuse the new messages, as with those of phase 7. That comes
    from reading the code, and was not built. So it can wait without a cost for modules.
-8. **When does the repository become public?** Default: when the project owner says so. It does not wait for CI,
-   which was dropped on 2027-01-01. The `README.md` says since then that it is a research project without support.
+8. **When does the repository become public?** Done: it is public since 2027-01-01 at the latest. The `README.md` says
+   that it is a research project without support.
 9. **Do operators share an account of the operating system?** Decided on 2026-12-31: no, each has one of their own. The
    shell keeps its data with the account, so each has their own layouts already, and nothing is asked at the start.

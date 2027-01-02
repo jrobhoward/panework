@@ -51,7 +51,6 @@
   a module can lose the changes since then. If two shells run at once, the last one to save wins.
 - Saved data is not encrypted.
 - Tabs that don't fit have no scroll bar, because of a fault in egui_dock 0.23. The mouse wheel scrolls them.
-- The size and place of the shell's own window are not saved.
 - A floating panel can't leave the shell's window. To use two monitors, that window has to be stretched across both.
 - Tabs that are together can only be minimized together, and a floating window only as a whole. To minimize one panel
   alone, it has to be dragged out first.
@@ -70,16 +69,20 @@
 - Without `--trusted-key`, bundles are not checked for who made them. Whoever can write to the modules
   directory can then run code in the shell. The shell logs a warning.
 - Modules are found when the shell starts. Changes to the directory need a restart.
+- If the directory has two versions of a module, the one whose file name comes first is used, even if the other one is
+  newer. The other one is listed under Problems.
 - Loading a module holds up the window, for about 0.15 seconds on the one Mac that was measured. With 20
   modules shown at the start, that is 3 seconds. `FINDINGS.md` has the cause and a way out.
 - Each loaded module keeps 4 files open on macOS. The usual limit there is 256 for a program, so the shell
   can run about 60 modules at once. More of them fail to load, and are listed as problems.
 - Libraries are unpacked to a temporary directory. On Windows, or if the shell is killed, it stays there.
-- Only macOS on Apple Silicon has been tried by a person phase by phase. On Linux, the tests pass on one computer, and
-  a few things were tried by hand there. `LINUX.md` lists what is left to try. On Windows, the shell was built
-  and opened on one computer. `WINDOWS.md` lists what is left to try.
-- `source` was never built for Windows or macOS. Its encryption needs the C library `aws-lc`, for which the Linux
-  computer has no compiler for those systems. Only the Rust code was checked for them, without that library.
+- No system has been tried completely by a person. On macOS with Apple Silicon, phases 1 to 4 and 6 were tried by hand,
+  and `scene`. On Linux, the tests pass on one computer, and phases 10, 13, 14 and 17 were tried by hand. `LINUX.md`
+  lists what is left to try. On Windows, the shell was built and opened on one computer, and `scene` was drawn. Some
+  tests fail there. `WINDOWS.md` has them, and lists what is left to try.
+- The historian was not tried by hand on macOS or Windows. On Windows, `source` was built and its tests ran. Whether it
+  was ever built on macOS was not recorded. It needs the C library `aws-lc` for its encryption.
+- Links and Markdown in panels were not tried on macOS or Windows.
 - Once a panel has the keyboard focus, Tab stays in it. F6 and Shift+F6 move on to the next panel and
   to the shell. Modules never see these keys.
 - On Linux, a module that makes a Vulkan instance of its own on another thread could crash the shell, since the loader
@@ -106,8 +109,8 @@
   `BULKHEAD.md` has all limits.
 - `cluster` needs the key of an operator of bulkhead, which can also stop, replace and remove apps. bulkhead has no key
   that can only read. `CLUSTER.md` has all limits.
-- `cluster` can be built only with Rust 1.99 and with the repository of bulkhead on GitHub. It was never built for macOS
-  or Windows.
+- `cluster` can be built only with Rust 1.99 and with the repository of bulkhead on GitHub. Whether it was ever
+  built on macOS or Windows was not recorded.
 - An alarm is only heard of while the program runs, within about a second. There is no sound, and nothing outside of the
   window: if that is minimized or covered, nobody sees the notification.
 - A notification of an alarm stays until it is closed, also if somebody acknowledges the alarm elsewhere.

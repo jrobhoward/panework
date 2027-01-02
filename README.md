@@ -35,7 +35,7 @@ Some of this needs branches of bulkhead that are prototypes, and not merged yet.
 ## What it does
 
 - **The UI is meant to be the same on every system.** The frame around the window belongs to the system. Inside it, egui
-  draws everything, menus too, with a font that comes along, so that a panel looks and behaves the same on Linux, macOS
+  draws everything, menus too, with fonts that come along, so that a panel looks and behaves the same on Linux, macOS
   and Windows. File dialogs are still those of the system, and shortcuts use Cmd instead of Ctrl on macOS. The systems
   were not compared side by side yet.
 - **Modules are independent.** Each has its own lock file, and can use another egui or wgpu version than the shell. Only
@@ -54,8 +54,8 @@ Some of this needs branches of bulkhead that are prototypes, and not merged yet.
 | System | What was tried |
 |---|---|
 | Linux | Most of the development happens here, on one computer with KDE on Wayland. All tests pass. Some things were tried by hand, and more in sessions without a screen. Nobody has gone through the checklist in `docs/LINUX.md` yet |
-| macOS | The first phases were tried by hand on one Mac with Apple Silicon. Most of what came later was not, such as the historian |
-| Windows | It was built on one computer, and the window opened. Some tests of the historian fail there, for reasons that are not known yet |
+| macOS | The first phases were tried by hand on one Mac with Apple Silicon, and the 3D scene. Most of what came later was not, such as the historian |
+| Windows | It was built on one computer, the window opened, and the 3D scene was drawn. Some tests of the historian fail there, probably because they don't wait long enough |
 
 Some limits matter more than others. [`docs/GAPS.md`](docs/GAPS.md) has the full list.
 

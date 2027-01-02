@@ -1,12 +1,13 @@
 # Findings
 
-What the prototype showed, as of 2026-12-30, against the success criteria in `PLAN.md`.
+What the prototype showed against the success criteria in `PLAN.md`. Written on 2026-12-30. The verdict and the criteria
+were brought up to date on 2027-01-01.
 
 ## Verdict
 
-**Go on macOS. Promising on Linux**, where the tests pass, but only a little was tried by hand.
-**Open for Windows**, where it was built and its window opened on one computer on 2026-12-31, but nobody went through
-the checks.
+**Go on macOS. Promising on Linux**, where the tests pass, and the project owner tried phases 10, 13, 14 and 17 in a
+window. Nobody went through the whole checklist. **Open for Windows**, where it was built on one computer, its window
+opened, and `scene` was drawn. But 15 tests fail there (`docs/WINDOWS.md`), and nobody went through the checks.
 
 The main idea holds: separately compiled modules, each with its own egui version, can share one window at
 a small cost per frame, and one that fails does not take the others along. No change to rustbridge or egui
@@ -14,8 +15,8 @@ was needed.
 
 Before building on it, in this order:
 
-1. Go through the checklist in `docs/LINUX.md`, and build and try it on Windows with the one in `docs/WINDOWS.md`. This
-   is the largest unknown.
+1. Go through the checklists in `docs/LINUX.md` and `docs/WINDOWS.md`, and find out why tests fail on Windows. This is
+   the largest unknown.
 2. Choose a font that covers Japanese, or whatever else is needed, and then test input methods by hand.
 3. Keep unpacked libraries between runs. See "Startup".
 
@@ -33,7 +34,7 @@ tried the phase on a Mac and reported that it works. The single steps were not r
 | 5 | Code is loaded only when needed | Passed | Tests, by hand |
 | 6 | A panic stays in its panel | Passed | Tests, by hand |
 | 7 | Under 2 ms per frame at p99 | Passed | Measured, see below |
-| 8 | All of this on three systems | **Not yet** | On Linux only by tests, see below. Windows was not run |
+| 8 | All of this on three systems | **Not yet** | Linux: tests, and some phases by hand. Windows: the window opened, and some tests fail. See above |
 
 ## Measurements
 
