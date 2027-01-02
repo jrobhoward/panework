@@ -251,3 +251,33 @@ fn module_choices____no_program_file____only_the_module_for_tests_is_off() {
 
     assert_eq!(choices.off.into_iter().collect::<Vec<_>>(), ["pw.crashy"]);
 }
+
+#[test]
+fn modules____long_list____question_and_result_are_in_view() {
+    let dir = TempDir::new().unwrap();
+    let manifest = |id: &str| {
+        format!(r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1 }}"#)
+    };
+    let others = ["a", "b", "c", "d"];
+    let modules = ModulesDir::new().with_module("notes").with_module("search");
+    let modules = others.iter().fold(modules, |modules, id| {
+        modules.with_broken_library(id, &manifest(id))
+    });
+    let mut window = Window::with_state(modules, Some(StateDir::new(dir.path())));
+    window.click_text("Tools");
+    window.click_text("Modules…");
+    window.wait();
+
+    // Over the titles of two pages and the other modules. The list scrolls only as far as the checkbox.
+    for _ in 0..7 {
+        window.key(Key::Tab, Modifiers::NONE);
+        window.wait();
+    }
+    window.key(Key::Space, Modifiers::NONE);
+    window.wait();
+    assert!(window.shows("These need it") && window.shows("Turn off"));
+    window.click_text("Turn off");
+    window.wait();
+
+    assert!(window.shows("From the next start: off"));
+}

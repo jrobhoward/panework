@@ -85,6 +85,8 @@ pub(crate) struct ModulesPage {
     /// What becomes of the modules at the next start. `None` if that has to be found out again.
     next: Option<Vec<Usage>>,
     question: Option<Question>,
+    /// The module that the user has just changed something for. What the page says about that may be out of view.
+    look_at: Option<String>,
     /// Whether the choices have to be saved.
     changed: bool,
     /// Why they could not be saved.
@@ -142,7 +144,7 @@ impl ModulesPage {
         let mut wanted = show_conflicts(ui, &shortcuts.conflicts());
         for (index, ((module, now), next)) in catalogue.found().zip(&next).enumerate() {
             ui.separator();
-            ui.push_id(index, |ui| match &module.manifest {
+            let entry = ui.push_id(index, |ui| match &module.manifest {
                 Ok(manifest) => {
                     let entry = Entry {
                         file: &module.file,
@@ -158,6 +160,10 @@ impl ModulesPage {
                     ui.weak(format!("Can't be used: {error}"));
                 }
             });
+            if self.look_at.is_some() && self.look_at.as_deref() == id(module) {
+                self.look_at = None;
+                ui.scroll_to_rect(entry.response.rect, None);
+            }
         }
         if next.is_empty() {
             ui.add_space(8.0);
@@ -235,6 +241,7 @@ impl ModulesPage {
         match wanted {
             Wanted::Cancel => return,
             Wanted::Turn { module, on: false } => {
+                self.look_at = Some(module.clone());
                 let others = self.needing(&module, catalogue);
                 if !others.is_empty() {
                     self.question = Some(Question { module, others });
@@ -243,9 +250,11 @@ impl ModulesPage {
                 self.choices = self.choices.without(&module);
             }
             Wanted::Turn { module, on: true } => {
+                self.look_at = Some(module.clone());
                 self.choices.on.insert(module, true);
             }
             Wanted::UseFile { module, file } => {
+                self.look_at = Some(module.clone());
                 self.choices.files.insert(module, file);
             }
             Wanted::GiveShortcut { shortcut, command } => {
@@ -253,6 +262,7 @@ impl ModulesPage {
             }
             Wanted::TurnOffAnyway => {
                 if let Some(question) = question {
+                    self.look_at = Some(question.module.clone());
                     self.choices = self.choices.without(&question.module);
                 }
             }
