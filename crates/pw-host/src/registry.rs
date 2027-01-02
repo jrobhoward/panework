@@ -85,6 +85,15 @@ impl Entry {
         }
     }
 
+    /// Whether it could not be loaded, or has failed since.
+    pub(crate) fn has_failed(&self) -> bool {
+        match &*self.slot.borrow() {
+            Slot::Done(Ok(module)) => module.has_failed(),
+            Slot::Done(Err(_)) => true,
+            Slot::Idle | Slot::Loading => false,
+        }
+    }
+
     /// The manifest entry of a panel, which can be a copy.
     pub(crate) fn panel(&self, panel_id: &str) -> Option<&PanelInfo> {
         let mut panels = self.manifest.contributes.panels.iter();

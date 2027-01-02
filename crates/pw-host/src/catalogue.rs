@@ -6,12 +6,13 @@ use std::rc::Rc;
 
 use egui::Context;
 use egui_wgpu::RenderState;
-use pw_manifest::{ModuleManifest, PanelInfo, PropertiesPage, Resolution, resolve};
+use pw_manifest::{ModuleManifest, PanelInfo, PropertiesPage};
 use pw_rules::shell_services;
 use rustbridge_bundle::BUNDLE_EXTENSION;
 use tracing::{info, warn};
 
 use crate::bundle::read_manifest;
+use crate::choices::{Choices, FoundModule, Usage, arrange};
 use crate::registry::{Entry, Registry};
 use crate::{
     ContextMenu, Dialog, DialogChoice, HostError, Notice, NoticeLevel, Panel, StandardCommand,
@@ -26,6 +27,10 @@ use crate::{
 pub struct Catalogue {
     // Shared with the functions that modules call.
     registry: Rc<Registry>,
+    /// All bundles that are there, also those that are not used.
+    found: Vec<FoundModule>,
+    /// What becomes of each of them.
+    usages: Vec<Usage>,
 }
 
 /// Something that the user should know about a module.
@@ -64,6 +69,19 @@ impl Catalogue {
     /// Modules keep their state in `state`. Without it, they start afresh each time.
     #[must_use]
     pub fn scan(ctx: &Context, dir: &Path, trust: Trust, state: Option<StateDir>) -> Self {
+        Self::scan_chosen(ctx, dir, trust, state, &Choices::default())
+    }
+
+    /// Like [`Catalogue::scan`], without the modules that the user has turned off. Those that need one of them are left
+    /// out too. Neither is a problem.
+    #[must_use]
+    pub fn scan_chosen(
+        ctx: &Context,
+        dir: &Path,
+        trust: Trust,
+        state: Option<StateDir>,
+        choices: &Choices,
+    ) -> Self {
         if trust == Trust::Anyone {
             warn!("no trusted key is set, so the signatures of modules are not checked");
         }
@@ -78,27 +96,58 @@ impl Catalogue {
             report(dir.display().to_string(), message);
             Vec::new()
         });
-        let mut found = Vec::new();
-        for bundle in bundles {
-            match read_manifest(&bundle, &trust) {
-                Ok(manifest) => found.push((manifest, bundle)),
-                Err(message) => report(file_name(&bundle), message),
+        let found: Vec<FoundModule> = bundles
+            .iter()
+            .map(|bundle| FoundModule {
+                file: file_name(bundle),
+                manifest: read_manifest(bundle, &trust),
+            })
+            .collect();
+        let (usages, order) = arrange(&found, choices, &shell_services());
+        for (module, usage) in found.iter().zip(&usages) {
+            match (&module.manifest, usage) {
+                (Err(message), _) => report(module.file.clone(), message.clone()),
+                (_, Usage::Rejected(reason)) => report(module.file.clone(), reason.to_string()),
+                (Ok(manifest), Usage::Off) => info!(module = %manifest.id, "is turned off"),
+                _ => {}
             }
         }
-        let Resolution {
-            accepted, rejected, ..
-        } = resolve(found, &shell_services());
-        for module in rejected {
-            report(file_name(&module.tag), module.reason.to_string());
-        }
-        let entries = accepted.into_iter().map(|(manifest, bundle)| {
+        let entries = order.into_iter().filter_map(|index| {
+            let manifest = found[index].manifest.clone().ok()?;
             info!(module = %manifest.id, version = %manifest.version, "found module, not loaded yet");
-            Entry::new(manifest, bundle)
+            Some(Entry::new(manifest, bundles[index].clone()))
         });
         let entries = entries.collect();
         Self {
             registry: Registry::new(ctx.clone(), trust, state, entries, problems),
+            found,
+            usages,
         }
+    }
+
+    /// All bundles that are there, sorted by file name, and what becomes of each module.
+    pub fn found(&self) -> impl Iterator<Item = (&FoundModule, &Usage)> {
+        self.found.iter().zip(&self.usages)
+    }
+
+    /// What would become of each of [`Catalogue::found`] with other choices. They count when the shell starts again.
+    #[must_use]
+    pub fn usages_with(&self, choices: &Choices) -> Vec<Usage> {
+        arrange(&self.found, choices, &shell_services()).0
+    }
+
+    /// Whether a panel belongs to a module that is there but not used, for example because it is turned off. The panel can
+    /// be a copy.
+    #[must_use]
+    pub fn is_unused_panel(&self, panel_id: &str) -> bool {
+        self.panel_info(panel_id).is_none()
+            && self.found.iter().any(|module| {
+                let manifest = module.manifest.as_ref();
+                manifest.is_ok_and(|manifest| {
+                    let mut panels = manifest.contributes.panels.iter();
+                    panels.any(|panel| panel.describes(panel_id))
+                })
+            })
     }
 
     /// Lets modules draw with the GPU that the shell uses. Without it, they get no canvases.
@@ -203,6 +252,13 @@ impl Catalogue {
     pub fn is_loaded(&self, module_id: &str) -> bool {
         let mut entries = self.registry.entries.iter();
         entries.any(|entry| entry.manifest.id == module_id && entry.loaded().is_some())
+    }
+
+    /// Whether a module was needed, and could not be loaded or has failed since.
+    #[must_use]
+    pub fn has_failed(&self, module_id: &str) -> bool {
+        let mut entries = self.registry.entries.iter();
+        entries.any(|entry| entry.manifest.id == module_id && entry.has_failed())
     }
 
     /// Whether [`Catalogue::start_next`] has a module to load.

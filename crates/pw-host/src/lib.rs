@@ -11,6 +11,7 @@
 mod bundle;
 mod canvas;
 mod catalogue;
+mod choices;
 mod drag;
 #[cfg(windows)]
 mod dx12;
@@ -28,6 +29,7 @@ mod vulkan;
 
 pub use bundle::Trust;
 pub use catalogue::{Catalogue, Problem};
+pub use choices::{Choices, FoundModule, Usage};
 pub use error::HostError;
 pub use module::Module;
 pub use panel::{Panel, SLOW_FRAME};

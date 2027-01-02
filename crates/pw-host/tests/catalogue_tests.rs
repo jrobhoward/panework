@@ -9,7 +9,7 @@ use std::fs;
 use egui::Context;
 use minisign::{KeyAlgorithm, KeyPair};
 use proptest::prelude::*;
-use pw_host::{Catalogue, HostError, Trust};
+use pw_host::{Catalogue, Choices, HostError, Trust, Usage};
 use pw_testing::{ModulesDir, bundle_builder};
 use rustbridge_bundle::SigningKey;
 
@@ -66,6 +66,52 @@ fn scan____library_is_broken____is_not_noticed_until_first_use() {
     assert_eq!(first, second);
     assert_eq!(catalogue.problems().len(), 1);
     assert!(!catalogue.is_loaded("a"));
+}
+
+#[test]
+fn scan_chosen____module_off____has_nothing_of_it_and_is_no_problem() {
+    let dir = ModulesDir::new()
+        .with_module("crashy")
+        .with_module("notes")
+        .with_module("search");
+    let mut choices = Choices::default();
+    choices.off.insert("pw.notes".to_owned());
+
+    let (ctx, trust) = (Context::default(), Trust::Anyone);
+    let catalogue = Catalogue::scan_chosen(&ctx, dir.path(), trust, None, &choices);
+
+    // `search` needs a service of `notes`.
+    assert_eq!(ids(&catalogue), ["pw.crashy"]);
+    assert_eq!(problems(&catalogue), Vec::<String>::new());
+    assert!(catalogue.create_panel("notes.main").is_err());
+    let usages: Vec<&Usage> = catalogue.found().map(|(_, usage)| usage).collect();
+    let module = "pw.notes".to_owned();
+    assert_eq!(
+        usages,
+        [&Usage::Used, &Usage::Off, &Usage::Waits { module }]
+    );
+    let all = catalogue.usages_with(&Choices::default());
+    assert_eq!(all, [const { Usage::Used }; 3]);
+    for (panel_id, is_unused) in [
+        ("notes.main", true),
+        ("notes.note#3", true),
+        ("search.results", true),
+        ("crashy.main", false),
+        ("nobody.main", false),
+    ] {
+        assert_eq!(catalogue.is_unused_panel(panel_id), is_unused, "{panel_id}");
+    }
+}
+
+#[test]
+fn has_failed____library_is_broken____only_after_the_first_use() {
+    let dir = ModulesDir::new().with_broken_library("a", PANEL);
+    let catalogue = scan(&dir);
+    assert!(!catalogue.has_failed("a"));
+
+    let _ = catalogue.create_panel("a.main");
+
+    assert!(catalogue.has_failed("a"));
 }
 
 #[test]
