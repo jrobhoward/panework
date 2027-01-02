@@ -144,7 +144,7 @@
   `.desktop` file, and the shell does not install one.
 - On Linux, "As the system" needs a desktop that says through the XDG desktop portal whether it is light or dark.
   Without that, or without a preference, it means dark. Only KDE Plasma 6 was asked so far.
-- The menus lack entries that most programs have, such as the documentation. `CONVENTIONS.md` has the list.
+- The menus lack entries that most programs have, such as `File/Open…`. `CONVENTIONS.md` has the list.
 - On macOS, the system shows the desktop with F11 unless that is changed in its settings. `View/Full screen` does not need
   the key. Full screen is not kept for the next start.
 - The menu for a text field does not open with Shift+F10 or the Menu key, and not for text that can only be read. `Edit/Copy`
@@ -164,7 +164,7 @@
 - Popups and menus that a module draws itself can't reach beyond its panel. One that is larger than the panel is cut
   off. The menu for what is selected can, since the shell draws it.
 - The menu for what is selected has only commands of modules and "Properties", without submenus. Only `notes`, `tags`
-  and `trend` have one. Text fields have none, so Copy and Paste need the keys.
+  and `trend` have one. Text fields have another one, with Copy and Paste.
 - That menu opens with the right button of the mouse, a long touch, Shift+F10 or the Menu key. With a key, it opens in
   the corner of the panel, and not at the selected item, since the shell does not know where that is.
 - Not passed on to modules: pasted images and middle-click paste. Not passed on to the shell: copied images and the

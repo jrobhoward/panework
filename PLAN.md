@@ -1223,8 +1223,8 @@ without being built again.
 and shortcuts that the user can change.
 
 ### Order of work
-The project owner agreed to this order on 2027-01-01. Each step ends with a stop. An earlier order from that day began
-with the SDK. The first two steps came in before it, since the shell lacks what every desktop program has.
+The project owner agreed to this order on 2027-01-01. Each step ends with a stop. Themes came next in an earlier order
+from that day. They have low priority now, since light and dark are there already.
 
 | Step | What | Why there | Size |
 |---|---|---|---|
@@ -1232,11 +1232,12 @@ with the SDK. The first two steps came in before it, since the shell lacks what 
 | 2 | **Phase 21: what every program has.** The tasks are done | Needs nothing new from modules, and every program has it from then on | Medium |
 | 3 | **Clean up the SDK.** Done | Before more modules are written. Modules call services with types, and the SDK turns these into bytes. `Host` is split into a part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` went away | Medium |
 | 4 | **One change of `abi`.** Done | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled, see below | Medium |
-| 5 | **Phase 22: themes** | Modules know only light or dark today. The more modules there are, the more have to be adapted | Medium |
-| 6 | **Phase 23: a text editor** | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium. Large with a language server |
-| 7 | **Phase 24: diagrams with live values** | Shows more of bulkhead than charts do | Medium |
-| 8 | **Updates of modules from a folder** | If there are several versions of a module, the newest is used already. `Help/Check for updates…` comes with it, and looks into a folder before it ever looks into a network | Medium |
-| 9 | **A login, and modules for each operator** | Only when somebody needs it | Medium |
+| 5 | **Two repairs.** Done | The newest version of a module is used, and tests no longer fail because a computer is slow | Small |
+| 6 | **Phase 23, first part: a text editor** | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium |
+| 7 | **Phase 23, second part: keys of Vim, and colours for the syntax** | Wanted by the project owner for their own use | Medium |
+| 8 | **Conventions of desktop programs** | What was left out of phase 21: menus with Alt and a letter, shortcuts that the user can change, and a maximized tab | Medium |
+| 9 | **Phase 24: diagrams with live values** | Shows more of bulkhead than charts do | Medium |
+| 10 | **Updates of modules from a folder** | The newest version is used already. `Help/Check for updates…` is missing, which looks into a folder before it ever looks into a network | Small |
 
 ### A faster first build
 **State:** done on 2027-01-01.
@@ -1301,10 +1302,10 @@ for everything that can't be added later, and for a format that lets the rest be
 
 | What | How |
 |---|---|
-| Colours of a theme (phase 22) | A new message. Modules from before refuse it, and follow light and dark |
+| Colours of a theme (phase 22, not planned at present) | A new message. Modules from before refuse it, and follow light and dark |
 | Opening a file, and asking for a file to open (phase 23) | A new message, and a field in the manifest |
 | `Save as` (phase 23) | A new version of the service `shell.commands` |
-| A panel that takes all keys (phase 23) | A field in the manifest. Modules see no difference |
+| A panel that takes keys of the shell (phase 23) | A new kind of `UiOutput`. An older shell skips it |
 | Images in the clipboard, and pasting with the middle button | New events, and a new entry in the list of `FrameOut` |
 | Which module ran a command | A field at the end of `COMMAND`. Nothing needs it yet |
 | Accessibility | A new message in each direction, see section 11 |
@@ -1372,7 +1373,9 @@ panels are back in their places when it is turned on again. Modules from before 
 **Not in this phase:** a toolbar, maximizing a tab, letters in menus (Alt+F), and shortcuts that the user can change.
 
 ### Phase 22: themes
-**State:** proposed.
+**State:** proposed, with low priority since 2027-01-01. Light and dark are enough, unless somebody needs high contrast.
+Waiting costs little: only `trend` has colours of its own for its interface. The others follow egui's style, which the
+SDK can set.
 
 - [ ] A theme is a file with a name, light or dark as its base, and about a dozen colours. It can't bring fonts or code.
 - [ ] Light, dark, and two with high contrast come along. "As the system" also follows the wish for high contrast. On
@@ -1387,21 +1390,32 @@ panels are back in their places when it is turned on again. Modules from before 
 and says why. A person looks at all modules with high contrast.
 
 ### Phase 23: a text editor
-**State:** proposed. Asked for by the project owner, for their own use.
+**State:** in work. Asked for by the project owner, for their own use.
 
-- [ ] `File/Open…` in the shell. The manifest says which kinds of files a module opens, and the shell asks that module.
-      `File/Save as…` is a standard command. Recent files are in a submenu.
+**First part: a text editor**
+- [ ] The manifest says which kinds of files a module opens, by the end of their names. A new message tells the module to
+      open one. Modules from before refuse it, but they don't ask for files either.
+- [ ] `File/Open…` in the shell, with the system's dialog, and a submenu with recent files. If several modules open a kind
+      of file, one that names it goes before one that opens all.
+- [ ] `File/Save as…` is a standard command, in version 1.1 of `shell.commands`.
 - [ ] A module `editor`, with a tab for each file. Line numbers, the current line, and a search in the file. It keeps
-      line ends as they were, writes a file completely or not at all, and notices if another program changed it.
-- [ ] **Measure first** how long a frame takes with a file of 100,000 lines. egui's text field lays out the whole
-      text, so it probably needs a widget that draws only the visible lines. `egui_code_editor` 0.5 is the quickest
-      start, and has line numbers.
+      line ends as they were, writes a file completely or not at all, and notices if another program changed it. Only
+      UTF-8.
+- [ ] Measure how long a frame takes with a file of 100,000 lines. egui's text field lays out the whole text, so the
+      module has a widget of its own that draws only the visible lines.
+
+**Second part: keys of Vim, and colours for the syntax**
+- [ ] Vim uses keys with Ctrl that are shortcuts of the shell, such as Ctrl+F. So a panel can say which of them it takes
+      while it has the keyboard focus. This comes with each frame and not from the manifest, since it depends on an option
+      of the module. All other shortcuts go on to work, such as Ctrl+S. The shell never gives away the keys that leave a
+      panel: F6, F10 and `Mod+Shift+P`.
 - [ ] **Keys of Vim**, turned on in the options: modes, `h j k l`, `w b e`, `0 $ gg G`, counts, `i a o`, `x dd yy p`,
-      `u`, visual mode, `/`, `:w` and `:q`. Vim uses many keys with Ctrl that are shortcuts of the shell. So the
-      manifest can say that a panel takes all keys, except for those that leave it: F6, F10 and `Mod+Shift+P`.
-- [ ] Colours for the syntax, from the theme.
-- [ ] **Later:** rust-analyzer, as a program of its own that the module starts. Errors, going to a definition, and
-      completion, each as a step of its own.
+      `d c y` with a movement, `u`, visual mode, `/`, `:w` and `:q`. What they do is separate from egui, so that it can
+      be tested without a panel.
+- [ ] Colours for the syntax of the usual languages, as one set for light and one for dark, as in `trend`.
+
+**Later:** rust-analyzer, as a program of its own that the module starts. Errors, going to a definition, and completion,
+each as a step of its own.
 
 | Crate | For | Licence check on 2027-01-01 |
 |---|---|---|
@@ -1444,7 +1458,7 @@ Not decided. The sizes are rough guesses.
 | What | Why | Size |
 |---|---|---|
 | Common widgets for modules | Trees, tables and forms that look and behave the same in all modules, with the menu for what is selected. NetBeans has Nodes and Explorer for this, and Eclipse JFace. Here, each module builds its own | Medium |
-| A toolbar, a maximized tab, letters in menus, shortcuts that the user can change | Left out of phase 21. The first needs icons in bundles, and the last a page with all commands | Small to medium each |
+| A toolbar | Left out of phase 21. It needs icons in bundles | Medium |
 | Images and a bold font for Markdown | Pictures in the documentation of modules, and bold text that is more than a stronger colour. The first needs a way to load files from a bundle, and the second a third font in each module | Small to medium |
 | `source` follows the primary | It knows one address. If that node is gone, there are no new values, although the standby has taken over. With phase 18, it can ask which node is the primary | Small |
 | More commands for the cluster | Start, stop and upgrade apps, and read their logs. The admin API has all of them. Better after bulkhead has operators with fewer rights | Medium |
@@ -1513,7 +1527,8 @@ Possible, but not needed by the historian. The sizes are rough guesses.
 |---|---|---|
 | **Printing** | First a PDF: a module writes it (`krilla`, licence accepted) and saves it with the dialog of phase 11. The user prints it from the system's viewer. A print dialog in the shell would be separate work for each system, see `docs/NETBEANS.md` | PDF small, dialog medium |
 | **Screen readers** | A possible addition if somebody needs it. Two new messages: one gets the description of a panel's widgets, which egui makes already, and one passes clicks and the focus back. The contract needs a format of its own for that. The shell checks the descriptions, adds them to its own, and keeps the focus in step, which is the hardest part. Modules are built again, and some add a little: which row of `tags` is selected, rows and columns of `table`, and a sentence for a chart or a diagram. A person has to try it with a screen reader on each system. `FINDINGS.md` has what was tried | Medium |
-| A list of modules, to turn them on and off | Takes effect at the next start | Small |
+| Themes | See phase 22 | Medium |
+| A login, and modules for each operator | Only when somebody needs it | Medium |
 | Crash reports | Saved as a file. Sending them needs a server | Small |
 | Splash screen | Name and icon while modules load. Useful only if starting is slow | Small |
 | Scripting | As a module. `mlua` passes the licence check, `rhai` doesn't. Commands have no arguments, so scripts could do little at first | Medium |
