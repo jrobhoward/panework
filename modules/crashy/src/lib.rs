@@ -18,7 +18,8 @@
 //! - `run-needy` runs the command `peer.needy`. `needy` does nothing.
 //! - `panic-on-drop` makes it panic when something is dropped on its panel.
 //! - `drag-other` changes the kind of what can be dragged to one that no module accepts.
-//! - `peer-refuse` and `peer-panic` ask the service to refuse the request, or to panic.
+//! - `peer-refuse` and `peer-panic` ask the service to refuse the request, or to panic. `peer-who` and `request-who` ask
+//!   it which module is calling.
 //! - `request-later`, `request-never`, `request-forget`, `request-refuse` and `request-panic` ask the service for
 //!   something that can be answered later. It answers when a thread is done, never, with an error since it drops the
 //!   request, with an error, or panics.
@@ -69,7 +70,7 @@ const PEER: &str = "peer.relay";
 /// not matter.
 const VALUES: Method<(), String> = Method::new("historian.source", "values");
 /// Methods that other modules are asked for with a request.
-const LATER: [&str; 5] = ["forget", "later", "never", "panic", "refuse"];
+const LATER: [&str; 6] = ["forget", "later", "never", "panic", "refuse", "who"];
 /// The kind of item that this module selects and drags.
 const TEXT: &str = "crashy.text";
 const ALL: [StandardCommand; 3] = [
@@ -219,6 +220,7 @@ impl UiModule for Crashy {
             Some("run-needy") => host.run_command("peer.needy").map(|()| String::new()),
             Some("peer-refuse") => host.call_service(peer("refuse"), &String::new()),
             Some("peer-panic") => host.call_service(peer("panic"), &String::new()),
+            Some("peer-who") => host.call_service(peer("who"), &String::new()),
             Some(how) if how.starts_with("request-") => {
                 let wanted = how.trim_start_matches("request-");
                 let name = LATER.into_iter().find(|name| *name == wanted);
@@ -294,7 +296,9 @@ impl UiModule for Crashy {
     }
 
     fn serve(&mut self, request: Request, host: &Host) {
+        let caller = request.caller().to_owned();
         request
+            .answer(peer("who"), |_| Ok(format!("called by {caller}")))
             .answer(peer("run_command"), |command_id| {
                 let result = host.run_command(&command_id).map(|()| String::new());
                 Ok(format!("the command was: {}", answer(result)))

@@ -2,7 +2,7 @@
 
 use proptest::collection::vec;
 use proptest::prelude::{any, proptest};
-use pw_abi::message::ServiceRequest;
+use pw_abi::message::ServiceCall;
 use rstest::rstest;
 
 use super::*;
@@ -10,7 +10,8 @@ use super::*;
 fn request(id: u64, method: &str, payload: Vec<u8>) -> Request {
     Request {
         id,
-        call: ServiceRequest {
+        call: ServiceCall {
+            caller: "a".to_owned(),
             service: dialogs::SERVICE.to_owned(),
             method: method.to_owned(),
             payload,

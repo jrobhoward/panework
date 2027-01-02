@@ -11,8 +11,9 @@ use crate::host::host_tests::{ANSWERS, host};
 const SHOUT: Method<String, String> = Method::new("test.words", "shout");
 const COUNT: Method<u32, String> = Method::new("test.words", "count");
 
-fn call(service: &str, method: &str, payload: &[u8]) -> ServiceRequest {
-    ServiceRequest {
+fn call(service: &str, method: &str, payload: &[u8]) -> ServiceCall {
+    ServiceCall {
+        caller: "test.caller".to_owned(),
         service: service.to_owned(),
         method: method.to_owned(),
         payload: payload.to_owned(),
@@ -20,7 +21,7 @@ fn call(service: &str, method: &str, payload: &[u8]) -> ServiceRequest {
 }
 
 /// Answers it in both ways, and returns what the caller gets. It is the same for both.
-fn ask(call: &ServiceRequest, serve: impl Fn(Request)) -> Result<String, String> {
+fn ask(call: &ServiceCall, serve: impl Fn(Request)) -> Result<String, String> {
     let mut code = status::OK;
     let ticket = host(&mut code).ticket(1);
 
@@ -66,6 +67,19 @@ fn answer____call_or_request____gets_the_same(
 
     let expected = expected.map(str::to_owned).map_err(str::to_owned);
     assert_eq!(answer, expected);
+}
+
+#[test]
+fn caller____call_or_request____is_known_until_it_is_taken() {
+    let answer = ask(&call("test.words", "shout", b"hey"), |request| {
+        let caller = request.caller().to_owned();
+
+        let rest = request.answer(SHOUT, |words| Ok(format!("{words} {caller}")));
+
+        assert_eq!(rest.caller(), "");
+    });
+
+    assert_eq!(answer, Ok("hey test.caller".to_owned()));
 }
 
 #[test]

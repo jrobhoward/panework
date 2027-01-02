@@ -8,7 +8,7 @@ pub const ATTACH: u32 = 1;
 /// Draws one frame of a panel. Request: [`FrameIn`](crate::FrameIn).
 /// Response: [`FrameOut`](crate::FrameOut).
 pub const FRAME: u32 = 2;
-/// Calls a service the module provides. Request: [`ServiceRequest`]. Response: the service's bytes.
+/// Calls a service the module provides. Request: [`ServiceCall`]. Response: the service's bytes.
 pub const SERVICE: u32 = 3;
 /// Runs a command the module contributes. Request: [`CommandRequest`]. Response: empty.
 pub const COMMAND: u32 = 4;
@@ -62,9 +62,42 @@ pub mod kind {
     pub const FILE: &str = "file";
 }
 
-/// Request of [`SERVICE`], and of [`HostApi::call_service`](crate::HostApi::call_service).
+/// Request of [`HostApi::call_service`](crate::HostApi::call_service) and
+/// [`HostApi::request_service`](crate::HostApi::request_service).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServiceRequest {
+    /// Name of the service, such as `notes.store`.
+    pub service: String,
+    /// Name of the method within the service.
+    pub method: String,
+    /// Argument, in a format the service defines.
+    #[serde(with = "serde_bytes")]
+    pub payload: Vec<u8>,
+}
+
+impl ServiceRequest {
+    /// What the provider gets, when this comes from the module with the ID `caller`.
+    #[must_use]
+    pub fn from_module(self, caller: &str) -> ServiceCall {
+        let Self {
+            service,
+            method,
+            payload,
+        } = self;
+        ServiceCall {
+            caller: caller.to_owned(),
+            service,
+            method,
+            payload,
+        }
+    }
+}
+
+/// Request of [`SERVICE`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceCall {
+    /// ID of the module that calls. It comes from the shell, which takes it from the manifest.
+    pub caller: String,
     /// Name of the service, such as `notes.store`.
     pub service: String,
     /// Name of the method within the service.
@@ -104,8 +137,8 @@ pub struct PanelState {
 pub struct Request {
     /// Says which request an [`Answer`] belongs to.
     pub id: u64,
-    /// What is asked for.
-    pub call: ServiceRequest,
+    /// Who asks, and for what.
+    pub call: ServiceCall,
 }
 
 /// Request of [`ANSWER`] and [`HostApi::answer`](crate::HostApi::answer).

@@ -15,6 +15,7 @@ Notable changes to panework. The format follows
 - The module contract has version 2. Modules have to be built again, with `"abi": 2` in their `module.json`. The shell
   refuses others, and says whether the module or the shell is too old. New kinds of input can be added from now on without
   such a change.
+- A service learns which module calls it, with `Request::caller`. In tests, `Harness::set_caller` chooses one.
 
 ### Added
 

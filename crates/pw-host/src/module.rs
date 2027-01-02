@@ -7,7 +7,7 @@ use std::time::Instant;
 use egui::Context;
 use pw_abi::commands::{PanelCommand, StandardCommand};
 use pw_abi::message::{
-    Answer, CommandRequest, Drag, DragEnd, PanelRequest, Request, ServiceChange,
+    Answer, CommandRequest, Drag, DragEnd, PanelRequest, Request, ServiceCall, ServiceChange,
 };
 use pw_abi::{FrameIn, FrameOut, decode, encode, message};
 use rustbridge_consumer::{
@@ -155,9 +155,9 @@ impl Module {
         self.change(message::COMMAND, &request).map(drop)
     }
 
-    /// `request` is an encoded `ServiceRequest`.
-    pub(crate) fn service(&self, request: &[u8]) -> Result<Vec<u8>, HostError> {
-        self.change(message::SERVICE, request)
+    pub(crate) fn service(&self, call: &ServiceCall) -> Result<Vec<u8>, HostError> {
+        let call = encode(call).map_err(|error| self.error(error))?;
+        self.change(message::SERVICE, &call)
     }
 
     /// Passes on a request that the module can answer later.

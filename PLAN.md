@@ -227,7 +227,7 @@ Rules:
 |---|---|---|---|
 | 1 | `ATTACH` | `HostApi` bytes | empty |
 | 2 | `FRAME` | `FrameIn` | `FrameOut` |
-| 3 | `SERVICE` | `{ service, method, payload }` | bytes |
+| 3 | `SERVICE` | `{ caller, service, method, payload }`, where `caller` is the ID of a module | bytes |
 | 4 | `COMMAND` | `{ command_id }` | empty |
 | 5 | `SAVE_STATE` | empty | bytes |
 | 6 | `RESTORE_STATE` | bytes | empty |
@@ -356,6 +356,8 @@ field by field. Don't copy epaint's struct memory, because its layout can differ
   that accepts, it gets the items in the next frame, so a quick movement can't miss it.
 - Items of the kinds `text` and `file` belong to no module. Any module can offer and accept them. A `file` is
   a path, and the module reads it itself.
+- The provider of a service learns which module calls. The caller does not say that itself: the shell takes the ID from
+  the manifest. It is meant for logs and the like, and nothing checks whether the manifest is right.
 - `open_panel` returns the ID of the new copy, with the smallest number that is free. A module that still has something
   under this ID drops it. 100 copies of a panel can be open. `show_panel` and `set_panel` work only for the module's own
   panels, and only for copies that are open.
@@ -1303,7 +1305,7 @@ manifest says.
 
 - [x] `abi` 2, with a format that can grow in both directions. A bundle for another version is refused, and the shell
       says whether the module or the shell is too old.
-- [ ] `Request::caller()` in the SDK, for answers at once and later. Tests of modules can choose the caller.
+- [x] `Request::caller()` in the SDK, for answers at once and later. Tests of modules can choose the caller.
 - [ ] The corners of triangles as plain bytes.
 - [ ] Touch, zoom and turning reach the panel where the fingers were put down.
 - [ ] The other details of input that were dropped.

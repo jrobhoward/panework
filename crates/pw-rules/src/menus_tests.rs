@@ -43,8 +43,9 @@ fn selected(kinds: &[&str]) -> Selected {
     selected
 }
 
-fn call(method: &str, payload: &[u8]) -> ServiceRequest {
-    ServiceRequest {
+fn call(method: &str, payload: &[u8]) -> ServiceCall {
+    ServiceCall {
+        caller: "a".to_owned(),
         service: SERVICE.to_owned(),
         method: method.to_owned(),
         payload: payload.to_owned(),

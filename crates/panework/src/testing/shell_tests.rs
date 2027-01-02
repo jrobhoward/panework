@@ -151,7 +151,9 @@ impl UiModule for Module {
     }
 
     fn serve(&mut self, request: Request, host: &Host) {
+        let caller = request.caller().to_owned();
         request
+            .answer(own("who"), |()| Ok(caller))
             .answer(own("list"), |()| {
                 // The selection of a module goes to the others only.
                 host.set_selection(&[item("a.c")])
@@ -303,6 +305,20 @@ fn serve____stand_in_answers_later____goes_on_waiting() {
     test.settle();
 
     assert_eq!(test.panel(MAIN).text(), "Ok(\"at last\")");
+}
+
+#[test]
+fn set_caller____call_or_request____comes_from_that_module() {
+    let mut test = harness();
+
+    let before = test.call(own("who"), &());
+    test.set_caller("other.module");
+    let called = test.call(own("who"), &());
+    let asked = test.request(own("who"), &());
+
+    assert_eq!(before, Ok("test".to_owned()));
+    assert_eq!(called, Ok("other.module".to_owned()));
+    assert_eq!(test.take_answer(asked), Some(called));
 }
 
 #[test]

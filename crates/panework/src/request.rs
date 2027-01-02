@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
 
-use pw_abi::message::ServiceRequest;
+use pw_abi::message::ServiceCall;
 use pw_service::{Message, Method};
 
 use crate::reply::{NO_ANSWER, Ticket, encode};
@@ -42,7 +42,7 @@ use crate::{Reply, ServiceError};
 #[derive(Debug)]
 pub struct Request {
     /// `None` once a method has taken it.
-    open: Option<(ServiceRequest, Caller)>,
+    open: Option<(ServiceCall, Caller)>,
 }
 
 /// Who wants to know.
@@ -78,7 +78,7 @@ impl Slot {
 
 impl Request {
     /// A call whose caller waits.
-    pub(crate) fn waiting(call: ServiceRequest) -> (Self, Slot) {
+    pub(crate) fn waiting(call: ServiceCall) -> (Self, Slot) {
         let slot = Slot::default();
         let caller = Caller::Waits(slot.clone());
         let open = Some((call, caller));
@@ -86,7 +86,7 @@ impl Request {
     }
 
     /// A request that can be answered later.
-    pub(crate) fn patient(call: ServiceRequest, ticket: Ticket) -> Self {
+    pub(crate) fn patient(call: ServiceCall, ticket: Ticket) -> Self {
         let caller = Caller::Later(ticket);
         Self {
             open: Some((call, caller)),
@@ -97,6 +97,16 @@ impl Request {
     #[must_use]
     pub fn service(&self) -> &str {
         self.open.as_ref().map_or("", |(call, _)| &call.service)
+    }
+
+    /// ID of the module that wants it, such as `pw.search`. It is empty once a method has taken the request, like the
+    /// name of the service.
+    ///
+    /// The shell takes the ID from the manifest of the caller. That is enough to tell modules apart, for example in a
+    /// log. It is no protection: modules are native code, and anybody can write any ID into a manifest.
+    #[must_use]
+    pub fn caller(&self) -> &str {
+        self.open.as_ref().map_or("", |(call, _)| &call.caller)
     }
 
     /// Takes the request if it is for this method, and answers it with what `answer` returns. That works for

@@ -15,7 +15,7 @@ use pw_abi::dialogs::{self, FileFilter, OpenFile, Question, SaveFile};
 use pw_abi::menus;
 use pw_abi::message::{
     self, Answer, AnswerResult, CommandRequest, Drag, DragEnd, DragStart, PanelRequest, PanelState,
-    Request, Selection, SelectionItem, ServiceChange, ServiceRequest,
+    Request, Selection, SelectionItem, ServiceCall, ServiceChange, ServiceRequest,
 };
 use pw_abi::status_line::{self, NewNotice, NewTask, NoticeLevel, TaskUpdate};
 use pw_abi::{
@@ -299,6 +299,8 @@ fn requests____all_fields____have_pinned_encoding() {
     };
 
     assert_encoding(&service, b"\x01s\x01m\x02\xff\x00");
+    let call = service.from_module("é");
+    assert_encoding(&call, b"\x02\xc3\xa9\x01s\x01m\x02\xff\x00");
     assert_encoding(&command, b"\x01c");
 }
 
@@ -433,7 +435,8 @@ fn decode____huge_declared_lengths____are_malformed() {
 fn request_messages____encoded____have_pinned_bytes() {
     let request = Request {
         id: 300,
-        call: ServiceRequest {
+        call: ServiceCall {
+            caller: "c".into(),
             service: "s".into(),
             method: "m".into(),
             payload: vec![1, 2],
@@ -441,7 +444,7 @@ fn request_messages____encoded____have_pinned_bytes() {
     };
     let answer = |result| Answer { id: 1, result };
 
-    assert_encoding(&request, b"\xac\x02\x01s\x01m\x02\x01\x02");
+    assert_encoding(&request, b"\xac\x02\x01c\x01s\x01m\x02\x01\x02");
     assert_encoding(&answer(AnswerResult::Done(vec![9])), b"\x01\x00\x01\x09");
     assert_encoding(
         &answer(AnswerResult::Failed("é".into())),
@@ -576,6 +579,7 @@ proptest! {
         let _ = decode::<FrameOut>(&bytes);
         let _ = decode::<FrameOut>(&with_outputs(&[&bytes]));
         let _ = decode::<ServiceRequest>(&bytes);
+        let _ = decode_known::<ServiceCall>(&bytes);
         let _ = decode::<CommandRequest>(&bytes);
         let _ = decode::<PanelRequest>(&bytes);
         let _ = decode::<PanelState>(&bytes);

@@ -47,7 +47,7 @@ use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pw_abi::message::{self, AnswerResult, Request, Selection, ServiceRequest};
+use pw_abi::message::{self, AnswerResult, Request, Selection, ServiceCall};
 use pw_abi::{ABI_VERSION, encode};
 use pw_manifest::{ModuleManifest, resolve};
 pub use pw_rules::{Dialog, DialogChoice, DialogContent, Notice, Task};
@@ -81,6 +81,8 @@ pub struct Harness<M> {
     modifiers: u8,
     /// The time that the panels see, in seconds.
     time: f64,
+    /// ID of the module that the test stands for.
+    caller: String,
 }
 
 /// A request of the module to a service that nobody has answered yet. See [`Harness::requests`].
@@ -160,6 +162,7 @@ impl<M: UiModule> Harness<M> {
             focus: None,
             modifiers: 0,
             time: 0.0,
+            caller: "test".to_owned(),
         }
     }
 
@@ -348,6 +351,12 @@ impl<M: UiModule> Harness<M> {
         self.settle();
     }
 
+    /// Makes the calls and requests that follow come from the module with this ID. Before, they come from `test`. See
+    /// [`Request::caller`](crate::Request::caller).
+    pub fn set_caller(&mut self, module_id: &str) {
+        module_id.clone_into(&mut self.caller);
+    }
+
     /// Calls a service of the module, and returns what it answers at once.
     ///
     /// # Errors
@@ -363,7 +372,7 @@ impl<M: UiModule> Harness<M> {
         request: &Q,
     ) -> Result<A, ServiceError> {
         self.check_provides(method.service());
-        let (request, slot) = crate::Request::waiting(call(method, request));
+        let (request, slot) = crate::Request::waiting(call(&self.caller, method, request));
         self.module.serve(request, &self.host);
         let answer = slot.take();
         self.after_call();
@@ -378,7 +387,7 @@ impl<M: UiModule> Harness<M> {
     /// Panics if the service is not in the manifest's `provides`.
     pub fn request<Q: Message, A>(&mut self, method: Method<Q, A>, request: &Q) -> RequestId<A> {
         self.check_provides(method.service());
-        let call = call(method, request);
+        let call = call(&self.caller, method, request);
         let requests = &self.shell.requests;
         let id = requests.add(OTHERS, Provider::Module(MODULE));
         let id = id.expect("there are too many requests without an answer");
@@ -624,8 +633,9 @@ impl<M: UiModule> Harness<M> {
 }
 
 /// A request as another module would make it.
-fn call<Q: Message, A>(method: Method<Q, A>, request: &Q) -> ServiceRequest {
-    ServiceRequest {
+fn call<Q: Message, A>(caller: &str, method: Method<Q, A>, request: &Q) -> ServiceCall {
+    ServiceCall {
+        caller: caller.to_owned(),
         service: method.service().to_owned(),
         method: method.name().to_owned(),
         payload: request.encode().expect("this can't be a request"),

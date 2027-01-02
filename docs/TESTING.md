@@ -42,7 +42,8 @@ fn search____part_of_a_text____finds_the_note() {
 - **Widgets are found by their text.** If a text is not there, is hidden or is there twice, the test fails and lists
   what the panel shows. Only the plot of a chart, which has no text of its own, needs places.
 - **The test plays all others.** It answers for services of other modules, at once with `serve`, or later with
-  `requests` and `answer`. It answers dialogs, selects things and drops them on panels.
+  `requests` and `answer`. It answers dialogs, selects things and drops them on panels. With `call` and `request`, it
+  uses a service of the module, as the module that `set_caller` names.
 - **Menus** open with `right_click`. `menu` lists the commands in it, but only those of the module itself, and `choose`
   runs one.
 - **Settings and saved data** go in with `Harness::restore` and come out with `save`. A settings page is a panel like

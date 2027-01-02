@@ -27,15 +27,7 @@ impl Stage for Stand {
                 assert_eq!(dragged.unwrap().label, "a label");
             }
             Step::Idle => self.test.pass(Duration::from_millis(500)),
-            Step::Run(command) => {
-                self.test.command(&format!("a.{command}"));
-                // As the other instance of this module does in the shell.
-                for request in self.test.requests() {
-                    if request.method == "refuse" {
-                        self.test.refuse(&request, "refused on purpose");
-                    }
-                }
-            }
+            Step::Run(command) => self.test.command(&format!("a.{command}")),
             Step::Select => self.test.select(&[item(TEXT, "a text")]),
             Step::Deselect => self.test.select(&[]),
             Step::Change => self.test.service_changed(PEER),
@@ -103,6 +95,17 @@ fn harness____same_steps_as_in_the_shell____have_the_same_results() {
     let mut test = Harness::new(MODULE);
     // Open from the start, as in the shell.
     test.panel(MAIN);
+    // As the other instance of this module does in the shell.
+    let mut ignored = Vec::new();
+    test.serve(PEER, move |request| {
+        let caller = request.caller().to_owned();
+        request
+            .answer(peer("who"), |_| Ok(format!("called by {caller}")))
+            .answer(peer("refuse"), |_| {
+                Err(ServiceError::new("refused on purpose"))
+            })
+            .later(peer("never"), |_, reply| ignored.push(reply));
+    });
 
     play(&mut Stand { test, frames: 0 });
 }

@@ -28,7 +28,8 @@ pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version"
             { "id": "a.open-copy", "title": "T" }, { "id": "a.show-copy", "title": "T" },
             { "id": "a.show-other", "title": "T" }, { "id": "a.show-settings", "title": "T" },
             { "id": "a.modify", "title": "T" }, { "id": "a.reload", "title": "T" },
-            { "id": "a.show-menu", "title": "T" }, { "id": "a.keep-menu", "title": "T" }],
+            { "id": "a.show-menu", "title": "T" }, { "id": "a.keep-menu", "title": "T" },
+            { "id": "a.peer-who", "title": "T" }, { "id": "a.request-who", "title": "T" }],
         "context_menus": [{ "kind": "crashy.text", "command": "a.needy" },
             { "kind": "crashy.text", "command": "a.ask" }],
         "panels": [{ "id": "a.main", "title": "Main" }, { "id": "a.copies", "title": "Copy", "many": true }],
@@ -164,6 +165,8 @@ const STEPS: &[Entry] = &[
     act(Step::Run("peer-refuse"), FAILED),
     act(Step::Run("request-refuse"), "no answer: refused on purpose"),
     act(Step::Run("request-never"), "requested"),
+    act(Step::Run("peer-who"), "called by a"),
+    act(Step::Run("request-who"), "called by a"),
     act(Step::Change, "peer.relay changed, number 1"),
     act(Step::Run("run-needy"), NOT_FOUND),
     // The selection.

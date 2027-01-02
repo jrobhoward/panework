@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use pw_abi::menus::{SERVICE, SHOW};
-use pw_abi::message::ServiceRequest;
+use pw_abi::message::ServiceCall;
 use pw_abi::{UiEvent, decode, status};
 use pw_manifest::{Command, ModuleManifest};
 
@@ -51,7 +51,7 @@ impl ContextMenus {
     pub fn call<'a>(
         &self,
         caller: usize,
-        call: &ServiceRequest,
+        call: &ServiceCall,
         drawing: Option<Drawing>,
         selected: &Selected,
         manifests: impl Iterator<Item = &'a ModuleManifest>,

@@ -46,7 +46,8 @@
 - A notification that is gone can't be read again. There is no list of old ones.
 - Notifications cover the lower right corner of the window, and what is below them can't be clicked.
 - `notes` writes a text file while the shell waits. On a slow network drive, that holds up the window.
-- Any module can run any command of another one, and read what a service returns.
+- Any module can run any command of another one, and read what a service returns. A service learns the ID of the module
+  that calls it, but a module can have any ID that no other one has. A module doesn't learn who runs its commands.
 - Turning a module off or on counts only when the program starts again, and the user has to start it. The data of a
   module that is off stays where it is, and nothing in the program deletes it.
 - Of a module that is off, only its panels keep their places. If its file is removed from the directory, they don't.

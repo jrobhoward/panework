@@ -5,7 +5,7 @@ use std::rc::{Rc, Weak};
 
 use egui::Context;
 use pw_abi::commands::{AvailableCommands, SET_AVAILABLE, StandardCommand};
-use pw_abi::message::{Answer, PanelState, Request, ServiceRequest};
+use pw_abi::message::{Answer, PanelState, Request, ServiceCall, ServiceRequest};
 use pw_abi::status_line::{NewNotice, NoticeLevel};
 use pw_abi::{Canvas, commands, decode, dialogs, encode, menus, status, status_line};
 use pw_manifest::{Command, ModuleManifest, PanelInfo, PropertiesPage};
@@ -597,7 +597,7 @@ impl Registry {
     }
 
     /// Answers a call to a service of the shell. The error is a code from [`status`].
-    fn call_shell(&self, caller: usize, call: &ServiceRequest) -> Result<Vec<u8>, i32> {
+    fn call_shell(&self, caller: usize, call: &ServiceCall) -> Result<Vec<u8>, i32> {
         let id = &self.entries[caller].manifest.id;
         let service = &call.service;
         if service == dialogs::SERVICE {
@@ -640,7 +640,7 @@ impl Registry {
     }
 
     /// Notes which standard commands a panel can do. The error is a code from [`status`].
-    fn set_commands(&self, caller: usize, call: &ServiceRequest) -> Result<(), i32> {
+    fn set_commands(&self, caller: usize, call: &ServiceCall) -> Result<(), i32> {
         let id = &self.entries[caller].manifest.id;
         if call.method != SET_AVAILABLE {
             warn!(module = %id, method = call.method, "called a method that {} does not have", call.service);
@@ -801,15 +801,13 @@ impl Registry {
     /// Passes a request from one module to the one that provides the service. The error is a code from
     /// [`status`].
     pub(crate) fn call_service(&self, caller: usize, request: &[u8]) -> Result<Vec<u8>, i32> {
-        let (provider, header) = self.find_service(caller, request)?;
+        let (provider, call) = self.find_service(caller, request)?;
         let Provider::Module(provider) = provider else {
-            return self.call_shell(caller, &header);
+            return self.call_shell(caller, &call);
         };
-        let caller = &self.entries[caller].manifest;
-        let service = &header.service;
         let result = self
             .activate(provider)
-            .and_then(|module| module.service(request));
+            .and_then(|module| module.service(&call));
         match result {
             Ok(response) => Ok(response),
             Err(HostError::Busy(_)) => Err(status::BUSY),
@@ -819,7 +817,13 @@ impl Registry {
                     self.report(&entry.manifest.id, &error);
                 } else {
                     // The service only refused this request.
-                    debug!(module = %caller.id, service, method = header.method, "{error}");
+                    let ServiceCall {
+                        caller,
+                        service,
+                        method,
+                        ..
+                    } = call;
+                    debug!(module = caller, service, method, "{error}");
                 }
                 Err(status::PROVIDER_FAILED)
             }
@@ -865,31 +869,28 @@ impl Registry {
     }
 
     /// Reads a request, and finds out who provides the service. The error is a code from [`status`].
-    fn find_service(
-        &self,
-        caller: usize,
-        request: &[u8],
-    ) -> Result<(Provider, ServiceRequest), i32> {
+    fn find_service(&self, caller: usize, request: &[u8]) -> Result<(Provider, ServiceCall), i32> {
         let caller = &self.entries[caller].manifest;
-        let header: ServiceRequest = decode(request).map_err(|error| {
+        let request: ServiceRequest = decode(request).map_err(|error| {
             warn!(module = %caller.id, "sent a service request that can't be read: {error}");
             status::INTERNAL
         })?;
-        let service = &header.service;
+        let call = request.from_module(&caller.id);
+        let service = &call.service;
         // Only then is it certain that there is a provider, in a version that fits.
         if !caller.requires.iter().any(|r| r.service == *service) {
             warn!(module = %caller.id, service, "called a service that its manifest does not require");
             return Err(status::NOT_FOUND);
         }
         if shell_services().iter().any(|own| own.service == *service) {
-            return Ok((Provider::Shell, header));
+            return Ok((Provider::Shell, call));
         }
         let provider = self.entries.iter().position(|entry| {
             let mut provides = entry.manifest.provides.iter();
             provides.any(|provided| provided.service == *service)
         });
         let provider = provider.ok_or(status::NOT_FOUND)?;
-        Ok((Provider::Module(provider), header))
+        Ok((Provider::Module(provider), call))
     }
 }
 

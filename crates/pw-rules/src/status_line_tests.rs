@@ -2,7 +2,7 @@
 
 use proptest::collection::vec;
 use proptest::prelude::{any, proptest};
-use pw_abi::message::ServiceRequest;
+use pw_abi::message::ServiceCall;
 use rstest::rstest;
 use serde::Serialize;
 
@@ -32,7 +32,8 @@ fn start(status: &StatusLine, module: usize, id: u64, can_cancel: bool) -> Resul
 }
 
 fn request(id: u64, method: &str, payload: Vec<u8>) -> Request {
-    let call = ServiceRequest {
+    let call = ServiceCall {
+        caller: "a".to_owned(),
         service: SERVICE.to_owned(),
         method: method.to_owned(),
         payload,

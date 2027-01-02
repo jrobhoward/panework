@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, ThreadId};
 
 use pw_abi::commands::{AvailableCommands, SET_AVAILABLE};
-use pw_abi::message::{Answer, AnswerResult, DragStart, PanelState, Request, ServiceRequest};
+use pw_abi::message::{
+    Answer, AnswerResult, DragStart, PanelState, Request, ServiceCall, ServiceRequest,
+};
 use pw_abi::{
     ABI_VERSION, Canvas, HostApi, Sink, commands, decode, dialogs, menus, status, status_line,
 };
@@ -226,9 +228,10 @@ impl Shell {
         self.requests.finish(Answer { id, result });
     }
 
-    fn find_service(&self, request: Option<&[u8]>) -> Result<ServiceRequest, i32> {
+    fn find_service(&self, request: Option<&[u8]>) -> Result<ServiceCall, i32> {
         let request = request.ok_or(status::INTERNAL)?;
-        let call: ServiceRequest = decode(request).map_err(|_| status::INTERNAL)?;
+        let request: ServiceRequest = decode(request).map_err(|_| status::INTERNAL)?;
+        let call = request.from_module(&self.manifest.id);
         if !self.requires(&call.service) {
             return Err(status::NOT_FOUND);
         }
@@ -251,7 +254,7 @@ impl Shell {
         }
     }
 
-    fn call_status(&self, call: &ServiceRequest) -> Result<(), i32> {
+    fn call_status(&self, call: &ServiceCall) -> Result<(), i32> {
         let id = &self.manifest.id;
         let result = self
             .status_line
@@ -342,7 +345,7 @@ impl Shell {
         Ok(())
     }
 
-    fn show_menu(&self, call: &ServiceRequest) -> Result<(), i32> {
+    fn show_menu(&self, call: &ServiceCall) -> Result<(), i32> {
         let drawing = self.drawing.borrow().clone();
         // The commands of other modules are not known here.
         let manifests = iter::once(&self.manifest);
@@ -372,7 +375,7 @@ impl Shell {
         Ok(())
     }
 
-    fn set_commands(&self, call: &ServiceRequest) -> Result<(), i32> {
+    fn set_commands(&self, call: &ServiceCall) -> Result<(), i32> {
         if call.method != SET_AVAILABLE {
             return Err(status::PROVIDER_FAILED);
         }

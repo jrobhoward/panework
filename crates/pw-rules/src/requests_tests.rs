@@ -1,6 +1,6 @@
 #![allow(non_snake_case)]
 
-use pw_abi::message::ServiceRequest;
+use pw_abi::message::ServiceCall;
 
 use super::*;
 
@@ -11,7 +11,8 @@ const ASKED: Provider = Provider::Module(PROVIDER);
 /// A request to a module that it does not know yet. Returns the ID.
 fn ask(requests: &Requests, caller: usize, provider: usize) -> u64 {
     let id = requests.add(caller, Provider::Module(provider)).unwrap();
-    let call = ServiceRequest {
+    let call = ServiceCall {
+        caller: "a".to_owned(),
         service: "s".to_owned(),
         method: "m".to_owned(),
         payload: Vec::new(),
