@@ -49,6 +49,7 @@
 - `editor` opens only files in UTF-8, and none of more than 64 MiB. It does not wrap long lines. It reads and writes files
   while the shell waits, which holds up the window on a slow network drive. Changes that are not saved are lost if the
   program crashes.
+- `editor` can't replace what it finds. To go to a line by its number, the keys of Vim are needed.
 - `editor` looks once a second whether another program has changed a file, by its size and time. A change that leaves both
   as they were is not noticed.
 - With the keys of Vim, `editor` uses input methods, as for Japanese, only in insert mode. So nothing can be typed with one

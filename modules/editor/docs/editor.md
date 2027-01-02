@@ -74,8 +74,8 @@ a command that is not complete yet.
 After `d c y > <` and while something is selected, `iw` stands for the word at the cursor, and `aw` for the word with its
 spaces. The same goes for `W`, `p` (paragraph), quotes, and the brackets `( [ { <`, as in `ci(`.
 
-Selecting with the mouse begins visual mode too. Most commands take a number, as in `3dd` or `d2w`. `y` also copies to the clipboard. What other programs have copied comes
-with `Ctrl+V`, and not with `p`.
+Selecting with the mouse begins visual mode too. Most commands take a number, as in `3dd` or `d2w`. `y` also copies to
+the clipboard. What other programs have copied comes with `Ctrl+V`, and not with `p`.
 
 A search ignores capital letters unless there is one in what is typed, as `Edit/Find` does. It looks for the text as it is,
 without signs for patterns. `:q` asks about changes, as closing the tab does. There are no other commands with `:`, such as

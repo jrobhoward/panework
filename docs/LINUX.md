@@ -174,6 +174,11 @@ its entries are not in the menus.
 | 91 | All entries that `CONVENTIONS.md` calls there are found, with the mouse, and with F10 and the arrow keys | | |
 | 92 | With a touch screen: two fingers apart and together zoom a chart, one finger moves it. A finger that stays on it opens a menu, which stays when the finger is lifted | | |
 | 93 | A bundle with `"abi": 1` in its `module.json`, in the directory of the modules: "Problems" says that it has to be built again, and the other modules work | | |
+| 94 | `File/Open…` opens the desktop's dialog. A chosen text file opens in a tab, with line numbers and colours. `File/Open recent` has it afterwards. `File/Save as…` saves it with another name, and the tab has that one then | | |
+| 95 | The gate of phase 23: a file of this repository is edited and saved with Ctrl+S. `git diff` shows only what was changed. With changes that are not saved, closing the tab and the program both ask. After a restart, the files are open again, with their cursors | | |
+| 96 | While a file is open, another program changes it, such as `git checkout`: the tab shows the new text. With changes of its own, a line above the text says so, and saving asks | | |
+| 97 | `Edit/Find` marks the matches, and Enter goes from one to the next. The wheel, a touchpad and dragging select and scroll without flickering, and the numbers stay beside their lines | | |
+| 98 | `Tools/Options…`, page "Text editor": the size of the text and the width of a tab change at once. With "Keys of Vim", the gate of phase 23 again with these keys: `dd`, `ciw`, `.`, `u`, `v`, `/`, `:w` and `:q`. Ctrl+F goes on by a page, and F6, F10 and Ctrl+Shift+P still belong to the program | | |
 
 ## What is known not to work
 

@@ -122,6 +122,7 @@ Postgres needs a user with a password for this, as in row 54 of `LINUX.md`, with
 | 26 | `ssh` ended with Ctrl+C: the status line says that there is no connection, and the window reacts as before. With `ssh` started again, both go on without help | |
 | 27 | `Tools/Modules…`, `pw.crashy` turned on, the shell started again. `View/Crashy`, then "Open a web page": the browser opens it. "Open a file, which is refused" does nothing | |
 | 28 | The entries in the menus that came with phase 21: numbers 85 to 91 in `LINUX.md` | |
+| 29 | The text editor: numbers 94 to 98 in `LINUX.md`. A file with line ends of Windows keeps them | |
 
 The modules `cluster` and `topology` are not part of this trial.
 

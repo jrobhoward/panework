@@ -1242,8 +1242,8 @@ from that day. They have low priority now, since light and dark are there alread
 | 3 | **Clean up the SDK.** Done | Before more modules are written. Modules call services with types, and the SDK turns these into bytes. `Host` is split into a part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` went away | Medium |
 | 4 | **One change of `abi`.** Done | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled, see below | Medium |
 | 5 | **Two repairs.** Done | The newest version of a module is used, and tests no longer fail because a computer is slow | Small |
-| 6 | **Phase 23, first part: a text editor** | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium |
-| 7 | **Phase 23, second part: keys of Vim, and colours for the syntax** | Wanted by the project owner for their own use | Medium |
+| 6 | **Phase 23, first part: a text editor.** The tasks are done | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium |
+| 7 | **Phase 23, second part: keys of Vim, and colours for the syntax.** The tasks are done | Wanted by the project owner for their own use | Medium |
 | 8 | **Conventions of desktop programs** | What was left out of phase 21: menus with Alt and a letter, shortcuts that the user can change, and a maximized tab | Medium |
 | 9 | **Phase 24: diagrams with live values** | Shows more of bulkhead than charts do | Medium |
 | 10 | **Updates of modules from a folder** | The newest version is used already. `Help/Check for updates…` is missing, which looks into a folder before it ever looks into a network | Small |
@@ -1399,7 +1399,8 @@ SDK can set.
 and says why. A person looks at all modules with high contrast.
 
 ### Phase 23: a text editor
-**State:** in work. Asked for by the project owner, for their own use.
+**State:** the tasks of both parts are done. Asked for by the project owner, for their own use. On Linux, it was tried in
+a session without a screen. Its gate needs the project owner.
 
 **First part: a text editor**
 - [x] The manifest says which kinds of files a module opens, by the end of their names. A new message tells the module to
@@ -1411,8 +1412,8 @@ and says why. A person looks at all modules with high contrast.
       line ends as they were, writes a file completely or not at all, and notices if another program changed it. Only
       UTF-8.
 - [x] Measure how long a frame takes with a file of 100,000 lines. egui's text field lays out the whole text, so the
-      module has a widget of its own that draws only the visible lines. The panel takes 0.22 ms at p99 on the Linux
-      computer, also while scrolling and typing.
+      module has a widget of its own that draws only the visible lines. With the colours, the panel takes 0.27 ms at p99 on
+      the Linux computer, also while scrolling and typing.
 
 **Second part: keys of Vim, and colours for the syntax**
 - [x] Vim uses keys with Ctrl that are shortcuts of the shell, such as Ctrl+F. So a panel can say which of them it takes

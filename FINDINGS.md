@@ -542,8 +542,8 @@ Found while phase 21 was built, on the Linux computer, in a release build where 
 
 ### A large file
 Measured on 2027-01-01 on the Linux computer above, with the release build of `editor` and a file of 100,000 lines. Time
-for one frame of the panel in ms, 3000 frames each. Where three runs differ, both ends
-are given:
+for one frame of the panel in ms, 3000 frames each. Where three runs differ,
+the lowest and the highest are given:
 
 | The user | Median | p99 | Longest |
 |---|---|---|---|
@@ -559,6 +559,24 @@ line, all lines before it have to be read, since a comment can begin in any of t
 each line to the next, and reads again only from the first changed line on. The last row is the worst case. When all was
 read in up to 20,000 lines per frame, it took 7.7 ms at p99. Now a frame reads 96 KiB at most, and the colours follow in
 the next frames.
+
+### Tried without a screen
+On 2027-01-01, the release build was tried in sessions of KWin without a screen on the Linux computer (Wayland), with keys
+and clicks sent by a script. Files of this repository were opened with `File/Open recent`, edited and saved. Searching,
+several tabs, the question before closing, and the files after a restart worked. The keys of Vim were turned on in the
+options, once in light and once in dark. Then `3dd`, `v`, Ctrl+F, `/`, `ciw`, `n`, `.`, `:w`, `u` and `:q` did what they
+should, and the saved file differed only in what was changed.
+
+**Not tried:** macOS, Windows, X11, a person at a desk, a real dialog of the desktop for `File/Open…` and `File/Save as…`,
+a touchpad, and an input method.
+
+The pictures showed two faults that no test did:
+
+- **The numbers of the lines were not beside their lines.** egui scrolls after it has painted, and the numbers took the new
+  place already. While the wheel turned, they were ahead by one frame, and after a jump to the end they could stay 3 pixels
+  too low.
+- **Comments looked like all other text**, since the usual colour of egui is a grey itself. The editor has a stronger one
+  now.
 
 ## Input methods and several monitors
 

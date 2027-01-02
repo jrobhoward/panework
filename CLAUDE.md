@@ -45,8 +45,10 @@ at a desk yet. The tasks of phase 21 (what every program has) are done: Close, E
 without a screen, and nobody has gone through its gate at a desk yet. The SDK was cleaned up after that: modules call
 and provide services with types, and only the SDK sees their bytes. The gate passed on Linux. The module contract then
 got version 2 (`abi` 2), which can grow without breaking modules. Bundles from before have to be built again. The gate
-passed on Linux without a screen. Touch works there, but nobody has tried a real touch screen. What comes next is in
-`PLAN.md`, under "Order of work".
+passed on Linux without a screen. Touch works there, but nobody has tried a real touch screen. The tasks of phase 23 (a
+text editor, the module `editor`) are done, with the keys of Vim as an option and colours for the syntax. With it came
+`File/Open…`, `File/Save as…`, panels that take keys of the shell, and modules that close their own tabs. It was tried on
+Linux without a screen. Its gate needs the project owner. What comes next is in `PLAN.md`, under "Order of work".
 `docs/CONVENTIONS.md` has the rules for menus and everything else that users see. Links of modules open in the browser
 of the system, and the SDK can show Markdown in panels, as `Help/Charts` does. Both were not tried on macOS and
 Windows yet. The branch `web-window` has a prototype with `wry` that the user decided against. It is not to be merged.
