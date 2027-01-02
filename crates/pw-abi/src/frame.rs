@@ -181,6 +181,30 @@ pub struct FrameOut {
     clippy::exhaustive_enums,
     reason = "only the shell reads it, and a shell that is older than a kind never sees it"
 )]
+/// Encodes numbers as four bytes each, little-endian. `postcard` would take one to five, and much longer to do it: a chart
+/// has many thousands of them in every frame.
+mod plain_bytes {
+    use serde::de::{Deserialize, Deserializer, Error};
+    use serde::ser::Serializer;
+    use serde_bytes::Bytes;
+
+    pub(super) fn serialize<S: Serializer>(numbers: &[u32], to: S) -> Result<S::Ok, S::Error> {
+        let mut bytes = Vec::with_capacity(size_of_val(numbers));
+        for number in numbers {
+            bytes.extend_from_slice(&number.to_le_bytes());
+        }
+        to.serialize_bytes(&bytes)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<u32>, D::Error> {
+        let (numbers, rest) = <&Bytes>::deserialize(from)?.as_chunks();
+        if !rest.is_empty() {
+            return Err(D::Error::custom("part of a number is missing"));
+        }
+        Ok(numbers.iter().copied().map(u32::from_le_bytes).collect())
+    }
+}
+
 pub enum UiOutput {
     /// Put this text on the clipboard.
     CopyText(String),
@@ -284,6 +308,7 @@ pub struct Vertex {
 
 impl Vertex {
     /// Lays the vertex out as `x, y, u, v` in little-endian `f32`, then `r, g, b, a`.
+    #[serde(with = "plain_bytes")]
     #[must_use]
     pub fn to_le_bytes(self) -> [u8; VERTEX_SIZE] {
         let mut bytes = [0; VERTEX_SIZE];

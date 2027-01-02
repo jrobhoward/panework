@@ -212,7 +212,7 @@ fn frame_out____all_fields____has_pinned_encoding() {
         primitives: vec![Primitive {
             clip_rect: [1.0, 1.0, 2.0, 2.0],
             texture_id: 7,
-            indices: vec![0, 1, 2],
+            indices: vec![0, 1, 0x0403_0201],
             vertices: vec![8, 9],
         }],
         cursor: 3,
@@ -237,7 +237,8 @@ fn frame_out____all_fields____has_pinned_encoding() {
             &ONE,
             &TWO,
             &TWO,
-            &[7, 3, 0, 1, 2, 2, 8, 9],
+            // The indices have four bytes each.
+            &[7, 12, 0, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 4, 2, 8, 9],
             // Cursor, then the input method's area.
             &[3, 1],
             &ONE,
@@ -270,6 +271,22 @@ fn with_outputs(outputs: &[&[u8]]) -> Vec<u8> {
     let mut bytes = encode(&FrameOut::default()).unwrap();
     assert_eq!(bytes.pop(), Some(0));
     bytes.extend(encode(&outputs).unwrap());
+#[test]
+fn primitive____part_of_an_index____is_malformed() {
+    let mut bytes = encode(&Primitive {
+        clip_rect: [1.0; 4],
+        texture_id: 7,
+        indices: vec![1],
+        vertices: Vec::new(),
+    })
+    .unwrap();
+    let length = bytes.iter().position(|byte| *byte == 4).unwrap();
+    bytes[length] = 3;
+    bytes.remove(length + 1);
+
+    assert_eq!(decode::<Primitive>(&bytes), Err(AbiError::Malformed));
+}
+
     bytes
 }
 

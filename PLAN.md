@@ -306,7 +306,7 @@ enum UiEvent { // positions relative to the panel's top-left corner
 struct FrameOut {
     textures_set: Vec<TexturePatch>,  // id, optional position, size, options, RGBA bytes
     textures_free: Vec<u64>,
-    primitives: Vec<Primitive>,       // clip rect, texture id, u32 indices, 20-byte vertices
+    primitives: Vec<Primitive>,       // clip rect, texture id, 4-byte indices, 20-byte vertices
     cursor: u8, ime: Option<ImeArea>,
     repaint_after_ms: Option<u64>,    // None = no repaint needed
     outputs: Vec<UiOutput>,           // each encoded on its own
@@ -1306,7 +1306,7 @@ manifest says.
 - [x] `abi` 2, with a format that can grow in both directions. A bundle for another version is refused, and the shell
       says whether the module or the shell is too old.
 - [x] `Request::caller()` in the SDK, for answers at once and later. Tests of modules can choose the caller.
-- [ ] The corners of triangles as plain bytes.
+- [x] The corners of triangles as plain bytes.
 - [ ] Touch, zoom and turning reach the panel where the fingers were put down.
 - [ ] The other details of input that were dropped.
 

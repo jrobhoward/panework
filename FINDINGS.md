@@ -464,6 +464,26 @@ stayed the same. Checked on Linux, on the computer above:
   computer, both before and after.
 - A module that only refuses requests, as `crashy` did, has to name their methods now. The SDK refuses the others.
 
+## One change of the module contract
+
+### The corners of triangles as plain bytes
+With `abi` 1, a mesh had the numbers of its vertices as `postcard` writes them, in one to five bytes each. With `abi` 2,
+each has four. That makes the message of a chart a little larger, and takes much less time. Measured on 2027-01-01 with
+`cargo xtask measure` on the computer above, three runs each of the release builds before and after, in turn. The
+numbers are the time for one frame of the panel in ms, from the lowest to the highest run:
+
+| Panel | Median before | Median after | p99 before | p99 after |
+|---|---|---|---|---|
+| `notes` with 20 notes, typing | 0.24 to 0.25 | 0.19 | 0.48 to 0.49 | 0.41 to 0.42 |
+| `search`, 1000 notes of 500 characters | 0.13 | 0.12 | 0.14 | 0.13 to 0.14 |
+| Chart with 8 lines over an hour | 2.70 to 2.71 | 1.82 to 1.85 | 2.90 to 3.05 | 2.06 to 2.18 |
+| The same, while it is moved | 2.84 to 2.87 | 1.81 to 1.92 | 3.31 to 3.63 | 2.22 to 2.28 |
+| Chart with 8 lines over 30 days | 2.46 to 2.48 | 1.65 to 1.69 | 2.73 to 2.82 | 1.94 to 1.97 |
+| Table with 8 columns over an hour | 1.36 to 1.37 | 1.32 to 1.33 | 1.56 to 1.75 | 1.56 to 1.65 |
+
+A line in a chart has soft edges, and needs 18 corners for each of its points. So charts gain the most, and come close
+to the target of 2 ms. The runs after the change also had the events encoded one by one, and no panel got slower.
+
 ## Settings pages
 
 - The messages for panels were enough. A settings page is a panel with an ID from another list of the manifest, so the
