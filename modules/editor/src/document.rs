@@ -2,13 +2,15 @@
 
 use std::path::{Path, PathBuf};
 
-use panework::egui::{Align, FontId, Layout, Panel, RichText, Ui};
+use panework::egui::{Align, Layout, Panel, RichText, Ui};
 
 use crate::buffer::Pos;
 use crate::file::{self, Format, Loaded, Stamp};
 use crate::find::{Find, Found};
+use crate::settings::Settings;
 use crate::text::{Indent, Text};
-use crate::view::{Look, View};
+use crate::view::{Keys, Look, View};
+use crate::vim::{Register, Vim};
 
 /// A text with the file that it belongs to.
 #[derive(Debug)]
@@ -32,6 +34,8 @@ struct Open {
     text: Text,
     view: View,
     find: Find,
+    /// The keys of Vim, if the user wants them.
+    vim: Option<Vim>,
     format: Format,
     /// How the file was when it was read or written. `None` if there was none.
     stamp: Option<Stamp>,
@@ -63,11 +67,23 @@ impl Open {
             text,
             view,
             find: Find::default(),
+            vim: None,
             format: loaded.format,
             stamp: Some(loaded.stamp),
             seen: Some(loaded.stamp),
             notice: None,
         })
+    }
+
+    /// Follows the options.
+    fn choose_keys(&mut self, has_vim: bool) {
+        if !has_vim {
+            if let Some(mut vim) = self.vim.take() {
+                vim.leave(&mut self.text);
+            }
+        } else if self.vim.is_none() {
+            self.vim = Some(Vim::new(&mut self.text));
+        }
     }
 }
 
@@ -78,6 +94,7 @@ impl Document {
             text: Text::new("", indent),
             view: View::default(),
             find: Find::default(),
+            vim: None,
             format: Format::default(),
             stamp: None,
             seen: None,
@@ -133,6 +150,12 @@ impl Document {
 
     pub(crate) fn text(&self) -> Option<&Text> {
         self.open().map(|open| &open.text)
+    }
+
+    /// The shortcuts of the shell that are keys of the text now.
+    pub(crate) fn shortcuts(&self) -> &'static [&'static str] {
+        let vim = self.open().and_then(|open| open.vim.as_ref());
+        vim.map_or(&[], Vim::shortcuts)
     }
 
     pub(crate) fn is_modified(&self) -> bool {
@@ -247,7 +270,8 @@ impl Document {
     }
 
     /// The whole panel.
-    pub(crate) fn show(&mut self, ui: &mut Ui, font: &FontId, indent: Indent) {
+    pub(crate) fn show(&mut self, ui: &mut Ui, settings: &Settings, register: &mut Register) {
+        let indent = settings.indent();
         if let (Some(path), Content::Waiting(cursor)) = (&self.path, &self.content) {
             self.content = match file::read(path) {
                 Ok(loaded) => Content::Open(Open::new(loaded, *cursor, indent)),
@@ -263,16 +287,27 @@ impl Document {
                 let path = self.path.as_deref();
                 Panel::bottom("place").show(ui, |ui| place(ui, path, open));
                 open.text.set_indent_width(indent.width);
+                open.choose_keys(settings.has_vim_keys());
                 match open.find.show(ui, &mut open.text) {
                     Found::Nothing => {}
                     Found::Moved => open.view.reveal(),
-                    Found::Closed => open.view.focus(),
+                    Found::Closed => {
+                        if open.vim.is_some() {
+                            // Commands go on from the start of the match.
+                            open.text.set_cursor(open.text.selection().start);
+                        }
+                        open.view.focus();
+                    }
                 }
                 let look = Look {
-                    font,
+                    font: &settings.font(),
                     marked: open.find.marked(),
                 };
-                open.view.show(ui, &mut open.text, look);
+                let keys = match &mut open.vim {
+                    Some(vim) => Keys::Vim(vim, register),
+                    None => Keys::Usual,
+                };
+                open.view.show(ui, &mut open.text, look, keys);
             }
             Content::Failed(reason, cursor) => {
                 let path = self.path.as_deref().unwrap_or(Path::new(""));
@@ -323,6 +358,9 @@ fn place(ui: &mut Ui, path: Option<&Path>, open: &Open) {
             path.display().to_string()
         });
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            if let Some(vim) = &open.vim {
+                ui.label(vim.status());
+            }
             let path = RichText::new(path).weak();
             ui.add(panework::egui::Label::new(path).truncate());
         });

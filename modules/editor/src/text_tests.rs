@@ -101,12 +101,12 @@ fn undo____after_typing____takes_back_word_by_word() {
         text.type_text(typed);
     }
 
-    assert!(text.undo());
+    assert!(text.undo().is_some());
     assert_eq!(marked(&text), "one |");
-    assert!(text.undo());
+    assert!(text.undo().is_some());
     assert_eq!(marked(&text), "|");
-    assert!(!text.undo());
-    assert!(text.redo() && text.redo() && !text.redo());
+    assert!(text.undo().is_none());
+    assert_eq!([0; 3].map(|_| text.redo().is_some()), [true, true, false]);
 
     assert_eq!(marked(&text), "one two|");
 }

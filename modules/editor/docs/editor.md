@@ -25,8 +25,8 @@ then. Capital letters count only if there is one in the field. A match is always
 
 ## Options
 
-`Tools/Options…` has a page for the editor with the size of the text and the width of a tab. They count for all files. In a
-text that is indented with spaces, the width is also how far `Tab` indents a line.
+`Tools/Options…` has a page for the editor with the size of the text, the width of a tab and the keys of Vim. They count
+for all files. In a text that is indented with spaces, the width is also how far `Tab` indents a line.
 
 ## Keys
 
@@ -38,3 +38,30 @@ text that is indented with spaces, the width is also how far `Tab` indents a lin
 - `Ctrl+Z` takes back the last change, and `Ctrl+Shift+Z` does it again.
 
 `Tab` does not lead out of the text. `F6` goes on to the next tab.
+
+## Keys of Vim
+
+With this option, a text begins in normal mode, in which the keys are commands. The line below the text shows the mode, and
+a command that is not complete yet.
+
+| Keys | What they do |
+|---|---|
+| `h j k l`, arrows | Go by one character or line |
+| `w b e`, `W B E` | Go by words |
+| `0 ^ $`, `Home`, `End` | Go to the start, to the first character or to the end of the line |
+| `gg`, `G`, `12G` | Go to the first line, the last one, or line 12 |
+| `f t F T` with a character, `;` `,` | Go to that character in the line, and again |
+| `{ } %` | Go to the next empty line, or to the other bracket |
+| `Ctrl+F Ctrl+B`, `Ctrl+D Ctrl+U` | Go by a page or half a page |
+| `i a I A o O` | Insert text. `Escape` ends that |
+| `d c y > <` with a way to go | Delete, change, copy or indent up to there. `dd` and so on take the line |
+| `x X D C s S Y` | Short for `dl dh d$ c$ cl cc yy` |
+| `p P` | Put in what was deleted or copied last, also from another file |
+| `r ~ J` | Replace a character, switch its case, or join two lines |
+| `u`, `Ctrl+R` | Undo and redo |
+
+Most commands take a number, as in `3dd` or `d2w`. `y` also copies to the clipboard. What other programs have copied comes
+with `Ctrl+V`, and not with `p`.
+
+These keys with `Ctrl` are commands only in normal mode. Elsewhere, they are the shortcuts of the program: `Ctrl+F` opens
+`Edit/Find` then. On a Mac, Vim has `Ctrl`, and the shortcuts have `Cmd`.

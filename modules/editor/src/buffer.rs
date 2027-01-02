@@ -156,17 +156,18 @@ impl Buffer {
         Some(range)
     }
 
-    /// Does again what was taken back last. Returns the text that came with it.
+    /// Does again what was taken back last. Returns the place from the first change to the end of the last one.
     pub(crate) fn redo(&mut self) -> Option<Range<Pos>> {
         self.is_open = false;
         let step = self.undone.pop()?;
-        let mut range = Pos::START..Pos::START;
+        let start = step.iter().map(|change| change.start).min()?;
+        let mut last = start;
         for change in &step {
             let end = end_of(change.start, &change.removed);
-            range = change.start..self.splice(change.start..end, &change.inserted);
+            last = self.splice(change.start..end, &change.inserted);
         }
         self.done.push(step);
-        Some(range)
+        Some(start..last)
     }
 
     pub(crate) fn can_undo(&self) -> bool {

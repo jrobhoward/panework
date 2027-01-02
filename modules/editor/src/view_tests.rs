@@ -1,8 +1,8 @@
 #![allow(non_snake_case)]
 
 use panework::egui::{
-    CentralPanel, Context, FontDefinitions, Frame, FullOutput, Modifiers, MouseWheelSource,
-    MouseWheelUnit, OutputCommand, PointerButton, RawInput, Shape, TouchPhase,
+    CentralPanel, Context, FontDefinitions, Frame, FullOutput, MouseWheelSource, MouseWheelUnit,
+    OutputCommand, PointerButton, RawInput, Shape, TouchPhase,
 };
 use proptest::prelude::*;
 use rstest::rstest;
@@ -22,6 +22,9 @@ struct Window {
     ctx: Context,
     view: View,
     text: Text,
+    /// `None` for the usual keys.
+    vim: Option<Vim>,
+    register: Register,
     font: FontId,
     grid: Grid,
     time: f64,
@@ -37,6 +40,8 @@ impl Window {
             ctx,
             view: View::default(),
             text: Text::new(text, INDENT),
+            vim: None,
+            register: Register::default(),
             font: FontId::monospace(13.0),
             grid: Grid {
                 width: 0.0,
@@ -65,13 +70,19 @@ impl Window {
             ctx,
             view,
             text,
+            vim,
+            register,
             font,
             ..
         } = self;
         self.output = ctx.run_ui(input, |ui| {
-            CentralPanel::default()
-                .frame(Frame::NONE)
-                .show(ui, |ui| view.show(ui, text, Look { font, marked: None }));
+            CentralPanel::default().frame(Frame::NONE).show(ui, |ui| {
+                let keys = match vim {
+                    Some(vim) => Keys::Vim(vim, register),
+                    None => Keys::Usual,
+                };
+                view.show(ui, text, Look { font, marked: None }, keys);
+            });
         });
         self.output.textures_delta.clear();
     }
@@ -421,4 +432,69 @@ proptest! {
         prop_assert!(pieces.windows(2).all(|pair| pair[0].column < pair[1].column));
         prop_assert!(pieces.iter().all(|piece| piece.column < start + count));
     }
+}
+
+impl Window {
+    fn with_vim(text: &str) -> Self {
+        let mut window = Self::new(text);
+        window.vim = Some(Vim::new(&mut window.text));
+        window.frames(1);
+        window
+    }
+
+    fn type_text(&mut self, typed: &str) {
+        for sign in typed.chars() {
+            self.frame(vec![Event::Text(sign.to_string())]);
+        }
+    }
+}
+
+#[test]
+fn vim____commands____change_the_text_and_copy() {
+    let mut window = Window::with_vim("one two\nthree");
+
+    window.type_text("wyw");
+    let copied = |command: &OutputCommand| *command == OutputCommand::CopyText("two".to_owned());
+    assert!(window.output.platform_output.commands.iter().any(copied));
+    window.type_text("P2x");
+
+    assert_eq!(window.text.buffer().line(0), "one twwo");
+    window.type_text("ix");
+    window.key(Key::Escape, Modifiers::NONE);
+    assert_eq!(window.text.buffer().line(0), "one twxwo");
+}
+
+#[test]
+fn vim____input_method____is_only_for_insert_mode() {
+    let mut window = Window::with_vim("one");
+    let has_ime = |window: &Window| window.output.platform_output.ime.is_some();
+    assert!(!has_ime(&window));
+
+    window.type_text("i");
+
+    window.frames(1);
+    assert!(has_ime(&window));
+}
+
+#[test]
+fn vim____click____is_on_the_character_below() {
+    let mut window = Window::with_vim("one two");
+
+    // On the right half of it, which is closer to the next one.
+    let place = window.place(0, 2) + vec2(window.grid.width / 3.0, 0.0);
+    window.click(place);
+
+    assert_eq!(window.text.cursor(), Pos::new(0, 2));
+}
+
+#[test]
+fn vim____pages____scroll_too() {
+    let mut window = Window::with_vim(&"a\n".repeat(200));
+    let page = window.view.page(window.grid);
+
+    window.key(Key::F, Modifiers::CTRL);
+
+    assert_eq!(window.text.cursor().line, page - 1);
+    let lines = window.view.offset.y / window.grid.height;
+    assert!((lines - (page - 1) as f32).abs() < 0.01, "{lines}");
 }

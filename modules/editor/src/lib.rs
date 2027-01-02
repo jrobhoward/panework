@@ -15,6 +15,7 @@ mod search;
 mod settings;
 mod text;
 mod view;
+mod vim;
 mod watch;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -31,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use crate::buffer::Pos;
 use crate::document::Document;
 use crate::settings::Settings;
+use crate::vim::Register;
 use crate::watch::{Files, Watch};
 
 /// The panel, which has a copy for each text.
@@ -45,6 +47,8 @@ struct Editor {
     /// By the ID of the panel.
     documents: BTreeMap<String, Document>,
     settings: Settings,
+    /// What the keys of Vim have deleted or copied last. It is the same for all texts.
+    register: Register,
     /// What the shell was told of each panel: the title, whether it is modified, and what it can do.
     told: HashMap<String, (String, bool, Vec<StandardCommand>)>,
     /// The panels for which the user is choosing a file.
@@ -79,14 +83,14 @@ impl UiModule for Editor {
             return;
         }
         // A new text was open when the program ended, and its panel is there again.
-        let indent = self.settings.indent();
+        let (settings, register) = (&self.settings, &mut self.register);
         let document = self.documents.entry(panel_id.to_owned());
-        let document = document.or_insert_with(|| Document::empty(indent));
+        let document = document.or_insert_with(|| Document::empty(settings.indent()));
         let frame = Frame::central_panel(ui.style()).inner_margin(0);
-        let font = self.settings.font();
         CentralPanel::default()
             .frame(frame)
-            .show(ui, |ui| document.show(ui, &font, indent));
+            .show(ui, |ui| document.show(ui, settings, register));
+        host.take_keys(document.shortcuts());
         self.announce(host);
     }
 

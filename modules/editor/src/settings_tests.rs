@@ -8,6 +8,7 @@ fn checked____values_that_the_page_does_not_allow____are_limited() {
         let settings = Settings {
             text_size,
             tab_width,
+            ..Settings::default()
         };
         let settings = settings.checked();
         (settings.font().size, settings.indent().width)

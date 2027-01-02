@@ -464,3 +464,71 @@ fn settings____tab_width_changed____counts_for_open_texts_and_is_kept() {
     test.restore(&state).unwrap();
     assert_eq!(test.save(), state);
 }
+
+/// A panel with this text and the keys of Vim.
+fn with_vim(text: &str) -> (TempDir, Harness<Editor>) {
+    let (dir, path) = file("a.txt", text);
+    let mut test = harness();
+    test.restore(br#"{"settings":{"has_vim_keys":true}}"#)
+        .unwrap();
+    test.open_file(&path).unwrap();
+    (dir, test)
+}
+
+#[test]
+fn vim____normal_mode____takes_shortcuts_and_shows_the_mode() {
+    let (_dir, mut test) = with_vim("one two");
+    let mut panel = test.panel(FIRST);
+    assert!(panel.shows("NORMAL"));
+    assert_eq!(panel.takes("Mod+F"), !cfg!(target_os = "macos"));
+    assert!(!panel.takes("Mod+S"));
+
+    panel.type_text("d");
+    assert!(panel.shows("NORMAL d"));
+    panel.type_text("wi");
+
+    assert!(panel.shows("two") && panel.shows("INSERT"));
+    assert!(!panel.takes("Mod+F"));
+}
+
+#[test]
+fn vim____two_texts____share_what_was_deleted() {
+    let (dir, mut test) = with_vim("one\n");
+    let second = dir.path().join("b.txt");
+    fs::write(&second, "two\n").unwrap();
+
+    test.panel(FIRST).type_text("dd");
+    test.open_file(&second).unwrap();
+    test.panel(SECOND).type_text("p");
+
+    test.panel(SECOND).save().unwrap();
+    assert_eq!(fs::read_to_string(&second).unwrap(), "two\none\n");
+}
+
+#[test]
+fn vim____find_closed____goes_on_at_the_start_of_the_match() {
+    let (_dir, mut test) = with_vim("one two");
+    let mut panel = test.panel(FIRST);
+
+    panel.standard_command(StandardCommand::Find);
+    panel.type_text("two");
+    panel.press_key(Key::Escape, Modifiers::NONE);
+
+    assert!(panel.shows("Line 1, column 5"));
+    panel.type_text("x");
+    assert!(panel.shows("one wo"));
+}
+
+#[test]
+fn vim____turned_off____types_text_again() {
+    let (_dir, mut test) = with_vim("one");
+    test.panel(FIRST).type_text("ix");
+
+    test.panel(SETTINGS).click("Keys of Vim");
+
+    let mut panel = test.panel(FIRST);
+    assert!(!panel.shows("NORMAL") && !panel.shows("INSERT"));
+    panel.click_at(panel.rect().center());
+    panel.type_text("d");
+    assert!(panel.shows("xoned"));
+}

@@ -17,6 +17,7 @@ pub(crate) struct Settings {
     text_size: u8,
     /// Columns of a tab, and of one level of indentation.
     tab_width: u8,
+    has_vim_keys: bool,
 }
 
 impl Default for Settings {
@@ -24,6 +25,7 @@ impl Default for Settings {
         Self {
             text_size: 13,
             tab_width: 4,
+            has_vim_keys: false,
         }
     }
 }
@@ -34,6 +36,7 @@ impl Settings {
         Self {
             text_size: self.text_size.clamp(TEXT_SIZE.0, TEXT_SIZE.1),
             tab_width: self.tab_width.clamp(TAB_WIDTH.0, TAB_WIDTH.1),
+            ..self
         }
     }
 
@@ -49,6 +52,10 @@ impl Settings {
         }
     }
 
+    pub(crate) fn has_vim_keys(&self) -> bool {
+        self.has_vim_keys
+    }
+
     /// The page in the options. A change counts at once: the panels are drawn again after it.
     pub(crate) fn page(&mut self, ui: &mut Ui) {
         let label = ui.label("Size of the text").id;
@@ -60,6 +67,8 @@ impl Settings {
         ui.add(Slider::new(&mut self.tab_width, min..=max))
             .labelled_by(label)
             .on_hover_text("Also how far a line is indented with the key Tab.");
+        ui.checkbox(&mut self.has_vim_keys, "Keys of Vim")
+            .on_hover_text("Help/Documentation says which ones there are.");
     }
 }
 

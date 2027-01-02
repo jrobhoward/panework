@@ -55,7 +55,7 @@ fn undo____changes_of_one_step____go_together() {
     buffer.undo();
     assert_eq!(buffer.text(), "");
     assert_eq!(buffer.undo(), None);
-    assert_eq!(buffer.redo(), Some(at(0, 1)..at(0, 2)));
+    assert_eq!(buffer.redo(), Some(at(0, 0)..at(0, 2)));
     assert_eq!(buffer.text(), "ab");
     // Another change is the end of what could be done again.
     buffer.replace(at(0, 0)..at(0, 0), "x");

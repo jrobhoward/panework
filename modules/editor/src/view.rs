@@ -9,15 +9,16 @@ use panework::egui::text::{LayoutJob, TextFormat};
 use panework::egui::text_selection::visuals::paint_text_cursor;
 use panework::egui::{
     Align2, Color32, CursorIcon, Event, EventFilter, FontId, Galley, IMEPurpose, Id, ImeEvent, Key,
-    Painter, Pos2, Rect, Response, Role, ScrollArea, Sense, StrokeKind, Ui, UiBuilder, Vec2,
-    WidgetInfo, output, pos2, vec2,
+    Modifiers, Painter, Pos2, Rect, Response, Role, ScrollArea, Sense, StrokeKind, Ui, UiBuilder,
+    Vec2, WidgetInfo, output, pos2, vec2,
 };
 
 use crate::buffer::Pos;
 use crate::columns::{self, Cell};
 use crate::keys;
 use crate::search::Search;
-use crate::text::Text;
+use crate::text::{Step, Text};
+use crate::vim::{self, Register, Vim, Wish};
 
 /// Columns beside the cursor that can be seen too, if there is room.
 const MARGIN: usize = 4;
@@ -54,6 +55,54 @@ pub(crate) struct Look<'a> {
     pub(crate) font: &'a FontId,
     /// What is marked.
     pub(crate) marked: Option<&'a Search>,
+}
+
+/// What the keys do.
+#[derive(Debug)]
+pub(crate) enum Keys<'a> {
+    Usual,
+    Vim(&'a mut Vim, &'a mut Register),
+}
+
+impl Keys<'_> {
+    fn type_text(&mut self, ui: &Ui, text: &mut Text, typed: &str) {
+        match self {
+            Self::Usual => text.type_text(typed),
+            Self::Vim(vim, register) => grant(ui, vim.type_text(text, register, typed)),
+        }
+    }
+
+    fn press(&mut self, ui: &Ui, text: &mut Text, key: Key, modifiers: Modifiers, page: usize) {
+        match self {
+            Self::Usual => _ = keys::press(text, key, modifiers, page),
+            Self::Vim(vim, register) => {
+                grant(ui, vim.press(text, register, key, modifiers, page));
+            }
+        }
+    }
+
+    /// The character that the cursor is on, unless it is between two of them.
+    fn block(&self, text: &Text) -> Option<Pos> {
+        match self {
+            Self::Usual => None,
+            Self::Vim(vim, _) => vim.block(text),
+        }
+    }
+}
+
+fn grant(ui: &Ui, wish: Option<Wish>) {
+    if let Some(Wish::Copy(text)) = wish {
+        ui.copy_text(text);
+    }
+}
+
+/// How the text is drawn in a frame.
+#[derive(Debug, Clone, Copy)]
+struct Style<'a> {
+    look: Look<'a>,
+    grid: Grid,
+    /// The character that the cursor is on, unless it is between two of them.
+    block: Option<Pos>,
 }
 
 /// How large a character is, in points.
@@ -131,16 +180,27 @@ impl View {
     }
 
     /// Fills the rest of `ui` with the text, and does what the user wants of it.
-    pub(crate) fn show(&mut self, ui: &mut Ui, text: &mut Text, look: Look<'_>) {
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        text: &mut Text,
+        look: Look<'_>,
+        mut keys: Keys<'_>,
+    ) {
         let font = look.font;
         let grid = Grid::new(ui, font);
         let area = ui.available_rect_before_wrap();
         let id = ui.make_persistent_id("text");
+        if let Keys::Vim(vim, _) = &mut keys {
+            vim.follow(text);
+        }
         let before = (text.cursor(), text.buffer().version());
         let has_focus = ui.memory(|memory| memory.has_focus(id));
         if has_focus {
-            self.keyboard(ui, id, text, grid);
+            self.keyboard(ui, id, text, grid, &mut keys);
         }
+        let block = keys.block(text);
+        let style = Style { look, grid, block };
 
         let last = text.buffer().last_line() + 1;
         // One column on each side.
@@ -162,7 +222,7 @@ impl View {
             scroll = scroll.scroll_offset(self.offset);
         }
         let output = scroll.show_viewport(&mut inner, |ui, visible| {
-            self.contents(ui, visible, id, text, look, grid)
+            self.contents(ui, visible, id, text, style)
         });
         let response = output.inner;
         self.size = output.inner_rect.size();
@@ -229,9 +289,9 @@ impl View {
         visible: Rect,
         id: Id,
         text: &mut Text,
-        look: Look<'_>,
-        grid: Grid,
+        style: Style<'_>,
     ) -> Response {
+        let Style { look, grid, block } = style;
         let origin = ui.max_rect().min;
         let (first, first_column, _) = grid.at(visible.min.to_vec2());
         let (last, last_column, _) = grid.at(visible.max.to_vec2());
@@ -256,7 +316,7 @@ impl View {
         };
         let response = ui.interact(seen, id, sense);
         response.widget_info(|| WidgetInfo::labeled(Role::Document, true, "Text"));
-        self.pointer(ui, &response, origin, text, grid);
+        self.pointer(ui, &response, origin, text, style);
 
         let page = Page {
             painter: ui.painter_at(seen),
@@ -279,23 +339,33 @@ impl View {
             }
         }
         if page.has_focus {
-            self.cursor(ui, &page, text);
+            match block {
+                Some(pos) => Self::block(ui, &page, text, pos),
+                None => self.cursor(ui, &page, text),
+            }
         }
         response
     }
 
     /// Selects with the mouse, or with a finger.
-    fn pointer(&mut self, ui: &Ui, response: &Response, origin: Pos2, text: &mut Text, grid: Grid) {
+    fn pointer(
+        &mut self,
+        ui: &Ui,
+        response: &Response,
+        origin: Pos2,
+        text: &mut Text,
+        style: Style<'_>,
+    ) {
         if response.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::Text);
         }
         let Some(pointer) = response.interact_pointer_pos() else {
             return;
         };
-        let (line, column, within) = grid.at(pointer - origin);
+        let (line, column, within) = style.grid.at(pointer - origin);
         // The closest place between two characters.
-        let column = if within > 0.5 { column + 1 } else { column };
-        let place = text.at_column(line, column);
+        let closest = if within > 0.5 { column + 1 } else { column };
+        let place = text.at_column(line, closest);
         let extends = ui.input(|input| input.modifiers.shift);
         let (pressed, down) = ui.input(|input| {
             let pointer = &input.pointer;
@@ -307,10 +377,15 @@ impl View {
             text.select(range.start, range.end);
         } else if response.double_clicked() {
             // Not the closest place, but the character under the pointer.
-            let range = text.word_at(text.at_column(line, grid.at(pointer - origin).1));
+            let range = text.word_at(text.at_column(line, column));
             text.select(range.start, range.end);
         } else if (is_drag && pressed || !is_drag && response.clicked()) && !extends {
-            text.set_cursor(place);
+            let is_block = style.block.is_some();
+            text.set_cursor(if is_block {
+                text.at_column(line, column)
+            } else {
+                place
+            });
         } else if is_drag && down && (response.dragged() || pressed) && text.cursor() != place {
             text.extend_to(place);
             self.reveal();
@@ -377,6 +452,29 @@ impl View {
             let rect = Rect::from_min_max(page.place(line, from), bottom);
             page.painter
                 .rect_stroke(rect, 2.0, stroke, StrokeKind::Inside);
+        }
+    }
+
+    /// The cursor on a character. An input method would only be in the way of commands, so there is none.
+    fn block(ui: &Ui, page: &Page<'_>, text: &Text, pos: Pos) {
+        let (column, tab) = (text.column_of(pos), text.tab());
+        let line = text.buffer().line(pos.line);
+        let cell = columns::cells_in(line, tab, column..column + 1).next();
+        // Of a tab, only the first column.
+        let cell = cell.filter(|cell| cell.text != "\t");
+        let size = vec2(
+            page.grid.x(cell.map_or(1, |cell| cell.width)),
+            page.grid.height,
+        );
+        let place = page.place(pos.line, column);
+        let visuals = ui.visuals();
+        let rect = Rect::from_min_size(place, size);
+        page.painter
+            .rect_filled(rect, 0.0, visuals.text_cursor.stroke.color);
+        if let Some(cell) = cell {
+            let color = visuals.text_edit_bg_color();
+            let galley = page.layout(cell.text, color);
+            page.painter.galley(place, galley, color);
         }
     }
 
@@ -452,7 +550,7 @@ impl View {
     }
 
     /// Does what the user types.
-    fn keyboard(&mut self, ui: &Ui, id: Id, text: &mut Text, grid: Grid) {
+    fn keyboard(&mut self, ui: &Ui, id: Id, text: &mut Text, grid: Grid, keys: &mut Keys<'_>) {
         let filter = EventFilter {
             tab: true,
             horizontal_arrows: true,
@@ -473,7 +571,7 @@ impl View {
                 Event::Paste(pasted) => text.insert(&pasted.replace("\r\n", "\n")),
                 // The key Enter comes as a key.
                 Event::Text(typed) if !matches!(typed.as_str(), "" | "\n" | "\r") => {
-                    text.type_text(&typed);
+                    keys.type_text(ui, text, &typed);
                 }
                 Event::Key {
                     key,
@@ -481,38 +579,44 @@ impl View {
                     modifiers,
                     ..
                 } => {
-                    if let Key::PageUp | Key::PageDown = key {
-                        self.turn_page(text, grid, key == Key::PageUp);
+                    let step = if keys.block(text).is_some() {
+                        vim::page_step(key, modifiers, page)
+                    } else if let Key::PageUp | Key::PageDown = key {
+                        keys::step(key, modifiers, page)
+                    } else {
+                        None
+                    };
+                    if let Some(step) = step {
+                        self.turn_page(text, grid, step);
                     }
-                    keys::press(text, key, modifiers, page);
+                    keys.press(ui, text, key, modifiers, page);
                 }
-                Event::Ime(event) => self.compose(text, event),
+                Event::Ime(event) => self.compose(ui, text, event, keys),
                 _ => {}
             }
         }
     }
 
     /// Scrolls by as many lines as the cursor is about to move.
-    fn turn_page(&mut self, text: &Text, grid: Grid, is_up: bool) {
-        let lines = grid.y(self.page(grid).saturating_sub(1).max(1));
-        let bottom = grid.y(text.buffer().lines().len()) - self.size.y;
-        let y = if is_up {
-            self.offset.y - lines
-        } else {
-            self.offset.y + lines
+    fn turn_page(&mut self, text: &Text, grid: Grid, step: Step) {
+        let y = match step {
+            Step::Up(lines) => self.offset.y - grid.y(lines),
+            Step::Down(lines) => self.offset.y + grid.y(lines),
+            _ => return,
         };
+        let bottom = grid.y(text.buffer().lines().len()) - self.size.y;
         self.offset.y = y.min(bottom).max(0.0);
         self.is_moved = true;
     }
 
     /// Follows an input method, as for Japanese.
-    fn compose(&mut self, text: &mut Text, event: ImeEvent) {
+    fn compose(&mut self, ui: &Ui, text: &mut Text, event: ImeEvent, keys: &mut Keys<'_>) {
         match event {
             ImeEvent::Preedit { text: composed, .. } => self.composed = composed,
             ImeEvent::Commit(typed) => {
                 self.composed.clear();
                 if !matches!(typed.as_str(), "" | "\n" | "\r") {
-                    text.type_text(&typed);
+                    keys.type_text(ui, text, &typed);
                 }
             }
             ImeEvent::DeleteSurrounding {

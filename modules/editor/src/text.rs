@@ -115,6 +115,11 @@ impl Text {
         self.cursor
     }
 
+    /// The other end of the selection. The same as the cursor if there is none.
+    pub(crate) fn anchor(&self) -> Pos {
+        self.anchor
+    }
+
     /// The column of a place on the screen.
     pub(crate) fn column_of(&self, pos: Pos) -> usize {
         columns::column_of(self.buffer.line(pos.line), pos.byte, self.tab())
@@ -411,15 +416,18 @@ impl Text {
         ));
     }
 
-    /// Takes back the last step. Returns whether there was one.
-    pub(crate) fn undo(&mut self) -> bool {
-        let range = self.buffer.undo();
-        range.map(|range| self.set_cursor(range.end)).is_some()
+    /// Takes back the last step, and puts the cursor behind what is there again. Returns where that begins. `None` if there
+    /// is nothing to take back.
+    pub(crate) fn undo(&mut self) -> Option<Pos> {
+        let Range { start, end } = self.buffer.undo()?;
+        self.set_cursor(end);
+        Some(start)
     }
 
-    pub(crate) fn redo(&mut self) -> bool {
-        let range = self.buffer.redo();
-        range.map(|range| self.set_cursor(range.end)).is_some()
+    pub(crate) fn redo(&mut self) -> Option<Pos> {
+        let Range { start, end } = self.buffer.redo()?;
+        self.set_cursor(end);
+        Some(start)
     }
 
     /// Takes over another version of the whole text, which can be taken back. The cursor stays in its line.
