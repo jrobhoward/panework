@@ -1230,6 +1230,27 @@ While the program runs, nothing is different: each module still has its own copy
 cross the boundary. In one workspace, a feature that one module turns on is compiled into the SDK for all, such as
 `markdown` for `trend`. That made the bundles of the eight up to 17 KB larger.
 
+### A cleaner SDK
+**State:** started on 2027-01-01, in the branch `sdk-cleanup`.
+
+Modules build requests and read answers as bytes, and each does it a little differently. This changes before others write
+modules. **In the contract:** nothing changes, neither `abi` nor the bytes of any service. Modules that were built before
+work with the new ones and with the shell, in both directions. Their source has to be adapted.
+
+- [x] `DynModule` goes away. `UiModule` no longer asks for `Default`, only `export_module!` does.
+- [ ] `Host` stays on the UI thread, which the compiler checks. Other threads get a `Waker`, which can do one thing: wake
+      the module.
+- [ ] A new crate, `pw-service`, describes a method of a service with the types of its request and its answer. It does not
+      know egui, so that the crates in `libs/` can use it. The SDK passes it on to modules.
+- [ ] Modules call services with these types. The ID of a request knows what kind of answer comes, also for dialogs and
+      tasks.
+- [ ] Modules answer with these types, in one place for answers at once and later.
+- [ ] `notes` and `search` share the description of `notes.store`. Today each has its own.
+- [ ] Large answers are still encoded and read on other threads, as `source` and `table` do.
+
+**Gate:** no module handles the bytes of a service itself. All tests pass, also with the modules from before. Frames take
+no longer than before.
+
 ### Phase 21: what every program has
 **State:** the tasks are done, since 2027-01-01. Nobody has gone through the gate at a desk yet. `docs/LINUX.md` has the
 steps, from 85 on. macOS and Windows were not tried. `docs/CONVENTIONS.md` has the menus and rules, and where they come

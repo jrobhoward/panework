@@ -110,7 +110,10 @@ impl<M: UiModule> Harness<M> {
     ///
     /// Panics if the shell would not accept the manifest.
     #[must_use]
-    pub fn new(manifest: &str) -> Self {
+    pub fn new(manifest: &str) -> Self
+    where
+        M: Default,
+    {
         Self::with_module(M::default(), manifest)
     }
 

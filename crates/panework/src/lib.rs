@@ -80,8 +80,9 @@ pub use wgpu_31 as wgpu;
 
 /// A module that draws panels.
 ///
-/// One value is created when the shell attaches the module. All methods run on the shell's UI thread.
-pub trait UiModule: Default + 'static {
+/// One value is created with [`Default`] when the shell attaches the module, so [`export_module!`] needs that too. All
+/// methods run on the shell's UI thread.
+pub trait UiModule: 'static {
     /// Draws one frame of a panel, or of a page with settings or properties. The module's manifest has the IDs of all.
     ///
     /// The shell shows settings pages in its window with options. There is no OK or Cancel for them: use a change at

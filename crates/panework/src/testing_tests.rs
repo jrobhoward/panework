@@ -448,3 +448,18 @@ fn pass____nothing_happens____draws_nothing() {
     test.panel("test.main").close();
     assert_eq!(test.panel("test.main").frames(), before + 1);
 }
+
+#[test]
+fn with_module____module_without_default____runs() {
+    struct Labelled(String);
+
+    impl UiModule for Labelled {
+        fn ui(&mut self, _panel_id: &str, ui: &mut Ui, _host: &Host) {
+            ui.label(&self.0);
+        }
+    }
+
+    let mut test = Harness::with_module(Labelled("from the test".to_owned()), MANIFEST);
+
+    assert!(test.panel("test.main").shows("from the test"));
+}
