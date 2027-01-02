@@ -98,6 +98,10 @@ impl Text {
         self.last = Last::Other;
     }
 
+    pub(crate) fn set_unsaved(&mut self) {
+        self.buffer.set_unsaved();
+    }
+
     /// Columns of a tab.
     pub(crate) fn tab(&self) -> usize {
         self.indent.width.max(1)
@@ -416,6 +420,14 @@ impl Text {
     pub(crate) fn redo(&mut self) -> bool {
         let range = self.buffer.redo();
         range.map(|range| self.set_cursor(range.end)).is_some()
+    }
+
+    /// Takes over another version of the whole text, which can be taken back. The cursor stays in its line.
+    pub(crate) fn reload(&mut self, text: &str) {
+        let (cursor, column) = (self.cursor, self.column_of(self.cursor));
+        self.replace(Pos::START..self.buffer.end(), text);
+        self.set_cursor(self.at_column(cursor.line, column));
+        self.set_saved();
     }
 }
 

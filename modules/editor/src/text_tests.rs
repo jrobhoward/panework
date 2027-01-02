@@ -210,3 +210,17 @@ fn delete_around____more_than_there_is____stays_in_the_line() {
     assert_eq!(text.buffer().text(), "x\na\ny");
     assert_eq!(text.cursor(), Pos::new(1, 1));
 }
+
+#[test]
+fn reload____other_text____keeps_the_line_and_can_be_taken_back() {
+    let mut text = text("a\nbc|d\ne");
+    text.type_text("x");
+
+    text.reload("new\na\nbcd\n");
+    assert_eq!(marked(&text), "new\na|\nbcd\n");
+    assert!(!text.buffer().is_modified());
+    text.undo();
+
+    assert_eq!(text.buffer().text(), "a\nbcxd\ne");
+    assert!(text.buffer().is_modified());
+}

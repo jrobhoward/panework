@@ -12,6 +12,7 @@ mod file;
 mod keys;
 mod text;
 mod view;
+mod watch;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::buffer::Pos;
 use crate::document::Document;
 use crate::text::Indent;
+use crate::watch::{Files, Watch};
 
 /// The panel, which has a copy for each text.
 const PANEL: &str = "editor.text";
@@ -50,6 +52,10 @@ struct Editor {
     saving: Vec<(RequestId<Option<PathBuf>>, String)>,
     /// The panels for which the user is asked whether to replace what another program wrote.
     replacing: Vec<(RequestId<Option<usize>>, String)>,
+    /// Looks at the files, once there are some.
+    watch: Option<Watch>,
+    /// What it was told last.
+    watched: Files,
 }
 
 /// What is kept until the shell runs again. Texts that were never saved are left out.
@@ -129,6 +135,22 @@ impl UiModule for Editor {
             Ok(None) => {}
             Ok(Some(path)) => self.save_or_tell(&panel_id, &path, host),
             Err(error) => tell("The text was not saved", &format!("{error}."), host),
+        }
+        self.announce(host);
+    }
+
+    /// Another program has changed a file.
+    fn woken(&mut self, host: &Host) {
+        for document in self.documents.values_mut() {
+            if document.look()
+                && let Some(path) = document.path()
+            {
+                // Without that, the new text is there all the same.
+                let _ = host.set_status(&format!(
+                    "{} has changed, and was read again",
+                    path.display()
+                ));
+            }
         }
         self.announce(host);
     }
@@ -305,8 +327,19 @@ impl Editor {
         titles.collect()
     }
 
-    /// Tells the shell what the tabs are called, which ones have changes, and what they can do.
+    /// Tells the shell what the tabs are called, which ones have changes, and what they can do. Also sees to it that the
+    /// right files are watched.
     fn announce(&mut self, host: &Host) {
+        let watched = self.documents.values().filter_map(Document::watched);
+        let watched: Files = watched.collect();
+        if watched != self.watched {
+            let waker = host.waker();
+            let watch = self
+                .watch
+                .get_or_insert_with(|| Watch::new(move || waker.wake()));
+            watch.set_files(watched.clone());
+            self.watched = watched;
+        }
         for (panel_id, title) in self.titles() {
             let Some(document) = self.documents.get(&panel_id) else {
                 continue;

@@ -33,6 +33,22 @@ struct Open {
     format: Format,
     /// How the file was when it was read or written. `None` if there was none.
     stamp: Option<Stamp>,
+    /// How it was when it was looked at last. The same, unless there is a [`Notice`].
+    seen: Option<Stamp>,
+    notice: Option<Notice>,
+}
+
+/// What another program did to the file, while the text here has changes.
+#[derive(Debug, PartialEq, Eq)]
+enum Notice {
+    Changed,
+    /// Why the changed file could not be read.
+    Unreadable(String),
+    /// The file is not there any more.
+    Gone {
+        /// The version of the text if all of it was in the file. That can come back.
+        saved: Option<u64>,
+    },
 }
 
 impl Open {
@@ -46,6 +62,8 @@ impl Open {
             view,
             format: loaded.format,
             stamp: Some(loaded.stamp),
+            seen: Some(loaded.stamp),
+            notice: None,
         })
     }
 }
@@ -58,6 +76,8 @@ impl Document {
             view: View::default(),
             format: Format::default(),
             stamp: None,
+            seen: None,
+            notice: None,
         };
         Self {
             path: None,
@@ -124,6 +144,68 @@ impl Document {
         now.is_some() && known.is_some() && now != known
     }
 
+    /// The file, and how it was when it was looked at last. `None` if no file was read.
+    pub(crate) fn watched(&self) -> Option<(PathBuf, Option<Stamp>)> {
+        Some((self.path.clone()?, self.open()?.seen))
+    }
+
+    /// Looks whether another program has changed the file. Takes over the new text if there are no changes here.
+    /// Returns whether it did that.
+    pub(crate) fn look(&mut self) -> bool {
+        let Some(path) = self.path.clone() else {
+            return false;
+        };
+        let now = Stamp::of(&path);
+        let Some(open) = self.open_mut().filter(|open| open.seen != now) else {
+            return false;
+        };
+        open.seen = now;
+        let buffer = open.text.buffer();
+        if now.is_none() {
+            let saved = (!buffer.is_modified()).then_some(buffer.version());
+            open.notice = Some(Notice::Gone { saved });
+            // So that the last copy is not lost when the tab is closed.
+            open.text.set_unsaved();
+            return false;
+        }
+        let was_saved = open.notice
+            == Some(Notice::Gone {
+                saved: Some(buffer.version()),
+            });
+        if buffer.is_modified() && !was_saved {
+            // It can be the same as before, after an unsaved change was taken back elsewhere.
+            open.notice = (now != open.stamp).then_some(Notice::Changed);
+            return false;
+        }
+        self.reload()
+    }
+
+    /// Takes over the text of the file. Returns whether that was possible.
+    fn reload(&mut self) -> bool {
+        let Some(path) = self.path.clone() else {
+            return false;
+        };
+        let Some(open) = self.open_mut() else {
+            return false;
+        };
+        match file::read(&path) {
+            Ok(loaded) => {
+                open.text.reload(&loaded.text);
+                open.view.reveal();
+                open.format = loaded.format;
+                open.stamp = Some(loaded.stamp);
+                open.seen = open.stamp;
+                open.notice = None;
+                true
+            }
+            Err(reason) => {
+                open.notice = Some(Notice::Unreadable(reason));
+                open.text.set_unsaved();
+                false
+            }
+        }
+    }
+
     /// Takes the keyboard when it is drawn next.
     pub(crate) fn focus(&mut self) {
         if let Some(open) = self.open_mut() {
@@ -146,6 +228,8 @@ impl Document {
         let open = open.ok_or("the file was not read, so there is nothing to save")?;
         let text = open.text.buffer().text();
         open.stamp = Some(file::write(path, &text, open.format)?);
+        open.seen = open.stamp;
+        open.notice = None;
         open.text.set_saved();
         self.path = Some(path.to_owned());
         Ok(())
@@ -158,6 +242,10 @@ impl Document {
                 Ok(loaded) => Content::Open(Open::new(loaded, *cursor, indent)),
                 Err(reason) => Content::Failed(reason, *cursor),
             };
+        }
+        let notice = self.open().and_then(|open| open.notice.as_ref());
+        if notice.is_some_and(|notice| show_notice(ui, notice)) {
+            self.reload();
         }
         match &mut self.content {
             Content::Open(open) => {
@@ -177,6 +265,28 @@ impl Document {
             Content::Waiting(_) => {}
         }
     }
+}
+
+/// The line above the text. Returns whether the user wants to have the text of the file.
+fn show_notice(ui: &mut Ui, notice: &Notice) -> bool {
+    let panel = Panel::top("notice").show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            let text = match notice {
+                Notice::Changed => "Another program has changed this file. Saving asks what to do.",
+                Notice::Unreadable(reason) => &format!(
+                    "Another program has changed this file, but it can't be read: {reason}."
+                ),
+                Notice::Gone { .. } => "This file is not there any more. Saving writes it again.",
+            };
+            ui.label(text);
+            *notice == Notice::Changed
+                && ui
+                    .button("Show the new text")
+                    .on_hover_text("Edit/Undo brings back yours.")
+                    .clicked()
+        })
+    });
+    panel.inner.inner
 }
 
 /// The line below the text: where the cursor is, and which file this is.

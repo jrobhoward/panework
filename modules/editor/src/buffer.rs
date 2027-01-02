@@ -184,6 +184,11 @@ impl Buffer {
         self.saved = Some(self.done.len());
     }
 
+    /// Notes that what was saved is another text now.
+    pub(crate) fn set_unsaved(&mut self) {
+        self.saved = None;
+    }
+
     pub(crate) fn is_modified(&self) -> bool {
         self.saved != Some(self.done.len())
     }

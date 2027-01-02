@@ -191,6 +191,102 @@ fn save____another_program_wrote_the_file____asks_first(
     assert_eq!(test.panel(FIRST).is_modified(), expected != "xone");
 }
 
+/// Replaces a file at once, as other programs do. The time of the last change could be the same as before, so the text has to
+/// have another length.
+fn replace(path: &Path, text: &str) {
+    let other = path.with_extension("new");
+    fs::write(&other, text).unwrap();
+    fs::rename(&other, path).unwrap();
+}
+
+#[test]
+fn another_program____changes_the_file____shows_the_new_text() {
+    let (_dir, path) = file("a.txt", "one\ntwo");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST).press_key(Key::ArrowDown, Modifiers::NONE);
+
+    replace(&path, "one\nother");
+    test.wait_until(|test| test.panel(FIRST).shows("other"));
+
+    let mut panel = test.panel(FIRST);
+    assert!(!panel.is_modified() && panel.shows("Line 2, column 1"));
+    assert!(test.status().unwrap().contains("was read again"));
+    panel = test.panel(FIRST);
+    panel.type_text("x");
+    panel.save().unwrap();
+    assert!(test.dialog().is_none());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "one\nxother");
+}
+
+#[test]
+fn another_program____changes_a_file_with_changes____lets_the_user_choose() {
+    let (_dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST).type_text("x");
+
+    replace(&path, "other");
+    let notice = "Another program has changed this file.";
+    test.wait_until(|test| test.panel(FIRST).shows(notice));
+    let mut panel = test.panel(FIRST);
+    assert!(panel.shows("xone") && panel.is_modified());
+    panel.click("Show the new text");
+
+    assert!(panel.shows("other") && !panel.is_modified() && !panel.shows(notice));
+    panel.standard_command(StandardCommand::Undo);
+    assert!(panel.shows("xone") && panel.is_modified());
+}
+
+#[test]
+fn another_program____deletes_the_file____text_can_be_saved_again() {
+    let (_dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST);
+
+    fs::remove_file(&path).unwrap();
+    test.wait_until(|test| test.panel(FIRST).shows("not there any more"));
+    let mut panel = test.panel(FIRST);
+    assert!(panel.is_modified());
+    panel.save().unwrap();
+
+    assert!(!panel.is_modified() && !panel.shows("not there any more"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "one");
+}
+
+#[test]
+fn another_program____deletes_the_file_and_writes_it_again____shows_the_new_text() {
+    let (_dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST);
+
+    fs::remove_file(&path).unwrap();
+    test.wait_until(|test| test.panel(FIRST).is_modified());
+    fs::write(path.with_extension("new"), "other").unwrap();
+    fs::rename(path.with_extension("new"), &path).unwrap();
+    test.wait_until(|test| test.panel(FIRST).shows("other"));
+
+    assert!(!test.panel(FIRST).is_modified());
+}
+
+#[test]
+fn another_program____writes_something_that_is_no_text____keeps_the_text() {
+    let (_dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+    test.panel(FIRST);
+    let other = path.with_extension("new");
+    fs::write(&other, [0, 1, 2, 3, 4]).unwrap();
+
+    fs::rename(&other, &path).unwrap();
+    test.wait_until(|test| test.panel(FIRST).shows("can't be read"));
+
+    let panel = test.panel(FIRST);
+    assert!(panel.shows("one") && panel.is_modified());
+}
+
 #[test]
 fn save_as____not_possible____says_why() {
     let mut test = harness();

@@ -10,7 +10,8 @@ Shows text files with line numbers, and edits them. Each file has a tab of its o
   tab.
 - `File/Save as…`, or `Ctrl+Shift+S`, saves it in another file. The tab belongs to that one then.
 
-If another program has changed the file meanwhile, the program asks before it replaces that.
+If another program changes the file, the tab shows the new text. If there are changes that are not saved, a line above the
+text says so, and the program asks before it replaces the file.
 
 The files that were open are there again when the program starts, each with its cursor.
 

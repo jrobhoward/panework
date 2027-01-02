@@ -48,6 +48,8 @@
 - `editor` opens only files in UTF-8, and none of more than 64 MiB. It does not wrap long lines. It reads and writes files
   while the shell waits, which holds up the window on a slow network drive. Changes that are not saved are lost if the
   program crashes.
+- `editor` looks once a second whether another program has changed a file, by its size and time. A change that leaves both
+  as they were is not noticed.
 - `editor` tells a screen reader only that there is a text, not what is in it.
 - `notes` writes a text file while the shell waits. On a slow network drive, that holds up the window.
 - Any module can run any command of another one, and read what a service returns. A service learns the ID of the module
