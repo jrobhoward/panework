@@ -6,7 +6,9 @@ use egui::{
 };
 use pw_host::Catalogue;
 
-use crate::menu::{ABOUT, Action, MANAGE_LAYOUTS, MINIMIZE, OPTIONS, RESET_LAYOUT, VIEW};
+use crate::menu::{
+    ABOUT, Action, CLOSE, EXIT, MANAGE_LAYOUTS, MINIMIZE, OPTIONS, RESET_LAYOUT, VIEW,
+};
 use crate::options;
 use crate::properties;
 use crate::shortcuts::Shortcuts;
@@ -99,10 +101,12 @@ impl CommandSearch {
         }
         add(manage, VIEW.to_owned(), Action::ManageLayouts);
         for ([menu, title], action) in [
+            (CLOSE, Action::CloseTab),
             (MINIMIZE, Action::Minimize),
             (RESET_LAYOUT, Action::ResetLayout),
             (OPTIONS, Action::ShowOptions),
             (ABOUT, Action::ShowAbout),
+            (EXIT, Action::Exit),
         ] {
             add(title, menu.to_owned(), action);
         }

@@ -29,8 +29,8 @@ Entries in this order. A line in the menu separates the groups. "Module" means t
 | | Open… | Ctrl+O | Missing. Comes with the text editor |
 | | Save | Ctrl+S | Yes |
 | | Save as… | Ctrl+Shift+S | Module, as `File/Save note as text file…` |
-| | Close | Ctrl+F4 | Missing. Only the X of a tab |
-| | Exit, on macOS Quit | Ctrl+Q | Missing. Only the X of the window |
+| | Close | Ctrl+F4 | Yes |
+| | Exit, on macOS Quit | Ctrl+Q | Yes |
 | Edit | Undo, Redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Yes |
 | | Cut, Copy, Paste, Select all | Ctrl+X, C, V, A | Only the keys work |
 | | Find | Ctrl+F | Yes |
@@ -52,7 +52,7 @@ Modules can add menus of their own between Tools and Help, such as `Cluster`.
 **Where the guides disagree:**
 
 - **Ctrl+W** closes a document in GNOME and KDE. Text fields of egui delete the word before the cursor with it, so a slip
-  would close a tab. Ctrl+F4 has no such conflict. On macOS, Cmd+W is free for it.
+  would close a tab. Ctrl+F4 has no such conflict. On macOS, it is Cmd+W.
 - **Options** is the name on Windows, under Tools. GNOME 2 has Preferences under Edit, KDE a menu Settings, and macOS
   Settings in the menu of the program. panework stays with `Tools/Options…`.
 - **The menu of the program on macOS** has About, Settings and Quit. The shell draws its menu bar in the window on all

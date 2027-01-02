@@ -38,6 +38,9 @@ fn split_height() -> f32 {
     MENU_BAR + (600.0 - MENU_BAR - status_bar::HEIGHT) * ABOVE_BOTTOM
 }
 
+/// Entries in the menus that every program has.
+#[path = "shell_entries_tests.rs"]
+mod entries_tests;
 /// Layouts with names.
 #[path = "shell_layouts_tests.rs"]
 mod layouts_tests;

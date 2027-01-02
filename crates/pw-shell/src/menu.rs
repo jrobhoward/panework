@@ -10,6 +10,17 @@ use crate::standard::Standard;
 
 /// The menu that lists all panels that exist once, along with what modules add to it.
 pub(crate) const VIEW: &str = "View";
+/// The item that closes the tab that is used, and its menu.
+pub(crate) const CLOSE: [&str; 2] = ["File", "Close"];
+/// The item that ends the program, and its menu.
+pub(crate) const EXIT: [&str; 2] = [
+    "File",
+    if cfg!(target_os = "macos") {
+        "Quit"
+    } else {
+        "Exit"
+    },
+];
 /// The item for the window with options, and its menu.
 pub(crate) const OPTIONS: [&str; 2] = ["Tools", "Options…"];
 /// The item that puts the current panel into the strip, and its menu.
@@ -39,6 +50,10 @@ pub(crate) enum Action {
     FindCommand,
     /// Opens the window with options.
     ShowOptions,
+    /// Closes the tab that the user works in.
+    CloseTab,
+    /// Ends the program.
+    Exit,
     /// Puts the panel that the user works in into the strip.
     Minimize,
     /// Puts all panels to where they are in a saved layout, by its name.
@@ -119,6 +134,7 @@ impl Menus {
         for standard in Standard::ALL {
             insert(&mut items, &standard.path(), Action::Standard(standard));
         }
+        insert(&mut items, &CLOSE, Action::CloseTab);
         insert(&mut items, &["Help", "Find command…"], Action::FindCommand);
         for menu in ["File", "Edit", "Help"] {
             separate(&mut items, menu);
@@ -145,6 +161,7 @@ impl Menus {
             (OPTIONS, Action::ShowOptions),
             (MINIMIZE, Action::Minimize),
             (ABOUT, Action::ShowAbout),
+            (EXIT, Action::Exit),
         ] {
             let [menu, _] = path;
             separate(&mut items, menu);

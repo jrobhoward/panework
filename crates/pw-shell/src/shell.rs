@@ -489,10 +489,9 @@ impl Shell {
         let problems = self.problems(ui.ctx());
         let bar = egui::Panel::top("menu bar");
         let current = self.current();
-        let offered = self.offered(current.as_deref());
-        let in_tab = self.is_in_tab(current.as_deref());
+        let possible = self.possible(current.as_deref());
         let catalogue = &self.panels.catalogue;
-        let can_run = |action: &Action| can_run(catalogue, &offered, in_tab, action);
+        let can_run = |action: &Action| possible.can_run(catalogue, action);
         let menus = bar.show(ui, |ui| {
             self.menus.show(ui, &problems, &self.shortcuts, &can_run)
         });
@@ -591,6 +590,15 @@ impl Shell {
         ctx.request_repaint();
     }
 
+    /// What can be done now. `current` is the panel that the user works in.
+    fn possible(&self, current: Option<&str>) -> Possible {
+        Possible {
+            offered: self.offered(current),
+            in_tab: self.is_in_tab(current),
+            can_close: self.used_tab().is_some(),
+        }
+    }
+
     /// The standard commands that a panel can do at the moment.
     fn offered(&self, panel_id: Option<&str>) -> Vec<Standard> {
         let Some(panel_id) = panel_id else {
@@ -628,6 +636,15 @@ impl Shell {
         panel_id.is_some_and(|panel_id| self.dock.find_tab_from(|id| id == panel_id).is_some())
     }
 
+    /// The tab that the user has clicked or gone to last, by the ID of its panel. Its panel may not have the keyboard.
+    /// After the start there is none yet, unless only one can be seen.
+    fn used_tab(&self) -> Option<&String> {
+        let mut leaves = self.dock.iter_leaves().map(|(place, _)| place);
+        let only = leaves.next().filter(|_| leaves.next().is_none());
+        let leaf = self.dock.leaf(self.dock.focused_leaf().or(only)?).ok()?;
+        leaf.tabs().get(leaf.active.0)
+    }
+
     /// Does what the user wants. Standard commands are for the panel `current`, and so is minimizing.
     fn run(&mut self, ctx: &Context, action: &Action, current: Option<&str>) {
         let catalogue = &self.panels.catalogue;
@@ -649,6 +666,15 @@ impl Shell {
                 self.options.open();
                 ctx.request_repaint();
             }
+            Action::CloseTab => {
+                // Someone who uses the window with options does not think of a tab.
+                let in_options = self.options.has_focus() || self.options.is_page_focused(ctx);
+                if let Some(panel_id) = self.used_tab().filter(|_| !in_options) {
+                    self.close_tabs(ctx, vec![panel_id.clone()]);
+                }
+            }
+            // As with the button of the window, the question about changes comes in the next frame.
+            Action::Exit => ctx.send_viewport_cmd(ViewportCommand::Close),
             Action::Minimize => {
                 if let Some(panel_id) = current {
                     self.minimize(ctx, panel_id);
@@ -659,10 +685,8 @@ impl Shell {
             Action::ResetLayout => self.reset_layout(ctx),
             Action::ShowAbout => self.about = Some(About::new(ctx, &self.program)),
             Action::FindCommand => {
-                let current = self.current();
-                let offered = self.offered(current.as_deref());
-                let in_tab = self.is_in_tab(current.as_deref());
-                let can_run = |action: &Action| can_run(catalogue, &offered, in_tab, action);
+                let possible = self.possible(self.current().as_deref());
+                let can_run = |action: &Action| possible.can_run(catalogue, action);
                 let layouts = self.layouts.names();
                 let search = CommandSearch::new(ctx, catalogue, layouts, &self.shortcuts, &can_run);
                 self.search = Some(search);
@@ -724,7 +748,7 @@ impl Shell {
         }
         let commands = Commands {
             shortcuts: &self.shortcuts,
-            can_run: &|action| can_run(catalogue, &[], false, action),
+            can_run: &|action| Possible::default().can_run(catalogue, action),
         };
         let Some(output) = menu.show(ctx, &commands) else {
             return MenuOutput::default();
@@ -811,7 +835,11 @@ impl Shell {
     fn finish_tabs(&mut self) {
         for panel_id in mem::take(&mut self.closing) {
             if let Some(path) = self.dock.find_tab(&panel_id) {
+                let was_used = self.used_tab() == Some(&panel_id);
                 self.dock.remove_tab(path);
+                if was_used {
+                    self.return_to = self.next_tab(path.node_path());
+                }
             }
             self.strip.retain(&mut |id| *id != panel_id);
             if !self.panels.is_copy(&panel_id) {
@@ -831,6 +859,16 @@ impl Shell {
             self.panels.catalogue.close_panel(&panel_id);
             self.panels.created.remove(&panel_id);
         }
+    }
+
+    /// The tab to go on with after one was closed in `place`: the one that shows there now, or else the first that can be
+    /// seen.
+    fn next_tab(&self, place: NodePath) -> Option<String> {
+        let here = self.dock.leaf(place).ok();
+        let mut leaves = here
+            .into_iter()
+            .chain(self.dock.iter_leaves().map(|(_, leaf)| leaf));
+        leaves.find_map(|leaf| leaf.tabs().get(leaf.active.0).cloned())
     }
 
     /// Call it before every frame, and also when nothing is drawn because the window can't be seen.
@@ -1398,21 +1436,35 @@ enum Stop {
     Shell,
 }
 
-/// Whether an action is possible now. `offered` are the standard commands of the panel that the user works in.
-fn can_run(catalogue: &Catalogue, offered: &[Standard], in_tab: bool, action: &Action) -> bool {
-    match action {
-        Action::RunCommand(command_id) => catalogue.can_run_command(command_id),
-        Action::Standard(standard) => offered.contains(standard),
-        Action::Minimize => in_tab,
-        Action::ShowPanel(_)
-        | Action::OpenMenus
-        | Action::OpenSelectionMenu
-        | Action::FindCommand
-        | Action::ShowOptions
-        | Action::UseLayout(_)
-        | Action::ManageLayouts
-        | Action::ResetLayout
-        | Action::ShowAbout => true,
+/// What can be done at the moment, apart from commands of modules.
+#[derive(Debug, Default)]
+struct Possible {
+    /// The standard commands of the panel that the user works in.
+    offered: Vec<Standard>,
+    /// Whether that panel has a tab.
+    in_tab: bool,
+    /// Whether there is a tab to close.
+    can_close: bool,
+}
+
+impl Possible {
+    fn can_run(&self, catalogue: &Catalogue, action: &Action) -> bool {
+        match action {
+            Action::RunCommand(command_id) => catalogue.can_run_command(command_id),
+            Action::Standard(standard) => self.offered.contains(standard),
+            Action::Minimize => self.in_tab,
+            Action::CloseTab => self.can_close,
+            Action::ShowPanel(_)
+            | Action::OpenMenus
+            | Action::OpenSelectionMenu
+            | Action::FindCommand
+            | Action::ShowOptions
+            | Action::UseLayout(_)
+            | Action::ManageLayouts
+            | Action::ResetLayout
+            | Action::ShowAbout
+            | Action::Exit => true,
+        }
     }
 }
 

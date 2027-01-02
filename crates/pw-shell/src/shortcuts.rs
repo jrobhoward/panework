@@ -19,18 +19,31 @@ const TEXT_KEYS: [Key; 10] = [
     Key::Z,
 ];
 
-/// Opens the menus, or closes them.
-const MENUS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F10);
-/// Open the menu for what is selected, or close it. No manifest can name the second key.
-const SELECTION_MENU: [KeyboardShortcut; 2] = [
-    KeyboardShortcut::new(Modifiers::SHIFT, Key::F10),
-    KeyboardShortcut::new(Modifiers::NONE, Key::Menu),
-];
 /// Finds a command by its name.
 const FIND_COMMAND: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P);
-/// Opens the options. No module can want these keys, since a manifest can't name the comma.
-const OPTIONS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
+
+/// The keys of the shell's own commands. A menu shows the first ones of a command. [`reserved`] has those that a manifest
+/// could name too.
+fn own() -> [(KeyboardShortcut, Action); 7] {
+    let keys = KeyboardShortcut::new;
+    // Elsewhere, text fields delete a word with Ctrl+W, so a slip would close a tab.
+    let close = if cfg!(target_os = "macos") {
+        Key::W
+    } else {
+        Key::F4
+    };
+    [
+        // Opens the menus, or closes them.
+        (keys(Modifiers::NONE, Key::F10), Action::OpenMenus),
+        (keys(Modifiers::SHIFT, Key::F10), Action::OpenSelectionMenu),
+        (keys(Modifiers::NONE, Key::Menu), Action::OpenSelectionMenu),
+        (FIND_COMMAND, Action::FindCommand),
+        (keys(Modifiers::COMMAND, Key::Comma), Action::ShowOptions),
+        (keys(Modifiers::COMMAND, close), Action::CloseTab),
+        (keys(Modifiers::COMMAND, Key::Q), Action::Exit),
+    ]
+}
 
 /// The shortcuts of commands, built once from the manifests.
 #[derive(Debug, Default)]
@@ -125,14 +138,9 @@ impl Shortcuts {
                 return false;
             }
             let mut entries = self.entries.iter();
-            let action = if is_pressed(&MENUS) {
-                Action::OpenMenus
-            } else if SELECTION_MENU.iter().any(is_pressed) {
-                Action::OpenSelectionMenu
-            } else if is_pressed(&FIND_COMMAND) {
-                Action::FindCommand
-            } else if is_pressed(&OPTIONS) {
-                Action::ShowOptions
+            let mut own = own().into_iter();
+            let action = if let Some((_, action)) = own.find(|(keys, _)| is_pressed(keys)) {
+                action
             } else if let Some(entry) = entries.find(|entry| is_pressed(&entry.keys)) {
                 Action::RunCommand(entry.command.id.clone())
             } else {
@@ -151,23 +159,12 @@ impl Shortcuts {
         let keys = match action {
             Action::RunCommand(command_id) => {
                 let mut entries = self.entries.iter();
-                &entries.find(|entry| entry.command.id == *command_id)?.keys
+                entries.find(|entry| entry.command.id == *command_id)?.keys
             }
-            Action::Standard(standard) => standard.keys().first()?,
-            Action::OpenMenus => &MENUS,
-            Action::OpenSelectionMenu => SELECTION_MENU.first()?,
-            Action::FindCommand => &FIND_COMMAND,
-            Action::ShowOptions => &OPTIONS,
-            Action::ShowPanel(_)
-            | Action::Minimize
-            | Action::UseLayout(_)
-            | Action::ManageLayouts
-            | Action::ResetLayout
-            | Action::ShowAbout => {
-                return None;
-            }
+            Action::Standard(standard) => *standard.keys().first()?,
+            _ => own().into_iter().find(|(_, one)| one == action)?.0,
         };
-        Some(ctx.format_shortcut(keys))
+        Some(ctx.format_shortcut(&keys))
     }
 
     /// The commands that did not get their shortcut, and why.
@@ -206,8 +203,9 @@ fn reserved(keys: KeyboardShortcut) -> Option<Reason> {
     } = keys;
     match (modifiers.command, logical_key) {
         (true, key) if TEXT_KEYS.contains(&key) => Some(Reason::Text),
-        // Quits on macOS, without asking the shell. With 0, egui resets the size of everything.
-        (true, Key::Q | Key::Num0) | (false, Key::F6 | Key::F10) => Some(Reason::Shell),
+        // With 0, egui resets the size of everything. The others are the same on all systems, so that a module does not
+        // lose its shortcut on one of them.
+        (true, Key::F4 | Key::Q | Key::Num0) | (false, Key::F6 | Key::F10) => Some(Reason::Shell),
         _ if keys == FIND_COMMAND => Some(Reason::Shell),
         _ => {
             let mut standard = Standard::ALL.into_iter();

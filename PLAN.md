@@ -185,7 +185,7 @@ Rules:
   and `Shift+`. Anything else makes the manifest invalid. Alt is left out, since AltGr types characters on many
   keyboards, and is Ctrl and Alt on Windows.
 - Some shortcuts can't be had. Text fields need the letters A, C, H, K, U, V, W, X, Y and Z, with and without Shift. The
-  shell or the system needs `Mod+Q`, `Mod+0`, `Mod+Shift+P`, and `F6` and `F10` with and without Shift. The standard
+  shell or the system needs `Mod+Q`, `Mod+F4`, `Mod+0`, `Mod+Shift+P`, and `F6` and `F10` with and without Shift. The standard
   commands of section 5.6 need `Mod+S` and `Mod+F`. If two commands want the same one, the first keeps it. In all these
   cases the command works without a shortcut, and the Problems menu says why.
 - The shell takes shortcuts out of the input before a panel sees it. While the shell asks whether to save, they do
@@ -1217,11 +1217,12 @@ cross the boundary. In one workspace, a feature that one module turns on is comp
 `markdown` for `trend`. That made the bundles of the eight up to 17 KB larger.
 
 ### Phase 21: what every program has
-**State:** proposed. `docs/CONVENTIONS.md` has the menus and rules, and where they come from.
+**State:** started on 2027-01-01. `docs/CONVENTIONS.md` has the menus and rules, and where they come from.
 
-- [ ] `File/Exit` with `Mod+Q`, called Quit on macOS. It asks about changes like the X of the window does. On macOS,
+- [x] `File/Exit` with `Mod+Q`, called Quit on macOS. It asks about changes like the X of the window does. On macOS,
       winit's own menu probably ends the program without asking, so that has to be tried there.
-- [ ] `File/Close` with Ctrl+F4, for the tab that is used.
+- [x] `File/Close` with Ctrl+F4, or Cmd+W on macOS, for the tab that was clicked or used last. The keyboard goes on in
+      the tab that shows there now.
 - [ ] `Edit` with Cut, Copy, Paste and Select all. A right click in a text field opens a menu with the same entries.
 - [ ] `File/New` as a submenu. `notes` and `trend` move their entries there.
 - [ ] `View` with Larger, Smaller, Normal size and Full screen (F11).

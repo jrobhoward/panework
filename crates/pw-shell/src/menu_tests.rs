@@ -50,9 +50,14 @@ fn new____no_modules____has_the_items_of_the_shell() {
 
     let menus = Menus::new(&catalogue);
 
+    let exit = if cfg!(target_os = "macos") {
+        "Quit"
+    } else {
+        "Exit"
+    };
     assert_eq!(
-        outline(&menus.items),
-        "File[Save -] Edit[Undo Redo Find -] View[Minimize Layouts[Manage layouts…] Reset layout] Tools[Options…] Help[Find command… - About]"
+        outline(&menus.items).replace(exit, "Exit"),
+        "File[Save Close - Exit] Edit[Undo Redo Find -] View[Minimize Layouts[Manage layouts…] Reset layout] Tools[Options…] Help[Find command… - About]"
     );
 }
 
