@@ -6,11 +6,11 @@ use std::{fmt, mem};
 use egui::emath::GuiRounding as _;
 use egui::output::IMEOutput;
 use egui::{
-    Context, CursorIcon, Event, EventFilter, Id, InputState, Mesh, OpenUrl, Pos2, Rect, RichText,
-    Sense, Shape, TextureId, Ui, UiBuilder, Vec2, pos2,
+    Context, CursorIcon, Event, EventFilter, IMEPurpose, Id, InputState, Mesh, OpenUrl, Pos2, Rect,
+    RichText, Sense, Shape, TextureId, Ui, UiBuilder, Vec2, pos2,
 };
 use pw_abi::message::Drag;
-use pw_abi::{FrameIn, FrameOut, ImeArea, UiOutput};
+use pw_abi::{FrameIn, FrameOut, ImeArea, UiOutput, ime_purpose};
 use pw_rules::is_click;
 use tracing::{debug, error, warn};
 
@@ -290,7 +290,7 @@ impl Panel {
             && drawn.redraws == self.module.redraws()
             && remaining.is_none_or(|remaining| remaining > 0.0);
         if reuse {
-            drawn.shown_in = frame_nr;
+            drawn.show_again(frame_nr);
             // This frame of the shell can have used up the request from before.
             if let Some(remaining) = remaining {
                 let remaining = Duration::try_from_secs_f64(remaining);
@@ -447,6 +447,17 @@ impl Panel {
     }
 }
 
+impl Drawn {
+    /// Notes that it is shown in another frame of the shell.
+    fn show_again(&mut self, frame_nr: u64) {
+        self.shown_in = frame_nr;
+        // The module wanted that once. Otherwise nobody could go on typing with an input method.
+        if let Some(ime) = &mut self.ime {
+            ime.should_interrupt_composition = false;
+        }
+    }
+}
+
 /// What a panel asked for in one frame.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Outputs {
@@ -494,10 +505,14 @@ fn ime_output(area: ImeArea, offset: Vec2) -> Option<IMEOutput> {
         rect.is_finite().then_some(rect)
     };
     Some(IMEOutput {
-        purpose: Default::default(),
+        purpose: match area.purpose {
+            ime_purpose::PASSWORD => IMEPurpose::Password,
+            ime_purpose::TERMINAL => IMEPurpose::Terminal,
+            _ => IMEPurpose::Normal,
+        },
         rect: rect(area.rect)?,
         cursor_rect: rect(area.cursor_rect)?,
-        should_interrupt_composition: false,
+        should_interrupt_composition: area.interrupt,
     })
 }
 

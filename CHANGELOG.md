@@ -19,6 +19,9 @@ Notable changes to panework. The format follows
 - Touch screens work in panels, with several fingers. A chart can be zoomed with two. So can it with a touchpad on macOS.
   In tests, `TestPanel::pinch_at` does that.
 - A long touch opens the menu for what is selected, as a right click does.
+- Modules learn the place of a key on the keyboard, whether scrolling begins or ends, and which part of an unfinished text
+  an input method is converting. An input method is told when a field is for a password, with egui 0.38, and gives up its
+  unfinished text when the user clicks elsewhere.
 
 ### Added
 

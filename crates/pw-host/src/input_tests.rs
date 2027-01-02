@@ -1,6 +1,6 @@
 #![allow(non_snake_case)]
 
-use egui::{Key, Rect, pos2};
+use egui::{Key, Rect, pos2, vec2};
 
 use super::*;
 
@@ -139,13 +139,17 @@ fn collect____keys____only_go_to_focused_panel() {
     let mut tracker = InputTracker::default();
     let events = [
         Event::Key {
-            key: Key::Tab,
-            physical_key: None,
+            key: Key::Z,
+            physical_key: Some(Key::Y),
             pressed: true,
             repeat: false,
             modifiers: Modifiers::NONE,
         },
         Event::Text("é".into()),
+        Event::Ime(ImeEvent::Preedit {
+            text: "にほん".into(),
+            active_range_chars: Some(1..3),
+        }),
     ];
 
     let unfocused = collect(&mut tracker, &events, view(true, false));
@@ -156,12 +160,17 @@ fn collect____keys____only_go_to_focused_panel() {
         focused.events,
         [
             UiEvent::Key {
-                key: "Tab".into(),
+                key: "Z".into(),
                 pressed: true,
                 repeat: false,
                 modifiers: 0,
+                physical: Some("Y".into()),
             },
-            UiEvent::Text("é".into())
+            UiEvent::Text("é".into()),
+            UiEvent::ImePreedit {
+                text: "にほん".into(),
+                active: Some([1, 3]),
+            },
         ]
     );
 }
@@ -265,4 +274,41 @@ fn collect____gestures_of_a_touchpad____go_to_the_panel_under_the_pointer() {
 
     assert_eq!(elsewhere.events, []);
     assert_eq!(here.events, [UiEvent::Zoom(1.5), UiEvent::Rotate(0.5)]);
+}
+
+#[test]
+fn collect____fingers_on_a_touchpad____tells_when_they_begin_and_end() {
+    let mut tracker = InputTracker::default();
+    let scroll = |phase, source| Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(1.0, 2.0),
+        phase,
+        source,
+        modifiers: Modifiers::SHIFT,
+    };
+    let scrolled = |phase, source| UiEvent::Scroll {
+        delta: [1.0, 2.0],
+        unit: scroll_unit::POINT,
+        modifiers: modifier::SHIFT,
+        phase,
+        source,
+    };
+
+    let events = [
+        scroll(TouchPhase::Start, MouseWheelSource::Trackpad),
+        scroll(TouchPhase::End, MouseWheelSource::Trackpad),
+        scroll(TouchPhase::Move, MouseWheelSource::Momentum),
+        scroll(TouchPhase::Move, MouseWheelSource::Wheel),
+    ];
+    let input = collect(&mut tracker, &events, view(true, false));
+
+    assert_eq!(
+        input.events,
+        [
+            scrolled(touch_phase::START, scroll_source::TRACKPAD),
+            scrolled(touch_phase::END, scroll_source::TRACKPAD),
+            scrolled(touch_phase::MOVE, scroll_source::MOMENTUM),
+            scrolled(touch_phase::MOVE, scroll_source::WHEEL),
+        ]
+    );
 }

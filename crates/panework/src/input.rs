@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_unit, touch_phase};
 
 use crate::egui::{
@@ -88,15 +90,24 @@ fn event(event: UiEvent) -> Option<Event> {
             delta,
             unit,
             modifiers: bits,
-        } => version::mouse_wheel(wheel_unit(unit)?, delta.into(), modifiers(bits)),
+            phase,
+            source,
+        } => version::mouse_wheel(
+            wheel_unit(unit)?,
+            delta.into(),
+            touch_phase(phase)?,
+            source,
+            modifiers(bits),
+        ),
         UiEvent::Key {
             key,
             pressed,
             repeat,
             modifiers: bits,
+            physical,
         } => Event::Key {
             key: Key::from_name(&key)?,
-            physical_key: None,
+            physical_key: physical.and_then(|key| Key::from_name(&key)),
             pressed,
             repeat,
             modifiers: modifiers(bits),
@@ -105,9 +116,9 @@ fn event(event: UiEvent) -> Option<Event> {
         UiEvent::Copy => Event::Copy,
         UiEvent::Cut => Event::Cut,
         UiEvent::Paste(text) => Event::Paste(text),
-        UiEvent::ImePreedit(text) => Event::Ime(ImeEvent::Preedit {
+        UiEvent::ImePreedit { text, active } => Event::Ime(ImeEvent::Preedit {
+            active_range_chars: active.and_then(|active| range_in(&text, active)),
             text,
-            active_range_chars: None,
         }),
         UiEvent::ImeCommit(text) => Event::Ime(ImeEvent::Commit(text)),
         UiEvent::Touch {
@@ -126,6 +137,13 @@ fn event(event: UiEvent) -> Option<Event> {
         UiEvent::Zoom(factor) => Event::Zoom(factor),
         UiEvent::Rotate(radians) => Event::Rotate(radians),
     })
+}
+
+/// The part of a text, in characters. `None` if it is not within the text, which egui would rely on.
+fn range_in(text: &str, [start, end]: [u32; 2]) -> Option<Range<usize>> {
+    let [start, end] = [start, end].map(usize::try_from);
+    let range = start.ok()?..end.ok()?;
+    (range.start <= range.end && range.end <= text.chars().count()).then_some(range)
 }
 
 fn modifiers(bits: u8) -> Modifiers {

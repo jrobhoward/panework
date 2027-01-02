@@ -24,6 +24,8 @@ pub(crate) fn convert(ctx: &Context, output: FullOutput) -> FrameOut {
         ime: platform_output.ime.map(|ime| ImeArea {
             rect: rect(ime.rect),
             cursor_rect: rect(ime.cursor_rect),
+            purpose: version::ime_purpose(&ime),
+            interrupt: ime.should_interrupt_composition,
         }),
         repaint_after_ms: viewport_output
             .get(&ViewportId::ROOT)

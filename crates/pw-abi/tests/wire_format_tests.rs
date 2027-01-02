@@ -21,7 +21,7 @@ use pw_abi::status_line::{self, NewNotice, NewTask, NoticeLevel, TaskUpdate};
 use pw_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
     TexturePatch, TextureWrap, UiEvent, UiOutput, Vertex, backend, button, decode, decode_known,
-    encode, modifier, scroll_unit, status, touch_phase,
+    encode, ime_purpose, modifier, scroll_source, scroll_unit, status, touch_phase,
 };
 use rstest::rstest;
 use serde::Serialize;
@@ -106,6 +106,23 @@ fn constants____abi_version_2____keep_their_values() {
         ],
         [0, 1, 2, 3]
     );
+    assert_eq!(
+        [
+            scroll_source::UNKNOWN,
+            scroll_source::WHEEL,
+            scroll_source::TRACKPAD,
+            scroll_source::MOMENTUM
+        ],
+        [0, 1, 2, 3]
+    );
+    assert_eq!(
+        [
+            ime_purpose::NORMAL,
+            ime_purpose::PASSWORD,
+            ime_purpose::TERMINAL
+        ],
+        [0, 1, 2]
+    );
     // Spot checks along the list.
     assert_eq!(
         [
@@ -127,18 +144,21 @@ fn constants____abi_version_2____keep_their_values() {
     [&[2][..], &ONE, &TWO, &[2, 1, 5]].concat()
 )]
 #[case(
-    UiEvent::Scroll { delta: [1.0, 2.0], unit: 1, modifiers: 5 },
-    [&[3][..], &ONE, &TWO, &[1, 5]].concat()
+    UiEvent::Scroll { delta: [1.0, 2.0], unit: 1, modifiers: 5, phase: 2, source: 3 },
+    [&[3][..], &ONE, &TWO, &[1, 5, 2, 3]].concat()
 )]
 #[case(
-    UiEvent::Key { key: "Tab".into(), pressed: true, repeat: false, modifiers: 5 },
-    b"\x04\x03Tab\x01\x00\x05".to_vec()
+    UiEvent::Key { key: "Z".into(), pressed: true, repeat: false, modifiers: 5, physical: Some("Y".into()) },
+    b"\x04\x01Z\x01\x00\x05\x01\x01Y".to_vec()
 )]
 #[case(UiEvent::Text("é".into()), b"\x05\x02\xc3\xa9".to_vec())]
 #[case(UiEvent::Copy, vec![6])]
 #[case(UiEvent::Cut, vec![7])]
 #[case(UiEvent::Paste("a".into()), b"\x08\x01a".to_vec())]
-#[case(UiEvent::ImePreedit("a".into()), b"\x09\x01a".to_vec())]
+#[case(
+    UiEvent::ImePreedit { text: "a".into(), active: Some([0, 300]) },
+    b"\x09\x01a\x01\x00\xac\x02".to_vec()
+)]
 #[case(UiEvent::ImeCommit("a".into()), b"\x0a\x01a".to_vec())]
 #[case(
     UiEvent::Touch { device: 300, id: 1, phase: 2, pos: [1.0, 2.0], force: Some(1.0) },
@@ -234,6 +254,8 @@ fn frame_out____all_fields____has_pinned_encoding() {
         ime: Some(ImeArea {
             rect: [1.0, 1.0, 2.0, 2.0],
             cursor_rect: [2.0, 2.0, 1.0, 1.0],
+            purpose: 1,
+            interrupt: true,
         }),
         repaint_after_ms: Some(16),
         outputs: vec![UiOutput::CopyText("a".into())],
@@ -264,6 +286,7 @@ fn frame_out____all_fields____has_pinned_encoding() {
             &TWO,
             &ONE,
             &ONE,
+            &[1, 1],
             // Repaint delay, then the outputs as a list of byte strings.
             &[1, 16, 1, 3, 0, 1, b'a'],
         ]

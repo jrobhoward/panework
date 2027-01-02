@@ -298,10 +298,11 @@ struct FrameIn {
 enum UiEvent { // positions relative to the panel's top-left corner
     PointerMoved([f32; 2]), PointerGone,
     PointerButton { pos: [f32; 2], button: u8, pressed: bool, modifiers: u8 },
-    Scroll { delta: [f32; 2], unit: u8, modifiers: u8 },
-    Key { key: String, pressed: bool, repeat: bool, modifiers: u8 }, // key by name, not number
+    Scroll { delta: [f32; 2], unit: u8, modifiers: u8, phase: u8, source: u8 },
+    // Keys by name, not number. The second is the one in the same place on an English keyboard.
+    Key { key: String, pressed: bool, repeat: bool, modifiers: u8, physical: Option<String> },
     Text(String), Copy, Cut, Paste(String),
-    ImePreedit(String), ImeCommit(String),
+    ImePreedit { text: String, active: Option<[u32; 2]> }, ImeCommit(String),
     Touch { device: u64, id: u64, phase: u8, pos: [f32; 2], force: Option<f32> },
     Zoom(f32), Rotate(f32), // of a touchpad
 }
@@ -309,7 +310,7 @@ struct FrameOut {
     textures_set: Vec<TexturePatch>,  // id, optional position, size, options, RGBA bytes
     textures_free: Vec<u64>,
     primitives: Vec<Primitive>,       // clip rect, texture id, 4-byte indices, 20-byte vertices
-    cursor: u8, ime: Option<ImeArea>,
+    cursor: u8, ime: Option<ImeArea>, // rect, cursor, purpose, and whether to break off
     repaint_after_ms: Option<u64>,    // None = no repaint needed
     outputs: Vec<UiOutput>,           // each encoded on its own
 }
@@ -1316,7 +1317,7 @@ manifest says.
 - [x] The corners of triangles as plain bytes.
 - [x] Touch, zoom and turning reach the panel where the fingers were put down.
 - [x] A long touch opens the menu for what is selected.
-- [ ] The other details of input that were dropped.
+- [x] The other details of input that were dropped.
 
 **Gate:** old bundles are refused with a reason that a user understands, and the shell goes on with the others. A chart
 can be zoomed with two fingers. Events and entries that are not known are skipped, in both directions. Frames take no

@@ -40,7 +40,30 @@ pub mod scroll_unit {
     pub const PAGE: u8 = 2;
 }
 
-/// Values of [`UiEvent::Touch`]'s `phase`. Receivers ignore events with other values.
+/// Values of [`UiEvent::Scroll`]'s `source`. Others count as unknown.
+pub mod scroll_source {
+    /// The system doesn't say.
+    pub const UNKNOWN: u8 = 0;
+    /// A wheel that turns step by step.
+    pub const WHEEL: u8 = 1;
+    /// Fingers on a touchpad.
+    pub const TRACKPAD: u8 = 2;
+    /// Nothing any more: it goes on by itself after the fingers were lifted.
+    pub const MOMENTUM: u8 = 3;
+}
+
+/// Values of [`ImeArea`]'s `purpose`. Others count as normal.
+pub mod ime_purpose {
+    /// Any text.
+    pub const NORMAL: u8 = 0;
+    /// A password, which an input method should not remember.
+    pub const PASSWORD: u8 = 1;
+    /// Commands.
+    pub const TERMINAL: u8 = 2;
+}
+
+/// Values of `phase` in [`UiEvent::Touch`] and [`UiEvent::Scroll`]. Receivers ignore events with other values. A wheel
+/// that turns step by step only has [`MOVE`](touch_phase::MOVE).
 pub mod touch_phase {
     /// It was put down.
     pub const START: u8 = 0;
@@ -108,6 +131,10 @@ pub enum UiEvent {
         unit: u8,
         /// Bits from [`modifier`].
         modifiers: u8,
+        /// Whether it begins, goes on or ends: a value from [`touch_phase`].
+        phase: u8,
+        /// A value from [`scroll_source`].
+        source: u8,
     },
     /// A key was pressed or released.
     Key {
@@ -119,6 +146,9 @@ pub enum UiEvent {
         repeat: bool,
         /// Bits from [`modifier`].
         modifiers: u8,
+        /// Name of the key that is in this place on an English keyboard, if it is known. Shortcuts can go by the place, for
+        /// example with Cyrillic letters.
+        physical: Option<String>,
     },
     /// Text was typed.
     Text(String),
@@ -129,7 +159,12 @@ pub enum UiEvent {
     /// The user pasted this text.
     Paste(String),
     /// The input method's unfinished text changed.
-    ImePreedit(String),
+    ImePreedit {
+        /// The whole unfinished text.
+        text: String,
+        /// Start and end of the part that is being converted, in characters. Or the cursor, if both are the same.
+        active: Option<[u32; 2]>,
+    },
     /// The input method finished this text.
     ImeCommit(String),
     /// A finger on a touch screen. A panel gets all events of the fingers that were put down in it, also when they leave
@@ -322,6 +357,10 @@ pub struct ImeArea {
     pub rect: [f32; 4],
     /// The text cursor.
     pub cursor_rect: [f32; 4],
+    /// A value from [`ime_purpose`].
+    pub purpose: u8,
+    /// Whether the input method should give up its unfinished text, since the cursor is elsewhere now.
+    pub interrupt: bool,
 }
 
 /// Bytes per vertex in [`Primitive::vertices`].

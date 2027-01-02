@@ -1,8 +1,8 @@
 use egui::{
-    Event, ImeEvent, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchDeviceId, TouchId,
-    TouchPhase,
+    Event, ImeEvent, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2,
+    TouchDeviceId, TouchId, TouchPhase,
 };
-use pw_abi::{UiEvent, button, modifier, scroll_unit, touch_phase};
+use pw_abi::{UiEvent, button, modifier, scroll_source, scroll_unit, touch_phase};
 
 /// How the shell sees a panel in the current frame.
 #[derive(Debug, Clone, Copy)]
@@ -148,8 +148,9 @@ impl InputTracker {
             Event::MouseWheel {
                 unit,
                 delta,
+                phase,
+                source,
                 modifiers: held,
-                ..
             } if view.hovered => Some(UiEvent::Scroll {
                 delta: (*delta).into(),
                 unit: match unit {
@@ -158,6 +159,13 @@ impl InputTracker {
                     MouseWheelUnit::Page => scroll_unit::PAGE,
                 },
                 modifiers: modifier_bits(*held),
+                phase: phase_code(*phase),
+                source: match source {
+                    MouseWheelSource::Unknown => scroll_source::UNKNOWN,
+                    MouseWheelSource::Wheel => scroll_source::WHEEL,
+                    MouseWheelSource::Trackpad => scroll_source::TRACKPAD,
+                    MouseWheelSource::Momentum => scroll_source::MOMENTUM,
+                },
             }),
             Event::Zoom(factor) if view.hovered => Some(UiEvent::Zoom(*factor)),
             Event::Rotate(radians) if view.hovered => Some(UiEvent::Rotate(*radians)),
@@ -184,26 +192,18 @@ impl InputTracker {
         };
         let finger = (*device_id, *id);
         let known = self.touches.iter().position(|other| *other == finger);
-        let phase = match (phase, known) {
-            (TouchPhase::Start, None) if is_here(*pos) => {
-                self.touches.push(finger);
-                touch_phase::START
-            }
-            (TouchPhase::Move, Some(_)) => touch_phase::MOVE,
-            (TouchPhase::End, Some(index)) => {
+        match (phase, known) {
+            (TouchPhase::Start, None) if is_here(*pos) => self.touches.push(finger),
+            (TouchPhase::Move, Some(_)) => {}
+            (TouchPhase::End | TouchPhase::Cancel, Some(index)) => {
                 self.touches.remove(index);
-                touch_phase::END
-            }
-            (TouchPhase::Cancel, Some(index)) => {
-                self.touches.remove(index);
-                touch_phase::CANCEL
             }
             _ => return None,
-        };
+        }
         Some(UiEvent::Touch {
             device: device_id.0,
             id: id.0,
-            phase,
+            phase: phase_code(*phase),
             pos: (*pos - origin).into(),
             force: *force,
         })
@@ -215,21 +215,31 @@ fn keyboard_event(event: &Event) -> Option<UiEvent> {
     Some(match event {
         Event::Key {
             key,
+            physical_key,
             pressed,
             repeat,
             modifiers: held,
-            ..
         } => UiEvent::Key {
             key: key.name().to_owned(),
             pressed: *pressed,
             repeat: *repeat,
             modifiers: modifier_bits(*held),
+            physical: physical_key.map(|key| key.name().to_owned()),
         },
         Event::Text(text) => UiEvent::Text(text.clone()),
         Event::Copy => UiEvent::Copy,
         Event::Cut => UiEvent::Cut,
         Event::Paste(text) => UiEvent::Paste(text.clone()),
-        Event::Ime(ImeEvent::Preedit { text, .. }) => UiEvent::ImePreedit(text.clone()),
+        Event::Ime(ImeEvent::Preedit {
+            text,
+            active_range_chars,
+        }) => UiEvent::ImePreedit {
+            text: text.clone(),
+            active: active_range_chars.as_ref().and_then(|active| {
+                let [start, end] = [active.start, active.end].map(u32::try_from);
+                Some([start.ok()?, end.ok()?])
+            }),
+        },
         Event::Ime(ImeEvent::Commit(text)) => UiEvent::ImeCommit(text.clone()),
         _ => return None,
     })
@@ -246,6 +256,15 @@ pub(crate) fn modifier_bits(modifiers: Modifiers) -> u8 {
     .into_iter()
     .filter(|(held, _)| *held)
     .fold(0, |bits, (_, bit)| bits | bit)
+}
+
+fn phase_code(phase: TouchPhase) -> u8 {
+    match phase {
+        TouchPhase::Start => touch_phase::START,
+        TouchPhase::Move => touch_phase::MOVE,
+        TouchPhase::End => touch_phase::END,
+        TouchPhase::Cancel => touch_phase::CANCEL,
+    }
 }
 
 fn button_code(button: PointerButton) -> u8 {

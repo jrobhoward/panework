@@ -2,21 +2,34 @@
 
 use egui_035::{
     ColorImage, Event, ImageData, Modifiers, MouseWheelUnit, RawInput, TextureId, TexturesDelta,
-    TouchPhase, Vec2, epaint::ImageDelta,
+    TouchPhase, Vec2, epaint::ImageDelta, output::IMEOutput,
 };
+use pw_abi::ime_purpose;
 
 /// Tells egui which modifier keys are held. This version has a field for them.
 pub(crate) fn set_modifiers(raw_input: &mut RawInput, modifiers: Modifiers, _changed: bool) {
     raw_input.modifiers = modifiers;
 }
 
-pub(crate) fn mouse_wheel(unit: MouseWheelUnit, delta: Vec2, modifiers: Modifiers) -> Event {
+/// This version does not ask where it comes from.
+pub(crate) fn mouse_wheel(
+    unit: MouseWheelUnit,
+    delta: Vec2,
+    phase: TouchPhase,
+    _source: u8,
+    modifiers: Modifiers,
+) -> Event {
     Event::MouseWheel {
         unit,
         delta,
-        phase: TouchPhase::Move,
+        phase,
         modifiers,
     }
+}
+
+/// What an input method is for. This version does not say.
+pub(crate) fn ime_purpose(_ime: &IMEOutput) -> u8 {
+    ime_purpose::NORMAL
 }
 
 /// Takes out the patches, in order, and the textures to free.

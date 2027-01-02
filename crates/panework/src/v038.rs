@@ -1,9 +1,10 @@
 //! What is specific to egui 0.38.
 
 use egui_038::{
-    Event, ImageData, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, TextureId,
-    TexturesDelta, TouchPhase, Vec2, epaint::ImageDelta,
+    Event, IMEPurpose, ImageData, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, TextureId,
+    TexturesDelta, TouchPhase, Vec2, epaint::ImageDelta, output::IMEOutput,
 };
+use pw_abi::{ime_purpose, scroll_source};
 
 /// Tells egui which modifier keys are held. This version has an event for them. Any event makes egui
 /// draw another frame, so it must not be sent every time.
@@ -13,13 +14,33 @@ pub(crate) fn set_modifiers(raw_input: &mut RawInput, modifiers: Modifiers, chan
     }
 }
 
-pub(crate) fn mouse_wheel(unit: MouseWheelUnit, delta: Vec2, modifiers: Modifiers) -> Event {
+pub(crate) fn mouse_wheel(
+    unit: MouseWheelUnit,
+    delta: Vec2,
+    phase: TouchPhase,
+    source: u8,
+    modifiers: Modifiers,
+) -> Event {
     Event::MouseWheel {
         unit,
         delta,
-        phase: TouchPhase::Move,
-        source: MouseWheelSource::Unknown,
+        phase,
+        source: match source {
+            scroll_source::WHEEL => MouseWheelSource::Wheel,
+            scroll_source::TRACKPAD => MouseWheelSource::Trackpad,
+            scroll_source::MOMENTUM => MouseWheelSource::Momentum,
+            _ => MouseWheelSource::Unknown,
+        },
         modifiers,
+    }
+}
+
+/// What an input method is for, as a value from [`ime_purpose`].
+pub(crate) fn ime_purpose(ime: &IMEOutput) -> u8 {
+    match ime.purpose {
+        IMEPurpose::Normal => ime_purpose::NORMAL,
+        IMEPurpose::Password => ime_purpose::PASSWORD,
+        IMEPurpose::Terminal => ime_purpose::TERMINAL,
     }
 }
 

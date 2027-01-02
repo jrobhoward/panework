@@ -1,10 +1,17 @@
 #![allow(non_snake_case)]
 
 use std::f32::consts::TAU;
+use std::ops::Range;
 
-use pw_abi::{CANVAS_BIT, UiEvent, UiOutput, button, cursor, modifier, touch_phase};
+use pw_abi::{
+    CANVAS_BIT, ImeArea, UiEvent, UiOutput, button, cursor, ime_purpose, modifier, scroll_source,
+    scroll_unit, touch_phase,
+};
+use rstest::rstest;
 
-use crate::egui::{CentralPanel, FontId, Key, Rect, TextEdit, TextureId, pos2, vec2};
+use crate::egui::{
+    CentralPanel, Event, FontId, ImeEvent, Key, Rect, TextEdit, TextureId, TouchPhase, pos2, vec2,
+};
 
 use super::*;
 
@@ -129,6 +136,7 @@ fn run____any_key_name____arrives_as_the_same_key() {
             pressed: true,
             repeat: false,
             modifiers: 0,
+            physical: None,
         };
         let mut pressed = false;
         panel.run(input(vec![event]), |ui| {
@@ -186,6 +194,146 @@ fn run____gestures_of_a_touchpad____zoom_and_turn() {
     assert_eq!(seen, Some((2.0, 0.5)));
 }
 
+/// Returns the first event of this kind that the panel sees.
+fn seen<R>(event: UiEvent, mut look: impl FnMut(&Event) -> Option<R>) -> Option<R> {
+    let mut panel = PanelContext::new();
+    let mut seen = None;
+    panel.run(input(vec![event]), |ui| {
+        let found = ui.input(|input| input.events.iter().find_map(&mut look));
+        seen = seen.take().or(found);
+    });
+    seen
+}
+
+#[test]
+fn run____key_of_another_layout____has_its_place_too() {
+    let key = |physical: &str| UiEvent::Key {
+        key: "Z".into(),
+        pressed: true,
+        repeat: false,
+        modifiers: 0,
+        physical: Some(physical.into()),
+    };
+    let place = |event: &Event| match event {
+        Event::Key {
+            key, physical_key, ..
+        } => Some((*key, *physical_key)),
+        _ => None,
+    };
+
+    assert_eq!(seen(key("Y"), place), Some((Key::Z, Some(Key::Y))));
+    assert_eq!(seen(key("NoSuchKey"), place), Some((Key::Z, None)));
+}
+
+#[rstest]
+#[case::part(Some([1, 3]), Some(1..3))]
+#[case::cursor_at_the_end(Some([3, 3]), Some(3..3))]
+#[case::not_known(None, None)]
+#[case::beyond_the_text(Some([1, 4]), None)]
+#[case::backwards(Some([2, 1]), None)]
+fn run____unfinished_text____says_which_part_is_converted(
+    #[case] active: Option<[u32; 2]>,
+    #[case] expected: Option<Range<usize>>,
+) {
+    let text = "にほん".to_owned();
+
+    let event = UiEvent::ImePreedit { text, active };
+    let active = seen(event, |event| match event {
+        Event::Ime(ImeEvent::Preedit {
+            active_range_chars, ..
+        }) => Some(active_range_chars.clone()),
+        _ => None,
+    });
+
+    assert_eq!(active, Some(expected));
+}
+
+#[test]
+fn run____scrolling_begins____is_told() {
+    let event = UiEvent::Scroll {
+        delta: [1.0, 2.0],
+        unit: scroll_unit::POINT,
+        modifiers: 0,
+        phase: touch_phase::START,
+        source: scroll_source::TRACKPAD,
+    };
+
+    let phase = seen(event, |event| match event {
+        #[cfg(feature = "egui-038")]
+        Event::MouseWheel { phase, source, .. } => {
+            assert_eq!(*source, crate::egui::MouseWheelSource::Trackpad);
+            Some(*phase)
+        }
+        #[cfg(feature = "egui-035")]
+        Event::MouseWheel { phase, .. } => Some(*phase),
+        _ => None,
+    });
+
+    assert_eq!(phase, Some(TouchPhase::Start));
+}
+
+/// Draws a text field in which the user works, a frame for each of these events. Returns what the shell tells the input
+/// method in the last one.
+fn ime_area(is_password: bool, events: Vec<UiEvent>) -> ImeArea {
+    let mut panel = PanelContext::new();
+    let mut text = "Hello".to_owned();
+    let mut frame = |event: Option<UiEvent>, is_first| {
+        let events = event.into_iter().collect();
+        let frame = panel.run(input(events), |ui| {
+            let place = Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 40.0));
+            let field = ui.put(place, TextEdit::singleline(&mut text).password(is_password));
+            if is_first {
+                field.request_focus();
+            }
+        });
+        frame.ime
+    };
+    frame(None, true);
+    let mut last = frame(None, false);
+    for event in events {
+        last = frame(Some(event), false);
+    }
+    last.unwrap()
+}
+
+#[test]
+fn run____text_field____tells_the_input_method_what_it_is_for() {
+    let text = ime_area(false, vec![]);
+    let password = ime_area(true, vec![]);
+
+    assert_eq!(text.purpose, ime_purpose::NORMAL);
+    // egui 0.35 does not say.
+    let expected = if cfg!(feature = "egui-038") {
+        ime_purpose::PASSWORD
+    } else {
+        ime_purpose::NORMAL
+    };
+    assert_eq!(password.purpose, expected);
+}
+
+#[test]
+fn run____press_in_unfinished_text____interrupts_the_input_method() {
+    let unfinished = UiEvent::ImePreedit {
+        text: "にほん".into(),
+        active: None,
+    };
+    let pos = [20.0, 10.0];
+    let press = UiEvent::PointerButton {
+        pos,
+        button: button::PRIMARY,
+        pressed: true,
+        modifiers: 0,
+    };
+    let typing = vec![unfinished, UiEvent::PointerMoved(pos)];
+    let pressed = [typing.clone(), vec![press]].concat();
+
+    let before = ime_area(false, typing);
+    let after = ime_area(false, pressed);
+
+    assert!(!before.interrupt);
+    assert!(after.interrupt);
+}
+
 #[test]
 fn run____unknown_button_and_key____are_ignored() {
     let mut panel = PanelContext::new();
@@ -201,6 +349,7 @@ fn run____unknown_button_and_key____are_ignored() {
             pressed: true,
             repeat: false,
             modifiers: 0,
+            physical: None,
         },
         UiEvent::Touch {
             device: 1,
@@ -243,6 +392,7 @@ fn copied_after_press(pos: [f32; 2]) -> Option<String> {
         pressed: true,
         repeat: false,
         modifiers: modifier::COMMAND,
+        physical: None,
     };
     frame(vec![]);
     frame(vec![select_all]);

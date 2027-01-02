@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use pw_abi::message::Drag;
-use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_unit, touch_phase};
+use pw_abi::{FrameIn, UiEvent, button, modifier, scroll_source, scroll_unit, touch_phase};
 use pw_rules::{Drawing, is_click};
 
 use super::screen::{Screen, Widget};
@@ -373,6 +373,8 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
             delta: delta.into(),
             unit: scroll_unit::POINT,
             modifiers: self.harness.modifiers,
+            phase: touch_phase::MOVE,
+            source: scroll_source::UNKNOWN,
         }]);
         self.harness.settle();
     }
@@ -628,6 +630,7 @@ impl<'a, M: UiModule> TestPanel<'a, M> {
                 pressed,
                 repeat: false,
                 modifiers,
+                physical: None,
             }]);
         }
         self.harness.modifiers = 0;
