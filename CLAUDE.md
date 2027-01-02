@@ -42,7 +42,9 @@ what is selected, and alarms that are told without their panel) passed on Linux 
 at a desk yet. The tasks of phase 21 (what every program has) are done: Close, Exit, Cut, Copy and Paste in the menus,
 `File/New`, `Help/Documentation` with F1, and `Tools/Modules…`, which turns modules off and on. It was tried on Linux
 without a screen, and nobody has gone through its gate at a desk yet. The SDK was cleaned up after that: modules call
-and provide services with types, and only the SDK sees their bytes. The gate passed on Linux. What comes next is in
+and provide services with types, and only the SDK sees their bytes. The gate passed on Linux. The module contract then
+got version 2 (`abi` 2), which can grow without breaking modules. Bundles from before have to be built again. The gate
+passed on Linux without a screen. Touch works there, but nobody has tried a real touch screen. What comes next is in
 `PLAN.md`, under "Order of work".
 `docs/CONVENTIONS.md` has the rules for menus and everything else that users see. Links of modules open in the browser
 of the system, and the SDK can show Markdown in panels, as `Help/Charts` does. Both were not tried on macOS and
@@ -225,7 +227,8 @@ exception. Do not expose a dependency's error type in a public API.
 later. The SDK is the one place that exposes egui to module authors, on purpose.
 
 **Serialized types.** `postcard` is not self-describing: adding, removing or reordering a field or enum
-variant changes the format. Treat that as an ABI change and pin the encoding with a test.
+variant changes the format. Treat that as an ABI change and pin the encoding with a test. `UiEvent` and `UiOutput` can
+grow at their end, and so can some messages. The documentation of `pw-abi` says what is possible.
 
 **Unsafe.** Every `unsafe` block has a `// SAFETY:` comment saying why it is sound: what the pointer
 refers to, who owns it and how long it lives.

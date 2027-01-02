@@ -484,6 +484,26 @@ numbers are the time for one frame of the panel in ms, from the lowest to the hi
 A line in a chart has soft edges, and needs 18 corners for each of its points. So charts gain the most, and come close
 to the target of 2 ms. The runs after the change also had the events encoded one by one, and no panel got slower.
 
+Two more runs of each, with everything that belongs to `abi` 2, gave 1.81 to 1.85 ms at the median for the first of these
+charts, and 2.17 to 2.30 ms at p99. Before, it was 2.69 to 2.75 and 3.00 to 3.11. No panel was slower at the median.
+
+### Old bundles
+A directory with `notes` and `alarms` from before the change, and the other modules from after it: the shell started,
+the chart worked, and "Problems" had three entries. Two said "it was built for version 1 of the module contract, and this
+shell has version 2. It has to be built again". The third was `search`, which needs a service of `notes`.
+
+### Touch
+Tried with a program that sends touches to a KWin session without a screen, on Wayland. So winit and egui were the real
+ones, and only the screen was missing:
+
+- Two fingers moved apart to twice the distance: a chart went from 8 to 4 hours. Together again: 8 hours, and 0.02 hours
+  (about a minute) beside where it was.
+- One finger moved the chart, by 1.69 hours for 200 points.
+- A finger that stayed for 1.3 seconds had opened the menu for what is selected. The menu stayed when the finger was
+  lifted.
+- egui takes the first finger for the pointer, and needs to know from the frame before where it is. So tests have to
+  leave a frame between the first finger and the movement of both.
+
 ## Settings pages
 
 - The messages for panels were enough. A settings page is a panel with an ID from another list of the manifest, so the

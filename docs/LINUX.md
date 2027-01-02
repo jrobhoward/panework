@@ -172,6 +172,8 @@ its entries are not in the menus.
 | 89 | `Help/Keyboard shortcuts` lists all of them, and the arrow keys move the list | | |
 | 90 | `Tools/Modules…`, `pw.notes` turned off: the page says that `pw.search` needs it. After a restart, neither is in the menus. Turned on again and restarted, both panels are where they were | | |
 | 91 | All entries that `CONVENTIONS.md` calls there are found, with the mouse, and with F10 and the arrow keys | | |
+| 92 | With a touch screen: two fingers apart and together zoom a chart, one finger moves it. A finger that stays on it opens a menu, which stays when the finger is lifted | | |
+| 93 | A bundle with `"abi": 1` in its `module.json`, in the directory of the modules: "Problems" says that it has to be built again, and the other modules work | | |
 
 ## What is known not to work
 

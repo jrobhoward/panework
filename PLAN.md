@@ -1231,7 +1231,7 @@ with the SDK. The first two steps came in before it, since the shell lacks what 
 | 1 | **One workspace for the usual modules.** Done | The first build of all modules takes 6 to 7 minutes, see below | Small |
 | 2 | **Phase 21: what every program has.** The tasks are done | Needs nothing new from modules, and every program has it from then on | Medium |
 | 3 | **Clean up the SDK.** Done | Before more modules are written. Modules call services with types, and the SDK turns these into bytes. `Host` is split into a part for the UI thread and a `Waker`, which other threads can keep. The internal trait `DynModule` went away | Medium |
-| 4 | **One change of `abi`** | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled, see below | Medium |
+| 4 | **One change of `abi`.** Done | For what can't be added otherwise, so that modules break only once and before others write any: a service learns which module calls it, and touch and pinch reach the modules. What phases 22 and 23 need is settled, see below | Medium |
 | 5 | **Phase 22: themes** | Modules know only light or dark today. The more modules there are, the more have to be adapted | Medium |
 | 6 | **Phase 23: a text editor** | The first module that is used every day. It shows whether Open, Save as and the tabs are good enough | Medium. Large with a language server |
 | 7 | **Phase 24: diagrams with live values** | Shows more of bulkhead than charts do | Medium |
@@ -1281,7 +1281,8 @@ work with the new ones and with the shell, in both directions. Their source has 
 no longer than before.
 
 ### One change of `abi`
-**State:** started on 2027-01-01.
+**State:** passed on Linux on 2027-01-01, in tests and in a KWin session without a screen. Touches came from a program
+there. A real touch screen was not tried, and neither were macOS and Windows. `FINDINGS.md` has the results.
 
 Modules that were built with `abi` 1 have to be built again, once. Nobody else has written any yet. So this is the time
 for everything that can't be added later, and for a format that lets the rest be added without such a change.
