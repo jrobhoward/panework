@@ -9,9 +9,9 @@ use super::*;
 /// The modules are `a` and `b`, in this order.
 fn manifests() -> Vec<ModuleManifest> {
     let modules = [
-        r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1, "contributes": { "properties": [
+        r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2, "contributes": { "properties": [
             { "id": "a.note", "kind": "note", "title": "Note" }, { "id": "a.text", "kind": "text", "title": "Text" }] } }"#,
-        r#"{ "manifest_version": 1, "id": "b", "version": "1.0.0", "abi": 1, "contributes": { "properties": [
+        r#"{ "manifest_version": 1, "id": "b", "version": "1.0.0", "abi": 2, "contributes": { "properties": [
             { "id": "b.note", "kind": "note", "title": "Note" }, { "id": "b.more", "kind": "note", "title": "More" }] } }"#,
     ];
     let modules = modules.iter();

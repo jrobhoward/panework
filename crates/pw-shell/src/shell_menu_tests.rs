@@ -2,7 +2,7 @@ use super::*;
 
 /// The module `m` asks for a menu after a right click in its panel. The module `other` has a command for it, and one that
 /// can't run.
-const ASKING: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const ASKING: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "shell.menus", "version": "^1.0" }],
     "contributes": {
         "commands": [{ "id": "m.select", "title": "Select", "panel": "m.main", "shortcut": "Mod+J" },
@@ -11,7 +11,7 @@ const ASKING: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", 
             { "kind": "crashy.text", "command": "m.select" }],
         "panels": [{ "id": "m.main", "title": "Main", "open": true },
             { "id": "m.copies", "title": "Copy", "many": true }] } }"#;
-const OTHER: &str = r#"{ "manifest_version": 1, "id": "other", "version": "1.0.0", "abi": 1,
+const OTHER: &str = r#"{ "manifest_version": 1, "id": "other", "version": "1.0.0", "abi": 2,
     "contributes": {
         "commands": [{ "id": "other.select", "title": "Select elsewhere", "panel": "other.main" },
             { "id": "other.needy", "title": "Needs more", "needs": "another" }],

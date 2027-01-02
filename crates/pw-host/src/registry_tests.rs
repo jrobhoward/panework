@@ -9,7 +9,7 @@ use super::*;
 fn registry() -> Rc<Registry> {
     let entries = ["a", "b"].map(|id| {
         let json =
-            format!(r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1 }}"#);
+            format!(r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2 }}"#);
         Entry::new(
             ModuleManifest::parse(json.as_bytes()).unwrap(),
             PathBuf::new(),
@@ -46,7 +46,7 @@ fn set_selection____too_large____keeps_the_one_before() {
 
 /// A module that is not loaded, with a panel that exists once and one that can be open several times.
 fn registry_with_panels() -> Rc<Registry> {
-    let json = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1, "contributes": {
+    let json = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2, "contributes": {
         "panels": [{ "id": "one", "title": "One" }, { "id": "many", "title": "Many", "many": true }] } }"#;
     let manifest = ModuleManifest::parse(json.as_bytes()).unwrap();
     let entries = vec![Entry::new(manifest, PathBuf::new())];

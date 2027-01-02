@@ -3,7 +3,7 @@ use egui::OutputCommand;
 use super::*;
 
 /// A module that only brings a text. Its library is not one.
-const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2,
     "contributes": { "docs": [{ "title": "About A", "file": "a.md" }] } }"#;
 
 fn with_text(text: &str) -> ModulesDir {

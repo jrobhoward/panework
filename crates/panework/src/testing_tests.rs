@@ -11,7 +11,7 @@ use crate::egui::{
 };
 use crate::{CallError, StandardCommand};
 
-const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 1,
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "peer.words", "version": "^1.0" },
         { "service": "shell.commands", "version": "^1.0" }],
     "contributes": {
@@ -389,7 +389,7 @@ fn panel____changed_by_a_thread____is_drawn_again_only_if_asked_for() {
 
 #[test]
 fn harness____module_that_starts_with_the_shell____is_woken_after_its_state_is_back() {
-    let manifest = MANIFEST.replacen("\"abi\": 1", "\"abi\": 1, \"start\": true", 1);
+    let manifest = MANIFEST.replacen("\"abi\": 2", "\"abi\": 2, \"start\": true", 1);
     assert_ne!(manifest, MANIFEST);
     let mut test = Harness::<Module>::new(&manifest);
 
@@ -436,7 +436,7 @@ fn resize____small_panel____hides_what_does_not_fit() {
 
 #[test]
 fn new____manifest_for_another_shell____is_refused() {
-    let manifest = MANIFEST.replace("\"abi\": 1", "\"abi\": 2");
+    let manifest = MANIFEST.replace("\"abi\": 2", "\"abi\": 3");
 
     let failure = failure(|| Harness::<Module>::new(&manifest));
 

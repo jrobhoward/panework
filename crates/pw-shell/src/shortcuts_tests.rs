@@ -13,7 +13,7 @@ fn module(id: &str, shortcuts: &[String]) -> ModuleManifest {
         format!(r#"{{ "id": "{id}.{index}", "title": "T{index}", "shortcut": "{keys}" }}"#)
     });
     let json = format!(
-        r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+        r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2,
             "contributes": {{ "commands": [{}] }} }}"#,
         commands.collect::<Vec<_>>().join(",")
     );

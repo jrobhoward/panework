@@ -5,7 +5,7 @@ use pw_manifest::ModuleManifest;
 use super::*;
 
 fn panel() -> PanelInfo {
-    let json = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+    let json = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
         "contributes": { "panels": [{ "id": "p", "title": "P", "many": true }] } }"#;
     let manifest = ModuleManifest::parse(json.as_bytes()).unwrap();
     manifest.contributes.panels[0].clone()

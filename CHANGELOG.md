@@ -12,6 +12,10 @@ Notable changes to panework. The format follows
   The shell does not look for data that was saved under the old name, and the password of the historian's database has
   to be entered again.
 
+- The module contract has version 2. Modules have to be built again, with `"abi": 2` in their `module.json`. The shell
+  refuses others, and says whether the module or the shell is too old. New kinds of input can be added from now on without
+  such a change.
+
 ### Added
 
 - `pw-shell`: the shell. It finds module bundles in a directory and builds its menus and tabs from

@@ -8,7 +8,7 @@ use pw_abi::commands::PanelCommand;
 use pw_abi::message::{
     AnswerResult, CommandRequest, Drag, DragEnd, PanelRequest, Selection, ServiceChange,
 };
-use pw_abi::{FrameIn, HostApi, decode, encode, message};
+use pw_abi::{FrameIn, HostApi, decode_known, encode, message};
 use rustbridge::{
     Plugin, PluginContext, PluginError, PluginHandle, PluginResult, async_trait,
     register_binary_handler,
@@ -123,7 +123,7 @@ fn with_runtime<T>(
 }
 
 fn frame(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let input: FrameIn = decode(request).map_err(handler_error)?;
+    let input: FrameIn = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         let Runtime {
             module,
@@ -144,7 +144,7 @@ fn frame(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError>
 }
 
 fn command(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let CommandRequest { command_id } = decode(request).map_err(handler_error)?;
+    let CommandRequest { command_id } = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         runtime.module.command(&command_id, &runtime.host);
         Ok(Vec::new())
@@ -152,7 +152,7 @@ fn command(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginErro
 }
 
 fn service(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let (request, slot) = Request::waiting(decode(request).map_err(handler_error)?);
+    let (request, slot) = Request::waiting(decode_known(request).map_err(handler_error)?);
     with_runtime(|runtime| {
         runtime.module.serve(request, &runtime.host);
         slot.take().map_err(handler_error)
@@ -160,7 +160,7 @@ fn service(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginErro
 }
 
 fn request_later(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let message::Request { id, call } = decode(request).map_err(handler_error)?;
+    let message::Request { id, call } = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         let Runtime { module, host, .. } = runtime;
         module.serve(Request::patient(call, host.ticket(id)), host);
@@ -169,7 +169,7 @@ fn request_later(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, Plug
 }
 
 fn answered(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let message::Answer { id, result } = decode(request).map_err(handler_error)?;
+    let message::Answer { id, result } = decode_known(request).map_err(handler_error)?;
     let answer = match result {
         AnswerResult::Done(answer) => Ok(answer),
         AnswerResult::Failed(reason) => Err(ServiceError::new(reason)),
@@ -189,7 +189,7 @@ fn woken(_handle: &PluginHandle, _request: &[u8]) -> Result<Vec<u8>, PluginError
 }
 
 fn service_changed(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let ServiceChange { service } = decode(request).map_err(handler_error)?;
+    let ServiceChange { service } = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         runtime.module.service_changed(&service, &runtime.host);
         Ok(Vec::new())
@@ -197,7 +197,7 @@ fn service_changed(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, Pl
 }
 
 fn selection_changed(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let Selection { items } = decode(request).map_err(handler_error)?;
+    let Selection { items } = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         runtime.module.selection_changed(&items, &runtime.host);
         Ok(Vec::new())
@@ -205,13 +205,13 @@ fn selection_changed(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, 
 }
 
 fn drag_over(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let drag: Drag = decode(request).map_err(handler_error)?;
+    let drag: Drag = decode_known(request).map_err(handler_error)?;
     drag::set(Some(drag));
     Ok(Vec::new())
 }
 
 fn drag_ended(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let DragEnd { accepted } = decode(request).map_err(handler_error)?;
+    let DragEnd { accepted } = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         runtime.module.drag_ended(accepted, &runtime.host);
         Ok(Vec::new())
@@ -219,7 +219,7 @@ fn drag_ended(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginE
 }
 
 fn save_panel(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let PanelRequest { panel_id } = decode(request).map_err(handler_error)?;
+    let PanelRequest { panel_id } = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         let saved = runtime.module.save_panel(&panel_id, &runtime.host);
         saved.map(|()| Vec::new()).map_err(handler_error)
@@ -227,7 +227,7 @@ fn save_panel(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginE
 }
 
 fn standard_command(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let PanelCommand { panel_id, command } = decode(request).map_err(handler_error)?;
+    let PanelCommand { panel_id, command } = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         let Runtime { module, host, .. } = runtime;
         module.standard_command(&panel_id, command, host);
@@ -236,7 +236,7 @@ fn standard_command(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, P
 }
 
 fn panel_closed(_handle: &PluginHandle, request: &[u8]) -> Result<Vec<u8>, PluginError> {
-    let PanelRequest { panel_id } = decode(request).map_err(handler_error)?;
+    let PanelRequest { panel_id } = decode_known(request).map_err(handler_error)?;
     with_runtime(|runtime| {
         // With its fonts and what widgets remember. A copy with the same ID starts afresh.
         runtime.panels.remove(&panel_id);

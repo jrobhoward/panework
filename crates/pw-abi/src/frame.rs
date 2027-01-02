@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::{decode_known, encode};
+
 /// Bits of the `modifiers` fields.
 pub mod modifier {
     /// Alt, or Option on macOS.
@@ -57,15 +59,18 @@ pub struct FrameIn {
     pub modifiers: u8,
     /// Largest texture width or height the host accepts, in pixels.
     pub max_texture_side: u32,
-    /// Input since the panel's last frame, oldest first.
+    /// Input since the panel's last frame, oldest first. Events that the receiver can't read are missing.
+    #[serde(with = "one_by_one")]
     pub events: Vec<UiEvent>,
 }
 
 /// One input event. Positions are in logical points from the panel's top-left corner.
+///
+/// New kinds and new fields can be added at the end. Everything else is an ABI change.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(
     clippy::exhaustive_enums,
-    reason = "a new variant changes the wire format, so it is an ABI change in any case"
+    reason = "only the SDK reads it, and a module that is older than an event never sees it"
 )]
 pub enum UiEvent {
     /// The pointer moved to a position.
@@ -117,6 +122,34 @@ pub enum UiEvent {
     ImeCommit(String),
 }
 
+/// Encodes each item of a list as bytes of its own, so that the receiver can skip those that came after it was built.
+mod one_by_one {
+    use serde::de::{Deserialize, Deserializer};
+    use serde::ser::{Error, Serialize, SerializeSeq, Serializer};
+    use serde_bytes::Bytes;
+
+    use super::{decode_known, encode};
+
+    pub(super) fn serialize<T: Serialize, S: Serializer>(
+        items: &[T],
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        let mut list = to.serialize_seq(Some(items.len()))?;
+        for item in items {
+            let item = encode(item).map_err(S::Error::custom)?;
+            list.serialize_element(Bytes::new(&item))?;
+        }
+        list.end()
+    }
+
+    pub(super) fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<Vec<T>, D::Error> {
+        let items = Vec::<&Bytes>::deserialize(from)?.into_iter();
+        Ok(items.filter_map(|item| decode_known(item).ok()).collect())
+    }
+}
+
 /// What a module drew. Rectangles are `[min_x, min_y, max_x, max_y]`, in logical points from the
 /// panel's top-left corner.
 ///
@@ -133,12 +166,26 @@ pub struct FrameOut {
     pub cursor: u8,
     /// Where text is being edited, if an input method should be active.
     pub ime: Option<ImeArea>,
-    /// Text to put on the clipboard.
-    pub copy_text: Option<String>,
-    /// Address the user asked to open.
-    pub open_url: Option<String>,
     /// Milliseconds until the panel wants to be drawn again. `None` means no repaint is needed.
     pub repaint_after_ms: Option<u64>,
+    /// What else the shell should do. Entries that the receiver can't read are missing.
+    #[serde(with = "one_by_one")]
+    pub outputs: Vec<UiOutput>,
+}
+
+/// Something that a panel asks of the shell, besides its picture.
+///
+/// New kinds and new fields can be added at the end. Everything else is an ABI change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(
+    clippy::exhaustive_enums,
+    reason = "only the shell reads it, and a shell that is older than a kind never sees it"
+)]
+pub enum UiOutput {
+    /// Put this text on the clipboard.
+    CopyText(String),
+    /// Open this address, which the user clicked.
+    OpenUrl(String),
 }
 
 /// A whole texture, or a rectangle within an existing one.

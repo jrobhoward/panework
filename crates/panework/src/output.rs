@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use pw_abi::{
     CANVAS_BIT, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions, TexturePatch,
-    TextureWrap, VERTEX_SIZE, Vertex, cursor,
+    TextureWrap, UiOutput, VERTEX_SIZE, Vertex, cursor,
 };
 
 use crate::egui::epaint::{ImageDelta, Mesh, Primitive as EguiPrimitive, textures};
@@ -32,8 +32,8 @@ pub(crate) fn convert(ctx: &Context, output: FullOutput) -> FrameOut {
     };
     for command in platform_output.commands {
         match command {
-            OutputCommand::CopyText(text) => frame.copy_text = Some(text),
-            OutputCommand::OpenUrl(open) => frame.open_url = Some(open.url),
+            OutputCommand::CopyText(text) => frame.outputs.push(UiOutput::CopyText(text)),
+            OutputCommand::OpenUrl(open) => frame.outputs.push(UiOutput::OpenUrl(open.url)),
             // There is no message for the others. See docs/GAPS.md.
             _ => {}
         }

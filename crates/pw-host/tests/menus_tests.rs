@@ -11,7 +11,7 @@ use pw_host::{Catalogue, Panel, Trust};
 use pw_testing::{ModuleLibrary, ModulesDir, secondary_button};
 use rstest::rstest;
 
-const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "shell.menus", "version": "^1.0" }],
     "contributes": {
         "commands": [{ "id": "m.select", "title": "S" }, { "id": "m.needy", "title": "N", "needs": "crashy.text" },
@@ -20,7 +20,7 @@ const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0"
         "panels": [{ "id": "m.main", "title": "Main" }],
         "settings": [{ "id": "m.settings", "title": "Settings" }] } }"#;
 /// Comes first in the directory. It knows the kind, but has never heard of the service.
-const PEER: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
+const PEER: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2,
     "contributes": {
         "commands": [{ "id": "a.select", "title": "S" }, { "id": "a.needy", "title": "N", "needs": "other" }],
         "context_menus": [{ "kind": "crashy.text", "command": "a.needy" }],

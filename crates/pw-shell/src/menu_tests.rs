@@ -65,7 +65,7 @@ fn new____no_modules____has_the_items_of_the_shell() {
 fn new____modules_add_new_things____are_together_at_the_top() {
     let module = |id: &str, path: &str| {
         format!(
-            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2,
                 "contributes": {{ "commands": [{{ "id": "{id}.new", "title": "New" }}],
                     "menus": [{{ "path": "File/Print {id}", "command": "{id}.new" }},
                         {{ "path": "{path}", "command": "{id}.new" }}] }} }}"#

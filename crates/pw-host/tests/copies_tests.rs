@@ -14,7 +14,7 @@ use pw_testing::{ModuleLibrary, ModulesDir};
 use rstest::rstest;
 use tempfile::TempDir;
 
-const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "contributes": {
         "commands": [
             { "id": "m.open-copy", "title": "O" },

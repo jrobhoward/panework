@@ -379,7 +379,7 @@ fn scale(bundles: &Path, modules: usize, panels: usize) -> Result<()> {
 
 /// Prints how much memory there is with copies of a panel open, and after they were closed.
 fn copies(bundles: &Path) -> Result<()> {
-    let manifest = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1, "contributes": {
+    let manifest = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2, "contributes": {
         "commands": [{ "id": "m.open-copy", "title": "Open" }],
         "panels": [{ "id": "m.main", "title": "Main" }, { "id": "m.copies", "title": "Copies", "many": true }]
     } }"#;
@@ -437,7 +437,7 @@ fn bundle_copies(bundles: &Path, modules: usize, panels: usize) -> Result<Module
             .map(|panel| format!(r#"{{"id":"m{module}.p{panel}","title":"Panel"}}"#))
             .collect();
         let manifest = format!(
-            r#"{{"manifest_version":1,"id":"m{module}","version":"1.0.0","abi":1,
+            r#"{{"manifest_version":1,"id":"m{module}","version":"1.0.0","abi":2,
                 "contributes":{{"panels":[{}]}}}}"#,
             panels.join(",")
         );

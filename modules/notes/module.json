@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "pw.notes",
   "version": "0.1.0",
-  "abi": 1,
+  "abi": 2,
   "requires": [
     { "service": "shell.dialogs", "version": "^1.0" },
     { "service": "shell.status", "version": "^1.0" },

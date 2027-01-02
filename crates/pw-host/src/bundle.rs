@@ -94,9 +94,14 @@ pub(crate) fn read_manifest(path: &Path, trust: &Trust) -> Result<ModuleManifest
     let json = read_schema(&mut bundle, MANIFEST_NAME)?;
     let manifest = ModuleManifest::parse(&json).map_err(|error| error.to_string())?;
     if manifest.abi != ABI_VERSION {
+        let version = manifest.abi;
+        let advice = if version < ABI_VERSION {
+            "It has to be built again"
+        } else {
+            "It needs a newer shell"
+        };
         return Err(format!(
-            "it was built for version {} of the module contract, but this shell has version {ABI_VERSION}",
-            manifest.abi
+            "it was built for version {version} of the module contract, and this shell has version {ABI_VERSION}. {advice}"
         ));
     }
     if !bundle.supports_current_platform() {

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
-use pw_abi::{FrameIn, UiEvent, button};
+use pw_abi::{FrameIn, UiEvent, UiOutput, button};
 use rstest::rstest;
 
 use super::*;
@@ -151,10 +151,8 @@ fn show____link_is_clicked____is_opened() {
     let click = input(click(place.center().into()));
     let frame = context.run(click, |ui| panel(ui, &[text]));
 
-    assert_eq!(
-        frame.open_url.as_deref(),
-        Some("https://example.com/manual")
-    );
+    let manual = "https://example.com/manual".to_owned();
+    assert_eq!(frame.outputs, [UiOutput::OpenUrl(manual)]);
 }
 
 #[test]
@@ -169,7 +167,8 @@ fn show____button_beside_code_is_clicked____copies_it_and_shows_a_check_mark() {
     let frame = context.run(click, |ui| panel(ui, &[CODE]));
     let after = draw(&mut context, &[CODE]);
 
-    assert_eq!(frame.copy_text.as_deref(), Some("let limit = 180.0;"));
+    let code = "let limit = 180.0;".to_owned();
+    assert_eq!(frame.outputs, [UiOutput::CopyText(code)]);
     assert_eq!(strange(&texts(&after)), "");
     // Nothing else is a line with three points.
     let is_mark = |shape: &Shape| matches!(shape, Shape::Path(path) if path.points.len() == 3);

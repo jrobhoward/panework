@@ -3,7 +3,7 @@
 //! library. So the harness can't allow something that the shell refuses.
 
 /// The module that is tested.
-pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
+pub(crate) const MODULE: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "peer.relay", "version": "^1" }, { "service": "shell.dialogs", "version": "^1.0" },
         { "service": "shell.status", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.0" },
         { "service": "shell.menus", "version": "^1.0" }],

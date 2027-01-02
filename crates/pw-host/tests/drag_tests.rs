@@ -47,7 +47,7 @@ impl Window {
             let command = |name| format!(r#"{{ "id": "{id}.{name}", "title": "T" }}"#);
             let commands = ["panic", "panic-on-drop", "drag-other"].map(command);
             format!(
-                r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+                r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2,
                     "contributes": {{
                         "commands": [{}],
                         "panels": [{{ "id": "{id}.main", "title": "T" }}]

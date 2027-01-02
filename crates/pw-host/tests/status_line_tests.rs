@@ -31,7 +31,7 @@ fn manifest(id: &str) -> String {
     ];
     let commands = commands.map(|c| format!(r#"{{ "id": "{id}.{c}", "title": "C" }}"#));
     format!(
-        r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+        r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2,
             "requires": [{{ "service": "shell.status", "version": "^1" }}],
             "contributes": {{ "commands": [{}] }} }}"#,
         commands.join(",")

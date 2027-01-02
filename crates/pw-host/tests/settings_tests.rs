@@ -19,7 +19,7 @@ const PAGE: &str = "m.settings";
 /// A module with a panel, a page and one command.
 fn manifest(command: &str) -> String {
     format!(
-        r#"{{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+        r#"{{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
             "requires": [{{ "service": "shell.commands", "version": "^1.0" }}],
             "contributes": {{
                 "commands": [{{ "id": "{command}", "title": "Command" }}],

@@ -20,8 +20,8 @@ use pw_abi::message::{
 use pw_abi::status_line::{self, NewNotice, NewTask, NoticeLevel, TaskUpdate};
 use pw_abi::{
     ABI_VERSION, AbiError, FrameIn, FrameOut, ImeArea, Primitive, TextureFilter, TextureOptions,
-    TexturePatch, TextureWrap, UiEvent, Vertex, backend, button, decode, encode, modifier,
-    scroll_unit, status,
+    TexturePatch, TextureWrap, UiEvent, UiOutput, Vertex, backend, button, decode, decode_known,
+    encode, modifier, scroll_unit, status,
 };
 use rstest::rstest;
 use serde::Serialize;
@@ -36,8 +36,8 @@ fn assert_encoding<T: Serialize + DeserializeOwned + PartialEq + Debug>(value: &
 }
 
 #[test]
-fn constants____abi_version_1____keep_their_values() {
-    assert_eq!(ABI_VERSION, 1);
+fn constants____abi_version_2____keep_their_values() {
+    assert_eq!(ABI_VERSION, 2);
     assert_eq!(
         [
             message::ATTACH,
@@ -149,12 +149,48 @@ fn frame_in____all_fields____has_pinned_encoding() {
         events: vec![UiEvent::Copy],
     };
     let time = [0, 0, 0, 0, 0, 0, 0xf0, 0x3f];
-    let rest = [1, 0, 5, 0xac, 0x02, 1, 6];
+    // The events are a list of byte strings.
+    let rest = [1, 0, 5, 0xac, 0x02, 1, 1, 6];
 
     assert_encoding(
         &frame,
         &[&b"\x01p"[..], &ONE, &TWO, &TWO, &time, &rest].concat(),
     );
+}
+
+/// A frame whose events are these bytes.
+fn with_events(events: &[&[u8]]) -> Vec<u8> {
+    let frame = FrameIn {
+        panel_id: "p".into(),
+        size: [1.0, 2.0],
+        pixels_per_point: 2.0,
+        time: 1.0,
+        focused: true,
+        dark_mode: false,
+        modifiers: 5,
+        max_texture_side: 300,
+        events: Vec::new(),
+    };
+    let mut bytes = encode(&frame).unwrap();
+    assert_eq!(bytes.pop(), Some(0));
+    bytes.extend(encode(&events).unwrap());
+    bytes
+}
+
+/// A newer shell can have more kinds of events, and more to say about those that are known.
+#[test]
+fn frame_in____events_from_a_newer_shell____leaves_out_what_is_not_known() {
+    let moved = [&[0][..], &ONE, &TWO, b"more"].concat();
+    let bytes = with_events(&[&[6], &[200, 1, 2, 3], &moved, &[], &[7]]);
+
+    let frame: FrameIn = decode(&bytes).unwrap();
+
+    let known = [
+        UiEvent::Copy,
+        UiEvent::PointerMoved([1.0, 2.0]),
+        UiEvent::Cut,
+    ];
+    assert_eq!(frame.events, known);
 }
 
 #[test]
@@ -184,9 +220,8 @@ fn frame_out____all_fields____has_pinned_encoding() {
             rect: [1.0, 1.0, 2.0, 2.0],
             cursor_rect: [2.0, 2.0, 1.0, 1.0],
         }),
-        copy_text: Some("a".into()),
-        open_url: None,
         repaint_after_ms: Some(16),
+        outputs: vec![UiOutput::CopyText("a".into())],
     };
 
     assert_encoding(
@@ -213,11 +248,43 @@ fn frame_out____all_fields____has_pinned_encoding() {
             &TWO,
             &ONE,
             &ONE,
-            // Copied text, no URL, repaint delay.
-            &[1, 1, b'a', 0, 1, 16],
+            // Repaint delay, then the outputs as a list of byte strings.
+            &[1, 16, 1, 3, 0, 1, b'a'],
         ]
         .concat(),
     );
+}
+
+#[rstest]
+#[case(UiOutput::CopyText("é".into()), b"\x00\x02\xc3\xa9")]
+#[case(UiOutput::OpenUrl("a".into()), b"\x01\x01a")]
+fn ui_output____each_variant____has_pinned_encoding(
+    #[case] output: UiOutput,
+    #[case] bytes: &[u8],
+) {
+    assert_encoding(&output, bytes);
+}
+
+/// A drawn frame with these bytes as outputs.
+fn with_outputs(outputs: &[&[u8]]) -> Vec<u8> {
+    let mut bytes = encode(&FrameOut::default()).unwrap();
+    assert_eq!(bytes.pop(), Some(0));
+    bytes.extend(encode(&outputs).unwrap());
+    bytes
+}
+
+/// A module can be newer than the shell.
+#[test]
+fn frame_out____outputs_from_a_newer_module____leaves_out_what_is_not_known() {
+    let bytes = with_outputs(&[&[200, 1, 2], b"\x00\x01amore", &[], b"\x01\x01b"]);
+
+    let frame: FrameOut = decode(&bytes).unwrap();
+
+    let known = [
+        UiOutput::CopyText("a".into()),
+        UiOutput::OpenUrl("b".into()),
+    ];
+    assert_eq!(frame.outputs, known);
 }
 
 #[test]
@@ -338,6 +405,18 @@ fn decode____extra_bytes____are_rejected() {
     let result = decode::<CommandRequest>(b"\x01cxyz");
 
     assert_eq!(result, Err(AbiError::TrailingBytes(3)));
+}
+
+/// A newer shell can have added fields.
+#[test]
+fn decode_known____extra_bytes____are_left_out() {
+    let command = CommandRequest {
+        command_id: "c".into(),
+    };
+
+    assert_eq!(decode_known(b"\x01cxyz"), Ok(command));
+    let cut_short = decode_known::<CommandRequest>(b"\x02c");
+    assert_eq!(cut_short, Err(AbiError::Malformed));
 }
 
 #[test]
@@ -492,7 +571,10 @@ proptest! {
         let _ = decode::<OpenFile>(&bytes);
         let _ = decode::<SaveFile>(&bytes);
         let _ = decode::<FrameIn>(&bytes);
+        let _ = decode_known::<FrameIn>(&bytes);
+        let _ = decode::<FrameIn>(&with_events(&[&bytes]));
         let _ = decode::<FrameOut>(&bytes);
+        let _ = decode::<FrameOut>(&with_outputs(&[&bytes]));
         let _ = decode::<ServiceRequest>(&bytes);
         let _ = decode::<CommandRequest>(&bytes);
         let _ = decode::<PanelRequest>(&bytes);

@@ -20,7 +20,7 @@ use crate::steps::{MODULE, See, Stage, Step, play};
 mod steps;
 
 /// The other instance of `crashy`.
-const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 2,
     "provides": [{ "service": "peer.relay", "version": "1.0.0" }],
     "contributes": {
         "commands": [{ "id": "peer.announce", "title": "T" }, { "id": "peer.select", "title": "T" },

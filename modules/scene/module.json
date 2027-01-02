@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "pw.scene",
   "version": "0.1.0",
-  "abi": 1,
+  "abi": 2,
   "contributes": {
     "commands": [{ "id": "scene.show", "title": "Show the 3D scene", "panel": "scene.main" }],
     "menus": [{ "path": "Tools/3D scene", "command": "scene.show" }],

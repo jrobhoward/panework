@@ -11,7 +11,7 @@ fn valid() -> Value {
         "manifest_version": 1,
         "id": "com.example.search",
         "version": "0.1.0",
-        "abi": 1,
+        "abi": 2,
         "start": true,
         "requires": [{ "service": "notes.store", "version": "^1.0" }],
         "provides": [{ "service": "search.query", "version": "1.0.0" }],
@@ -61,7 +61,7 @@ fn parse____valid____returns_contents() {
 
 #[test]
 fn parse____only_required_fields____is_accepted() {
-    let json = json!({ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1 });
+    let json = json!({ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2 });
 
     let manifest = parse(&json).unwrap();
 

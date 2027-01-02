@@ -367,7 +367,7 @@ fn draw____no_modules____paints_background_and_goes_idle() {
 
 #[test]
 fn draw____library_broken____shows_error_beside_working_module() {
-    let manifest = r#"{ "manifest_version": 1, "id": "broken", "version": "1.0.0", "abi": 1,
+    let manifest = r#"{ "manifest_version": 1, "id": "broken", "version": "1.0.0", "abi": 2,
         "contributes": { "panels": [
             { "id": "broken.main", "title": "Broken", "dock": "bottom", "open": true }
         ] } }"#;
@@ -482,7 +482,7 @@ fn view_menu____all_panels_closed____opens_them_again() {
 
 #[test]
 fn open_tab____every_order____puts_panels_where_they_belong() {
-    let manifest = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+    let manifest = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
         "contributes": { "panels": [
             { "id": "center", "title": "C" }, { "id": "left", "title": "L", "dock": "left" },
             { "id": "right", "title": "R", "dock": "right" },
@@ -931,7 +931,7 @@ const FIRST_NOTE: Pos2 = pos2(40.0, 95.0);
 impl Window {
     /// With the notes, and a module that selects things.
     fn with_selecting_module() -> Self {
-        let manifest = r#"{ "manifest_version": 1, "id": "other", "version": "1.0.0", "abi": 1,
+        let manifest = r#"{ "manifest_version": 1, "id": "other", "version": "1.0.0", "abi": 2,
             "contributes": {
                 "commands": [
                     { "id": "other.select", "title": "S" },
@@ -1509,7 +1509,7 @@ fn copies(egui_035: bool) -> ModulesDir {
     ModulesDir::new().with_bundle("m", COPIES, library.path())
 }
 
-const COPIES: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const COPIES: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "contributes": {
         "commands": [
             { "id": "m.open-copy", "title": "O" }, { "id": "m.modify", "title": "M" },
@@ -1711,10 +1711,10 @@ fn copies____layout_was_lost____note_opens_in_a_new_tab() {
 
 #[test]
 fn before_frame____nothing_is_drawn____requests_are_answered() {
-    let caller = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0.0", "abi": 1,
+    let caller = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0.0", "abi": 2,
         "requires": [{ "service": "peer.relay", "version": "^1" }],
         "contributes": { "commands": [{ "id": "caller.request-refuse", "title": "R" }] } }"#;
-    let peer = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+    let peer = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 2,
         "provides": [{ "service": "peer.relay", "version": "1.0.0" }] }"#;
     let modules = ModulesDir::new()
         .with_module_as("caller", "crashy", caller)
@@ -2021,7 +2021,7 @@ fn window_with_tasks() -> Window {
     ];
     let commands = commands.map(|c| format!(r#"{{ "id": "crashy.{c}", "title": "C" }}"#));
     let manifest = format!(
-        r#"{{ "manifest_version": 1, "id": "crashy", "version": "1.0.0", "abi": 1,
+        r#"{{ "manifest_version": 1, "id": "crashy", "version": "1.0.0", "abi": 2,
             "requires": [{{ "service": "shell.status", "version": "^1.0" }}],
             "contributes": {{ "commands": [{}] }} }}"#,
         commands.join(",")
@@ -2178,7 +2178,7 @@ fn notification____module_panics____stays() {
 /// The shell with `notes`, `search` and an instance of `crashy` that has these commands, as JSON.
 fn window_with_commands(commands: &str) -> Window {
     let manifest = format!(
-        r#"{{ "manifest_version": 1, "id": "crashy", "version": "1.0.0", "abi": 1,
+        r#"{{ "manifest_version": 1, "id": "crashy", "version": "1.0.0", "abi": 2,
             "requires": [{{ "service": "shell.status", "version": "^1.0" }}],
             "contributes": {{ "commands": [{commands}] }} }}"#
     );
@@ -2515,7 +2515,7 @@ fn press(window: &mut Window, keys: &[Key]) {
 }
 
 /// The module `m`, with a panel and two menus. One has a submenu, and their items open copies or do nothing.
-const MENUS: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const MENUS: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "contributes": {
         "commands": [
             { "id": "m.open-copy", "title": "Open a copy" }, { "id": "m.modify", "title": "Modify" },
@@ -3425,7 +3425,7 @@ fn historian____no_database____charts_say_so_until_there_are_other_settings() {
 fn draw____modules_that_start_with_the_shell____are_loaded_one_by_one_after_the_first_frame() {
     let start = |id: &str| {
         format!(
-            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1, "start": true }}"#
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2, "start": true }}"#
         )
     };
     let modules = ModulesDir::new()

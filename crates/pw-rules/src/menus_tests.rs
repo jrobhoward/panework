@@ -11,14 +11,14 @@ use super::*;
 /// The modules are `a`, `b` and `c`, in this order.
 fn manifests() -> Vec<ModuleManifest> {
     let modules = [
-        r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1, "contributes": {
+        r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2, "contributes": {
             "commands": [{ "id": "a.one", "title": "One" }, { "id": "a.two", "title": "Two" }],
             "context_menus": [{ "kind": "note", "command": "a.two" }, { "kind": "note", "command": "a.one" },
                 { "kind": "text", "command": "a.two" }] } }"#,
-        r#"{ "manifest_version": 1, "id": "b", "version": "1.0.0", "abi": 1, "contributes": {
+        r#"{ "manifest_version": 1, "id": "b", "version": "1.0.0", "abi": 2, "contributes": {
             "commands": [{ "id": "b.one", "title": "One" }],
             "context_menus": [{ "kind": "text", "command": "b.one" }] } }"#,
-        r#"{ "manifest_version": 1, "id": "c", "version": "1.0.0", "abi": 1, "contributes": {
+        r#"{ "manifest_version": 1, "id": "c", "version": "1.0.0", "abi": 2, "contributes": {
             "commands": [{ "id": "c.one", "title": "One", "needs": "other" }],
             "context_menus": [{ "kind": "note", "command": "c.one" }],
             "properties": [{ "id": "c.page", "kind": "text", "title": "Text" },

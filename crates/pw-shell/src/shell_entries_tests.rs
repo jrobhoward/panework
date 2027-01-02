@@ -172,7 +172,7 @@ fn shortcuts____listed____can_be_scrolled_and_closed_by_key() {
         .filter(|c| !c.contains("F4") && !c.contains("F6"))
         .collect();
     let manifest = format!(
-        r#"{{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+        r#"{{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
             "contributes": {{ "commands": [{}] }} }}"#,
         commands.join(",")
     );

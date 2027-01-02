@@ -11,7 +11,7 @@ use parking_lot::Mutex;
 use super::*;
 
 const PAGE: &str = "test.tag";
-const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 1,
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 2,
     "contributes": { "commands": [{ "id": "test.refuse", "title": "R" }, { "id": "test.save", "title": "S" }],
         "properties": [{ "id": "test.tag", "kind": "historian.tag", "title": "Tag" }] } }"#;
 

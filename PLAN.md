@@ -157,7 +157,7 @@ for all of them.
   "manifest_version": 1,
   "id": "com.example.search",
   "version": "0.1.0",
-  "abi": 1,
+  "abi": 2,
   "requires": [{ "service": "notes.store", "version": "^1.0" }],
   "provides": [{ "service": "search.query", "version": "1.0.0" }],
   "contributes": {
@@ -292,7 +292,8 @@ pub struct HostApi {
 ```rust
 struct FrameIn {
     panel_id: String, size: [f32; 2], pixels_per_point: f32, time: f64,
-    focused: bool, dark_mode: bool, modifiers: u8, max_texture_side: u32, events: Vec<UiEvent>,
+    focused: bool, dark_mode: bool, modifiers: u8, max_texture_side: u32,
+    events: Vec<UiEvent>,             // each encoded on its own
 }
 enum UiEvent { // positions relative to the panel's top-left corner
     PointerMoved([f32; 2]), PointerGone,
@@ -306,10 +307,26 @@ struct FrameOut {
     textures_set: Vec<TexturePatch>,  // id, optional position, size, options, RGBA bytes
     textures_free: Vec<u64>,
     primitives: Vec<Primitive>,       // clip rect, texture id, u32 indices, 20-byte vertices
-    cursor: u8, ime: Option<ImeArea>, copy_text: Option<String>, open_url: Option<String>,
+    cursor: u8, ime: Option<ImeArea>,
     repaint_after_ms: Option<u64>,    // None = no repaint needed
+    outputs: Vec<UiOutput>,           // each encoded on its own
 }
+enum UiOutput { CopyText(String), OpenUrl(String) } // the last one of each kind counts
 ```
+
+**What can be added without another `abi`.** `postcard` does not say which field is which, so the format has places for
+growth:
+
+- Kinds of `UiEvent` and `UiOutput`. Each is a byte string in its list, and the receiver leaves out those that it can't
+  read. So a new module works in an old shell too, without the new kind.
+- Messages with a new ID, and functions at the end of `HostApi`. A module that was built with such a function refuses an
+  older shell.
+- Fields at the end of a message to a module, and of one event. Older modules ignore the bytes after those that they
+  know. It does not work in the other direction: a module that was built with the new field can't read what an older
+  shell sends. So a function at the end of `HostApi` has to come with it, for the module to refuse that shell. A new
+  field can't be added in the middle, or to a struct that is in the middle of another.
+
+What a module sends otherwise has to fill its bytes exactly.
 
 Vertex layout, little-endian: `x, y, u, v` as `f32`, then premultiplied `r, g, b, a` as `u8`. Build it
 field by field. Don't copy epaint's struct memory, because its layout can differ by feature.
@@ -1284,7 +1301,7 @@ for everything that can't be added later, and for a format that lets the rest be
 The ID of the caller is information, and no protection. Modules are native code in one process, and an ID is what the
 manifest says.
 
-- [ ] `abi` 2, with a format that can grow in both directions. A bundle for another version is refused, and the shell
+- [x] `abi` 2, with a format that can grow in both directions. A bundle for another version is refused, and the shell
       says whether the module or the shell is too old.
 - [ ] `Request::caller()` in the SDK, for answers at once and later. Tests of modules can choose the caller.
 - [ ] The corners of triangles as plain bytes.

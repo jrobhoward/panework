@@ -18,7 +18,7 @@ use crate::{
     ServiceError, StandardCommand, UiModule,
 };
 
-const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 1,
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "test", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "peer.words", "version": "^1.0" }, { "service": "shell.commands", "version": "^1.0" },
         { "service": "shell.dialogs", "version": "^1.0" }, { "service": "shell.status", "version": "^1.0" },
         { "service": "shell.menus", "version": "^1.0" }],

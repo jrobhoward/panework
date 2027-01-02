@@ -126,7 +126,7 @@ rustbridge = "3.2"
   "manifest_version": 1,
   "id": "example.hello",
   "version": "0.1.0",
-  "abi": 1,
+  "abi": 2,
   "contributes": {
     "panels": [{ "id": "hello.main", "title": "Hello", "open": true }]
   }

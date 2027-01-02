@@ -10,7 +10,7 @@ use egui::{
     TextureId, Ui, UiBuilder, Vec2, pos2,
 };
 use pw_abi::message::Drag;
-use pw_abi::{FrameIn, FrameOut, ImeArea};
+use pw_abi::{FrameIn, FrameOut, ImeArea, UiOutput};
 use pw_rules::is_click;
 use tracing::{debug, error, warn};
 
@@ -412,10 +412,11 @@ impl Panel {
         }
         self.unused = frame.textures_free;
 
-        if let Some(text) = frame.copy_text {
+        let Outputs { text, url } = Outputs::last_of_each(frame.outputs);
+        if let Some(text) = text {
             ctx.copy_text(text);
         }
-        if let Some(url) = frame.open_url {
+        if let Some(url) = url {
             if is_web_address(&url) {
                 ctx.open_url(OpenUrl::new_tab(url));
             } else {
@@ -438,6 +439,27 @@ impl Panel {
             cursor: cursor_icon(frame.cursor),
             ime: frame.ime.and_then(|area| ime_output(area, offset)),
         })
+    }
+}
+
+/// What a panel asked for in one frame.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Outputs {
+    text: Option<String>,
+    url: Option<String>,
+}
+
+impl Outputs {
+    /// Only the last one of each kind counts, so that a module can't open a hundred pages at once.
+    fn last_of_each(outputs: Vec<UiOutput>) -> Self {
+        let mut last = Self::default();
+        for output in outputs {
+            match output {
+                UiOutput::CopyText(text) => last.text = Some(text),
+                UiOutput::OpenUrl(url) => last.url = Some(url),
+            }
+        }
+        last
     }
 }
 

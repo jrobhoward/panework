@@ -210,7 +210,7 @@ fn modules____want_the_same_shortcut____user_chooses_who_gets_it() {
     let dir = TempDir::new().unwrap();
     let manifest = |id: &str| {
         format!(
-            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2,
                 "contributes": {{ "commands": [
                     {{ "id": "{id}.run", "title": "Run {id}", "shortcut": "Mod+T" }}
                 ] }} }}"#
@@ -256,7 +256,7 @@ fn module_choices____no_program_file____only_the_module_for_tests_is_off() {
 fn modules____long_list____question_and_result_are_in_view() {
     let dir = TempDir::new().unwrap();
     let manifest = |id: &str| {
-        format!(r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1 }}"#)
+        format!(r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2 }}"#)
     };
     let others = ["a", "b", "c", "d"];
     let modules = ModulesDir::new().with_module("notes").with_module("search");

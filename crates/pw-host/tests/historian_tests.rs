@@ -20,11 +20,11 @@ use tempfile::TempDir;
 const NEW_CHART: &str = "trend.chart#1";
 
 /// Looks at what others select and drop. Its saved state says what that was.
-const LISTENER: &str = r#"{ "manifest_version": 1, "id": "listener", "version": "1.0.0", "abi": 1,
+const LISTENER: &str = r#"{ "manifest_version": 1, "id": "listener", "version": "1.0.0", "abi": 2,
     "contributes": { "panels": [{ "id": "listener.main", "title": "T" }] } }"#;
 
 /// A source that has no values. Its saved state says how often it was asked.
-const NO_SOURCE: &str = r#"{ "manifest_version": 1, "id": "source", "version": "1.0.0", "abi": 1,
+const NO_SOURCE: &str = r#"{ "manifest_version": 1, "id": "source", "version": "1.0.0", "abi": 2,
     "provides": [{ "service": "historian.source", "version": "1.0.0" }] }"#;
 
 const SIZE: egui::Vec2 = vec2(1200.0, 800.0);

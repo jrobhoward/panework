@@ -16,7 +16,7 @@ use pw_testing::{ModuleLibrary, ModulesDir};
 use rstest::rstest;
 use tempfile::TempDir;
 
-const CALLER: &str = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0.0", "abi": 1,
+const CALLER: &str = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "peer.relay", "version": "^1" }],
     "contributes": { "commands": [
         { "id": "caller.request-later", "title": "L" },
@@ -26,7 +26,7 @@ const CALLER: &str = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0
         { "id": "caller.request-panic", "title": "P" },
         { "id": "caller.panic", "title": "X" }
     ] } }"#;
-const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 2,
     "provides": [{ "service": "peer.relay", "version": "1.0.0" }],
     "contributes": { "commands": [{ "id": "peer.panic", "title": "P" }] } }"#;
 

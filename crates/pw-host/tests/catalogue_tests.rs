@@ -14,7 +14,7 @@ use pw_testing::{ModulesDir, bundle_builder};
 use rstest::rstest;
 use rustbridge_bundle::SigningKey;
 
-const PANEL: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
+const PANEL: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2,
     "contributes": { "panels": [{ "id": "a.main", "title": "A" }],
                      "commands": [{ "id": "a.run", "title": "Run" }] } }"#;
 
@@ -145,7 +145,7 @@ fn run_command____not_loaded____loads_the_module() {
 fn start_next____modules_that_want_it____are_loaded_one_by_one() {
     let start = |id: &str| {
         format!(
-            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1, "start": true }}"#
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2, "start": true }}"#
         )
     };
     let dir = ModulesDir::new()
@@ -181,7 +181,7 @@ fn use____unknown_id____is_an_error() {
 
 #[test]
 fn scan____bad_bundles____are_reported_and_skipped() {
-    let other_abi = PANEL.replace(r#""abi": 1"#, r#""abi": 99"#);
+    let other_abi = PANEL.replace(r#""abi": 2"#, r#""abi": 99"#);
     let dir = ModulesDir::new()
         .with_broken_library("a", PANEL)
         .with_broken_library("b-copy", PANEL)
@@ -207,6 +207,29 @@ fn scan____bad_bundles____are_reported_and_skipped() {
         let found = |problem: &&String| problem.starts_with(file) && problem.contains(message);
         assert!(problems.iter().any(|p| found(&p)), "{file} {problems:?}");
     }
+}
+
+#[rstest]
+#[case::built_before(1, "version 1 of the module contract", "It has to be built again")]
+#[case::built_later(99, "version 99 of the module contract", "It needs a newer shell")]
+fn scan____bundle_for_another_contract____says_what_to_do_and_keeps_the_others(
+    #[case] abi: u32,
+    #[case] version: &str,
+    #[case] advice: &str,
+) {
+    let other = PANEL.replace(r#""abi": 2"#, &format!(r#""abi": {abi}"#));
+    let dir = ModulesDir::new()
+        .with_broken_library("other", &other)
+        .with_broken_library("the-same", PANEL);
+
+    let catalogue = scan(&dir);
+
+    let problems = problems(&catalogue);
+    assert_eq!(ids(&catalogue), ["a"]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].starts_with("other.rbp: "), "{problems:?}");
+    assert!(problems[0].contains(version), "{problems:?}");
+    assert!(problems[0].ends_with(advice), "{problems:?}");
 }
 
 #[test]
@@ -314,7 +337,7 @@ proptest! {
     }
 }
 
-const WITH_DOCUMENT: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
+const WITH_DOCUMENT: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2,
     "contributes": { "docs": [{ "title": "About A", "file": "a.md" }] } }"#;
 
 /// A directory with the bundle `a`, whose manifest lists `a.md`. `name` is the file that is really there.

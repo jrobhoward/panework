@@ -11,14 +11,14 @@ use pw_testing::{ModuleLibrary, ModulesDir, click};
 use rstest::rstest;
 
 /// Selects things, and has a page for them.
-const SELECTING: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const SELECTING: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "contributes": {
         "commands": [{ "id": "m.select", "title": "S" }, { "id": "m.deselect", "title": "D" },
             { "id": "m.show-properties", "title": "P" }],
         "panels": [{ "id": "m.main", "title": "Main" }],
         "properties": [{ "id": "m.properties", "kind": "crashy.text", "title": "Own" }] } }"#;
 /// Comes first in the directory. It has a page for what the other module selects.
-const OTHER: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 1,
+const OTHER: &str = r#"{ "manifest_version": 1, "id": "a", "version": "1.0.0", "abi": 2,
     "contributes": { "properties": [{ "id": "a.text", "kind": "crashy.text", "title": "Text" },
         { "id": "a.other", "kind": "crashy.other", "title": "Other" }] } }"#;
 /// The button that makes the module panic.

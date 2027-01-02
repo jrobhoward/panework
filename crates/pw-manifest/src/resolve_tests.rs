@@ -20,7 +20,7 @@ fn module(id: &str, requires: &[(&str, &str)]) -> (ModuleManifest, ()) {
         .map(|(service, version)| json!({ "service": service, "version": version }))
         .collect();
     let json = json!({
-        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 1,
+        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 2,
         "requires": requires,
         "provides": [{ "service": id, "version": "1.2.0" }],
     });
@@ -30,7 +30,7 @@ fn module(id: &str, requires: &[(&str, &str)]) -> (ModuleManifest, ()) {
 
 fn with_panel(id: &str, panel: &str) -> (ModuleManifest, ()) {
     let json = json!({
-        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 1,
+        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 2,
         "contributes": { "panels": [{ "id": panel, "title": "Panel" }] },
     });
     let manifest = ModuleManifest::parse(json.to_string().as_bytes()).unwrap();
@@ -43,7 +43,7 @@ fn with_page(id: &str, page: &str) -> (ModuleManifest, ()) {
 
 fn with_contributions(id: &str, contributes: serde_json::Value) -> (ModuleManifest, ()) {
     let json = json!({
-        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 1, "contributes": contributes,
+        "manifest_version": 1, "id": id, "version": "1.0.0", "abi": 2, "contributes": contributes,
     });
     let manifest = ModuleManifest::parse(json.to_string().as_bytes()).unwrap();
     (manifest, ())

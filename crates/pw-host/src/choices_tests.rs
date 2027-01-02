@@ -15,7 +15,7 @@ fn module(file: &str, id: &str, requires: &[&str], provides: &[&str]) -> FoundMo
     };
     let (requires, provides) = (list(requires, "^1.0"), list(provides, "1.0.0"));
     let json = format!(
-        r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+        r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2,
             "requires": [{requires}], "provides": [{provides}] }}"#
     );
     FoundModule {

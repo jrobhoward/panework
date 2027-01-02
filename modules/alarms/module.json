@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "pw.alarms",
   "version": "0.1.0",
-  "abi": 1,
+  "abi": 2,
   "start": true,
   "requires": [
     { "service": "historian.alarms", "version": "^1.0" },

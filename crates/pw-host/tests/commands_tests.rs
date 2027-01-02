@@ -16,7 +16,7 @@ use tempfile::TempDir;
 
 use StandardCommand::{Find, Redo, Undo};
 
-const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "shell.commands", "version": "^1.0" }],
     "contributes": {
         "commands": [
@@ -33,7 +33,7 @@ const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0"
         ]
     } }"#;
 /// A module with the panel that `m.offer-other` is about.
-const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 2,
     "contributes": { "panels": [{ "id": "peer.main", "title": "Peer" }] } }"#;
 
 struct Fixture {

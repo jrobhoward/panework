@@ -13,7 +13,7 @@ use pw_host::{Catalogue, HostError, StateDir, Trust};
 use pw_testing::ModulesDir;
 use tempfile::TempDir;
 
-const CALLER: &str = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0.0", "abi": 1,
+const CALLER: &str = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "peer.relay", "version": "^1" }],
     "contributes": {
         "commands": [
@@ -24,7 +24,7 @@ const CALLER: &str = r#"{ "manifest_version": 1, "id": "caller", "version": "1.0
         ],
         "panels": [{ "id": "caller.main", "title": "Caller" }]
     } }"#;
-const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+const PEER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 2,
     "provides": [{ "service": "peer.relay", "version": "1.0.0" }],
     "contributes": { "panels": [{ "id": "peer.main", "title": "Peer" }] } }"#;
 
@@ -81,8 +81,8 @@ fn scan(modules: &ModulesDir, state: &TempDir) -> Catalogue {
 
 #[test]
 fn start_next____module_without_a_panel____is_called_once_with_its_host() {
-    let start = r#""abi": 1, "start": true"#;
-    let fixture = Fixture::new(&CALLER.replace(r#""abi": 1"#, start));
+    let start = r#""abi": 2, "start": true"#;
+    let fixture = Fixture::new(&CALLER.replace(r#""abi": 2"#, start));
 
     assert!(fixture.catalogue.start_next());
     fixture.catalogue.save();
@@ -230,7 +230,7 @@ fn restore____state_is_refused____is_kept_under_another_name() {
 }
 
 /// Like [`PEER`], with commands that report a change and fail.
-const ANNOUNCER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 1,
+const ANNOUNCER: &str = r#"{ "manifest_version": 1, "id": "peer", "version": "1.0.0", "abi": 2,
     "provides": [{ "service": "peer.relay", "version": "1.0.0" }],
     "contributes": { "commands": [
         { "id": "peer.announce", "title": "A" },
@@ -343,7 +343,7 @@ fn selecting() -> Fixture {
         ];
         let commands = commands.map(command);
         format!(
-            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+            r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2,
                 "contributes": {{
                     "commands": [{}],
                     "panels": [{{ "id": "{id}.main", "title": "T" }}]

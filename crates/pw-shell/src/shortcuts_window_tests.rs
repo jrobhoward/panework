@@ -8,7 +8,7 @@ use pw_testing::ModulesDir;
 use super::*;
 use crate::shortcuts::own;
 
-const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const MANIFEST: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "contributes": { "commands": [
         { "id": "m.a", "title": "Paint", "shortcut": "Mod+T" },
         { "id": "m.b", "title": "Without keys" },

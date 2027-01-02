@@ -1,6 +1,6 @@
 #![allow(non_snake_case)]
 
-use pw_abi::{CANVAS_BIT, UiEvent, button, cursor, modifier};
+use pw_abi::{CANVAS_BIT, UiEvent, UiOutput, button, cursor, modifier};
 
 use crate::egui::{CentralPanel, FontId, Key, Rect, TextEdit, TextureId, pos2, vec2};
 
@@ -193,14 +193,19 @@ fn copied_after_press(pos: [f32; 2]) -> Option<String> {
     frame(vec![UiEvent::PointerMoved(pos)]);
     frame(vec![press(button::SECONDARY, true)]);
     frame(vec![press(button::SECONDARY, false)]);
-    let copied = frame(vec![UiEvent::Copy]).copy_text;
+    let copied = copied_text(&frame(vec![UiEvent::Copy]));
     frame(vec![press(button::PRIMARY, true)]);
     frame(vec![press(button::PRIMARY, false)]);
-    assert_ne!(
-        frame(vec![UiEvent::Copy]).copy_text.as_deref(),
-        Some("Hello")
-    );
+    let after = copied_text(&frame(vec![UiEvent::Copy]));
+    assert_ne!(after.as_deref(), Some("Hello"));
     copied
+}
+
+fn copied_text(frame: &FrameOut) -> Option<String> {
+    frame.outputs.iter().find_map(|output| match output {
+        UiOutput::CopyText(text) => Some(text.clone()),
+        UiOutput::OpenUrl(_) => None,
+    })
 }
 
 #[test]

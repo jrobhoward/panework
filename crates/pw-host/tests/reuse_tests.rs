@@ -14,7 +14,7 @@ use pw_host::{Catalogue, Panel, Trust};
 use pw_testing::{ModulesDir, click, meshes};
 use rstest::rstest;
 
-const ONE: &str = r#"{ "manifest_version": 1, "id": "one", "version": "1.0.0", "abi": 1,
+const ONE: &str = r#"{ "manifest_version": 1, "id": "one", "version": "1.0.0", "abi": 2,
     "contributes": {
         "commands": [
             { "id": "one.animate", "title": "A" },
@@ -28,7 +28,7 @@ const ONE: &str = r#"{ "manifest_version": 1, "id": "one", "version": "1.0.0", "
             { "id": "one.copies", "title": "C", "many": true }
         ]
     } }"#;
-const TWO: &str = r#"{ "manifest_version": 1, "id": "two", "version": "1.0.0", "abi": 1,
+const TWO: &str = r#"{ "manifest_version": 1, "id": "two", "version": "1.0.0", "abi": 2,
     "contributes": { "panels": [{ "id": "two.a", "title": "A" }] } }"#;
 
 const WIDTH: f32 = 300.0;

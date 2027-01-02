@@ -19,7 +19,7 @@ fn manifest(id: &str, version: &str) -> String {
     let commands = ["ask", "open-file", "save-file", "call-dialogs", "panic"];
     let commands = commands.map(|c| format!(r#"{{ "id": "{id}.{c}", "title": "C" }}"#));
     format!(
-        r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 1,
+        r#"{{ "manifest_version": 1, "id": "{id}", "version": "1.0.0", "abi": 2,
             "requires": [{{ "service": "shell.dialogs", "version": "{version}" }}],
             "contributes": {{ "commands": [{}] }} }}"#,
         commands.join(",")

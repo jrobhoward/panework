@@ -2,7 +2,7 @@ use super::*;
 use crate::properties;
 
 /// Selects things, asks for menus, and has a page with properties.
-const SELECTING: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 1,
+const SELECTING: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0", "abi": 2,
     "requires": [{ "service": "shell.menus", "version": "^1.0" }, { "service": "shell.dialogs", "version": "^1.0" }],
     "contributes": {
         "commands": [{ "id": "m.select", "title": "Select", "panel": "m.main" }, { "id": "m.deselect", "title": "D" },
@@ -10,10 +10,10 @@ const SELECTING: &str = r#"{ "manifest_version": 1, "id": "m", "version": "1.0.0
         "panels": [{ "id": "m.main", "title": "Main", "open": true }],
         "properties": [{ "id": "m.properties", "kind": "crashy.text", "title": "Own page" }] } }"#;
 /// Has a page for what the other module selects.
-const OTHER: &str = r#"{ "manifest_version": 1, "id": "other", "version": "1.0.0", "abi": 1,
+const OTHER: &str = r#"{ "manifest_version": 1, "id": "other", "version": "1.0.0", "abi": 2,
     "contributes": { "properties": [{ "id": "other.text", "kind": "crashy.text", "title": "Other page" }] } }"#;
 /// Selects things, and has no page for them.
-const WITHOUT: &str = r#"{ "manifest_version": 1, "id": "without", "version": "1.0.0", "abi": 1,
+const WITHOUT: &str = r#"{ "manifest_version": 1, "id": "without", "version": "1.0.0", "abi": 2,
     "contributes": {
         "commands": [{ "id": "without.select", "title": "Select", "panel": "without.main" }],
         "panels": [{ "id": "without.main", "title": "Without", "open": true }],
