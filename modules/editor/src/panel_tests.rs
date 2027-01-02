@@ -439,3 +439,28 @@ fn find____closed____goes_on_in_the_text() {
 
     assert!(panel.shows(" ones") && panel.shows("Line 2, column 7"));
 }
+
+#[test]
+fn settings____tab_width_changed____counts_for_open_texts_and_is_kept() {
+    let (_dir, path) = file("a.txt", "one");
+    let mut test = harness();
+    test.open_file(&path).unwrap();
+
+    let mut page = test.panel(SETTINGS);
+    // Takes the keyboard. There is nothing at this place.
+    page.click_at(page.rect().center());
+    // The first two are for the size of the text.
+    for _ in 0..3 {
+        page.press_key(Key::Tab, Modifiers::NONE);
+    }
+    page.press_key(Key::ArrowRight, Modifiers::NONE);
+
+    let mut panel = test.panel(FIRST);
+    panel.click_at(panel.rect().center());
+    panel.press_key(Key::Tab, Modifiers::NONE);
+    assert!(panel.shows("Line 1, column 6"));
+    let state = test.save();
+    let mut test = harness();
+    test.restore(&state).unwrap();
+    assert_eq!(test.save(), state);
+}

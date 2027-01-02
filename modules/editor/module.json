@@ -12,6 +12,7 @@
     "commands": [{ "id": "editor.new", "title": "New text file" }],
     "menus": [{ "path": "File/New/Text file", "command": "editor.new" }],
     "panels": [{ "id": "editor.text", "title": "Text", "dock": "center", "many": true }],
+    "settings": [{ "id": "editor.settings", "title": "Text editor" }],
     "files": [{ "title": "Text files", "extensions": ["*"] }],
     "docs": [{ "title": "Text editor", "file": "editor.md" }]
   }

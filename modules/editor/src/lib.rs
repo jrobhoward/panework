@@ -12,6 +12,7 @@ mod file;
 mod find;
 mod keys;
 mod search;
+mod settings;
 mod text;
 mod view;
 mod watch;
@@ -20,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use panework::egui::{CentralPanel, FontId, Frame, Ui};
+use panework::egui::{CentralPanel, Frame, Ui};
 use panework::{
     Answer, CallError, Host, OpenError, RequestId, SaveError, StandardCommand, StateError,
     UiModule, export_module,
@@ -29,25 +30,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::buffer::Pos;
 use crate::document::Document;
-use crate::text::Indent;
+use crate::settings::Settings;
 use crate::watch::{Files, Watch};
 
 /// The panel, which has a copy for each text.
 const PANEL: &str = "editor.text";
+/// The page in the options.
+const SETTINGS: &str = "editor.settings";
 /// Name of a text that was never saved.
 const UNTITLED: &str = "New text";
-/// What a tab is if the text does not show it.
-const INDENT: Indent = Indent {
-    width: 4,
-    with_tabs: false,
-};
-/// Size of the text, in points.
-const TEXT_SIZE: f32 = 13.0;
 
 #[derive(Debug, Default)]
 struct Editor {
     /// By the ID of the panel.
     documents: BTreeMap<String, Document>,
+    settings: Settings,
     /// What the shell was told of each panel: the title, whether it is modified, and what it can do.
     told: HashMap<String, (String, bool, Vec<StandardCommand>)>,
     /// The panels for which the user is choosing a file.
@@ -65,6 +62,7 @@ struct Editor {
 #[serde(default)]
 struct State {
     open: BTreeMap<String, OpenFile>,
+    settings: Settings,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -76,20 +74,25 @@ struct OpenFile {
 
 impl UiModule for Editor {
     fn ui(&mut self, panel_id: &str, ui: &mut Ui, host: &Host) {
+        if panel_id == SETTINGS {
+            CentralPanel::default().show(ui, |ui| self.settings.page(ui));
+            return;
+        }
         // A new text was open when the program ended, and its panel is there again.
+        let indent = self.settings.indent();
         let document = self.documents.entry(panel_id.to_owned());
-        let document = document.or_insert_with(|| Document::empty(INDENT));
+        let document = document.or_insert_with(|| Document::empty(indent));
         let frame = Frame::central_panel(ui.style()).inner_margin(0);
-        let font = FontId::monospace(TEXT_SIZE);
+        let font = self.settings.font();
         CentralPanel::default()
             .frame(frame)
-            .show(ui, |ui| document.show(ui, &font, INDENT));
+            .show(ui, |ui| document.show(ui, &font, indent));
         self.announce(host);
     }
 
     fn command(&mut self, command_id: &str, host: &Host) {
         if command_id == "editor.new" {
-            let opened = self.add(Document::empty(INDENT), host);
+            let opened = self.add(Document::empty(self.settings.indent()), host);
             if let Err(error) = opened {
                 tell("There is no new text", &format!("{error}."), host);
             }
@@ -108,7 +111,7 @@ impl UiModule for Editor {
             // The shell has lost its layout, and the tab with it.
             self.documents.remove(&panel_id);
         }
-        let document = Document::read(path, INDENT).map_err(OpenError::new)?;
+        let document = Document::read(path, self.settings.indent()).map_err(OpenError::new)?;
         self.add(document, host)
             .map_err(|error| OpenError::new(error.to_string()))?;
         self.announce(host);
@@ -208,6 +211,7 @@ impl UiModule for Editor {
         });
         let state = State {
             open: open.collect(),
+            settings: self.settings.clone(),
         };
         // Fails only for a path that is not Unicode, and the shell opens none of those.
         serde_json::to_vec(&state).unwrap_or_default()
@@ -221,6 +225,7 @@ impl UiModule for Editor {
             (panel_id, Document::restored(path, cursor))
         });
         self.documents = documents.collect();
+        self.settings = state.settings.checked();
         Ok(())
     }
 }

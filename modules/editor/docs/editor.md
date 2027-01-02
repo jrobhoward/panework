@@ -23,6 +23,11 @@ Files have to be in UTF-8, and smaller than 64 MiB. Line ends as on Windows stay
 `Enter` or `F3` goes to the next one, and with `Shift` to the one before. `Escape` closes the line, and `F3` still works
 then. Capital letters count only if there is one in the field. A match is always within one line of the text.
 
+## Options
+
+`Tools/Options…` has a page for the editor with the size of the text and the width of a tab. They count for all files. In a
+text that is indented with spaces, the width is also how far `Tab` indents a line.
+
 ## Keys
 
 - `Ctrl` with the arrows left and right goes from word to word. `Ctrl+Home` and `Ctrl+End` lead to the start and the end.
